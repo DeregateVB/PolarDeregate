@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.1 - 2026-12-12
+- Recurring leaves "Reserved" vehicles alone (read from the Fleet page; the route editor does not mark them). A night route that has one is re-planned without it.
+
 ## 0.18.0 - 2026-12-12
 - Recurring builds a timetable of every truck's night (route departures, lap times, ticked trucks, "lowest-numbered ready truck goes"). A truck already on a route can take another contract in its free time. A contract is accepted only if no other departure loses its truck; a departure without a truck shows in red and the route is repaired. The log line "Night free:" lists each box truck's free slots.
 

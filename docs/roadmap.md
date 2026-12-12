@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Next (Dec 12, 18:05; v0.17.1)
-- Running in the built-in browser with jobs on. The user's own Tampermonkey copy still needs 0.18.0 (truck timetable: dry run live on Dec 12, no shared route saved yet). Seen live: return to Contracts from the Market page with an editor open, Advisor on "check now", recurring dry run with the editor's lap (6 contracts covered).
+- Running in the built-in browser with jobs on. The user's own Tampermonkey copy still needs 0.18.1 (truck timetable: dry run live on Dec 12, no shared route saved yet). Seen live: return to Contracts from the Market page with an editor open, Advisor on "check now", recurring dry run with the editor's lap (6 contracts covered).
 - Open question to the user: should recurring accept national (long-haul) offers? See docs/failure-cases.md.
 - Tippers: the user bought #20 and #21 at 18:00 (5 now, 4 free for jobs). Check after some hours how often they idle and what they really earn, and compare with the Advisor's estimate (about EUR 267 a load).
 - Watch the next services (#5 first). Not seen live: retry after an error, sending a job that was left waiting.

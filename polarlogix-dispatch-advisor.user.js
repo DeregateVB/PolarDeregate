@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.18.0
+// @version      0.18.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.18.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.18.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -97,6 +97,9 @@
   const toMin = s => { const m = String(s || '').match(/(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
   const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const berlinMinutes = d => toMin(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d));
+
+  // one vehicle row of the Fleet table (first cell): "Stoltra Cityliner #10" and, on the next line, RESERVED
+  PARSE.fleetRow = text => { const m = String(text || '').match(/#(\d+)/); return m ? { num: +m[1], reserved: /^\s*reserved\s*$/im.test(text) } : null; };
 
   // a recurring offer or running contract, from the list item's text WITH line breaks
   PARSE.recurring = function (text) {
@@ -1045,15 +1048,28 @@
 
   // every night truck of every depot with the routes it is on (one look into an empty route editor)
   let nightFree = '';
+  // which vehicles the game has "Reserved" (no contracts, no recurring): only the Fleet page says so
+  async function readReserved() {
+    const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet');
+    const rows = () => [...(document.querySelector('main') || document.body).querySelectorAll('tr')].map(r => r.cells[0] && PARSE.fleetRow(r.cells[0].innerText)).filter(Boolean);
+    try {
+      need(await click(link), 'no Fleet link');
+      need(await waitFor(() => rows().length), 'fleet page not readable');
+      await sleep(800);
+      return new Map(rows().map(r => [r.num, r.reserved]));
+    } finally { await toMap(); }
+  }
   async function readNightFleet(routes) {
-    const fleet = [];
+    const fleet = [], reserved = await readReserved();
+    await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     try {
       await openEditor(null); await scheduleMode();
       for (const depot of [...form().querySelector('select').options].map(o => +((o.text.match(/^Depot (\d+)/) || [])[1])).filter(Boolean)) {
         await setDepot(depot);
         for (const t of await editorTrucks()) {             // all of them, so every route's trucks are known
           const u = usage(t.others, routes);
-          fleet.push({ num: t.num, depot, on: u.on, usable: u.clean && NIGHT.capacity[t.model] === 15 });   // only box trucks get night work
+          // only box trucks get night work, and only ones the Fleet page lists as not reserved
+          fleet.push({ num: t.num, depot, on: u.on, reserved: !!reserved.get(t.num), usable: u.clean && NIGHT.capacity[t.model] === 15 && reserved.get(t.num) === false });
         }
       }
     } finally { await closeEditor(); }
@@ -1098,7 +1114,7 @@
     return false;
   }
   async function repairRoute(c, r, dry, fleet, others) {
-    const usable = fleet.filter(f => f.depot === r.depot && (f.usable || f.on.includes(r.number))).map(f => f.num);
+    const usable = fleet.filter(f => f.depot === r.depot && !f.reserved && (f.usable || f.on.includes(r.number))).map(f => f.num);
     const p = planNight(c.units, r.lap || 60, usable, others);
     if (!p) return false;
     try {
@@ -1163,7 +1179,7 @@
         if (c.unit !== 'pallets' || c.cargo !== NIGHT.cargo) { open.push(c.pair + ': ' + c.cargo + ' cannot be served'); continue; }
         const r = routes.find(x => serves(x, c)), km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km);
         const tried = fails.get(c.pair) || { n: 0, at: 0 };
-        if (r && !r.paused && covers(r, c.units, lap) && !night.missed.some(m => m.startsWith(r.number + '@'))) { fails.delete(c.pair); continue; }
+        if (r && !r.paused && covers(r, c.units, lap) && !fleet.some(t => t.reserved && t.on.includes(r.number)) && !night.missed.some(m => m.startsWith(r.number + '@'))) { fails.delete(c.pair); continue; }
         if (r && !ours(r)) { open.push(c.pair + ': your route ' + r.number + ' is paused or too small'); continue; }
         if (tried.n >= 3 && Date.now() - tried.at < 36e5) { open.push(c.pair + ': set up by hand'); continue; }
         try {
@@ -1171,7 +1187,7 @@
           if (!r) done = await makeRoute(c, [1, 2], lap, dry, fleet, others());
           else {
             if (r.paused) await resumeRoute(r, dry);
-            if (!covers(r, c.units, lap) || night.missed.some(m => m.startsWith(r.number + '@'))) done = await repairRoute(c, r, dry, fleet, others(r.number));
+            if (!covers(r, c.units, lap) || fleet.some(t => t.reserved && t.on.includes(r.number)) || night.missed.some(m => m.startsWith(r.number + '@'))) done = await repairRoute(c, r, dry, fleet, others(r.number));
           }
           if (!done) open.push(c.pair + ': no truck time left');
           else if (!dry) {

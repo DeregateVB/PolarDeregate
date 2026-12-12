@@ -462,3 +462,9 @@ test('night timetable: the routes beside a truck in the editor', () => {
   assert.deepStrictEqual(PLAN.usage('', routes), { on: [], clean: true });
   assert.strictEqual(PLAN.usage('In service', routes).clean, false);
 });
+
+test('fleet table: a reserved truck is recognised', () => {
+  assert.deepStrictEqual(PARSE.fleetRow('Stoltra Cityliner #10\nRESERVED'), { num: 10, reserved: true });
+  assert.deepStrictEqual(PARSE.fleetRow('Stoltra Cityliner #11\n'), { num: 11, reserved: false });
+  assert.strictEqual(PARSE.fleetRow('Vehicle'), null);
+});

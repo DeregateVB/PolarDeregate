@@ -98,6 +98,11 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 Open /play -> Contracts tab. In the page console (or via the browser tool): take `li` innerText of an offer row, of the same row after
 opening its Pay and Deadline toggles, and of the vehicle picker; save them as text in /fixtures and run `npm test`.
 
+## Reserved vehicles (checked Dec 12)
+- Truck page -> Use: `All trips` / `Reserved`. Reserved still drives routes, production goods, market pickups and moves; no contracts, recurring, follow-ups or projects; the picker never preselects it.
+- Shown as RESERVED in the Fleet table and on the truck page. Missing from the "free for a job" list. NOT marked in the route editor or the depot list.
+- Truck page also has Rename (not used: the script reads type and number from the name).
+
 ## Recurring contracts (checked Dec 12, game texts + API)
 - N periods of 24 h counted from acceptance. A unit counts for the period it is unloaded in; paid per unit at unloading (loaded km x EUR 1 x size factor; renewals pay more).
 - Short at period end: 0.5 x unit pay per missing unit. Warning at 75 % of the period. Terminating costs one period; several short periods in a row end it with that fee.
