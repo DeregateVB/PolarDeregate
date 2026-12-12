@@ -272,3 +272,43 @@ test('bulk offer: tonnes, 10 t tippers, matched in Your contracts and in the pic
   assert.strictEqual(PARSE.sameJob(fx('picker-bulk.txt'), o), true);
   assert.strictEqual(PARSE.sameJob(fx('picker-bulk.txt'), { ...o, unit: 'pallets' }), false);
 });
+
+
+test('route watch reads a production building', () => {
+  assert.deepStrictEqual(PARSE.production('Bus depot 1 · level 2 · 1/7\nDepot 1 · level 3 · 10/11\nProduction\nQuarry 1 · level 1 · running\nQuarry\nMakes Gravel'), [{ name: 'Quarry 1', level: 1, state: 'running' }]);
+  const b = PARSE.building(raw('building-quarry.txt'));
+  assert.match(b.status, /^Running/);
+  assert.deepStrictEqual(b.makes, { good: 'Gravel', unit: 't', perHour: 30 });
+  assert.deepStrictEqual(b.stock, [{ good: 'Gravel', have: 150, room: 250, unit: 't' }]);
+  assert.strictEqual(b.skillPoints, 3);
+});
+
+test('route watch reads the buyers and the price of the route buyer', () => {
+  const buyers = PARSE.buyers(raw('buyers-gravel.txt'));
+  assert.strictEqual(buyers.length, 6);
+  assert.deepStrictEqual(buyers[0], { name: 'Construction site near Mülheim an der Ruhr', price: 12.43, km: 0.5, demand: 98.48, free: 396 });
+  assert.deepStrictEqual(PARSE.sellPrice(raw('sell-stop.txt'), 'Gravel'), { price: 12.43, demand: 98.48 });
+  assert.strictEqual(PARSE.sellPrice(raw('sell-stop.txt'), 'Logs'), null);
+});
+
+test('route watch names a better buyer only when it clearly pays', () => {
+  const buyers = PARSE.buyers(raw('buyers-gravel.txt'));
+  const at = o => PLAN.advise({ name: 'Construction site near Mülheim an der Ruhr', now: { price: 12.43, demand: 98.48 }, buyers, lap: 14.82, vehicles: 1, unit: 't', perHour: 30, ...o });
+  const a = at();
+  assert.strictEqual(a.current.km, 0.5);
+  assert.strictEqual(a.better.km, 3);
+  assert.ok(a.better.gain > 800 && a.better.gain < 1300, String(a.better.gain));
+  // a lap already at the limit: the far buyer would leave gravel behind, so it is not worth it
+  assert.strictEqual(at({ lap: 20 }).better, null);
+  // the current buyer is not in the list
+  assert.strictEqual(at({ now: { price: 9, demand: 80 } }), null);
+});
+
+test('route watch warnings and the clicks it must never make', () => {
+  const info = PARSE.building(raw('building-quarry.txt'));
+  assert.deepStrictEqual(PLAN.warnings({ paused: true, vehicles: 0 }), ['route paused', 'no vehicle on the route']);
+  assert.deepStrictEqual(PLAN.warnings(null, 'Quarry 1', info), ['Quarry 1: 3 skill point(s) unspent']);
+  assert.deepStrictEqual(PLAN.warnings(null, 'Q', { status: 'Stalled: the stock is full', stock: [{ good: 'Gravel', have: 250, room: 250, unit: 't' }], skillPoints: 0 }), ['Q: Stalled: the stock is full', 'Q: Gravel stock 250 of 250 t']);
+  for (const label of ['Send 150 t of Gravel', 'Demolish', 'Relocate', 'Upgrade to level 2', 'Sell']) assert.ok(PLAN.forbidden(label), label);
+  for (const label of ['Send vehicles', 'Ship Gravel', 'Construction site near Mülheim Sell']) assert.ok(!PLAN.forbidden(label), label);
+});

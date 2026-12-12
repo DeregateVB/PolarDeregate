@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-12
+- Route watch: about every 30 minutes, while any button is on, checks the routes of your production buildings and lists what to improve (paused route, stalled or full building, unspent skill points, a better buyer). It only reads; it changes nothing.
+- Never clicks Demolish, Relocate or "Send ... t of ..."; the bus check now also gets back from an opened production building.
+
 ## 0.11.0 - 2026-12-12
 - The log under the buttons shows each thing the script does, starting with the button press; repeats are counted on one line.
 - Fixed: pressing a button with another tab or a stop page open did nothing but show "open the Contracts list"; it now opens that list itself.

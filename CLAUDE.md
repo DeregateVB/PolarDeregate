@@ -4,7 +4,7 @@ Project: Tampermonkey helper + game knowledge for the browser game https://polar
 The developer allowed scripts as long as they are not hyper-automated, meaning above all: no hammering the server (not 100 checks a minute). Keep it slow, smart and resource-efficient.
 
 ## Start of every session
-1. Read `docs/economy.md` (all prices, costs, calculations - don't look them up again), `docs/locations.md` (where to build), `docs/game-knowledge.md` (how the game behaves) and `docs/roadmap.md` (what to build next). Don't re-derive them.
+1. Read `docs/features.md` (what each feature is for; update it with every feature change), `docs/economy.md` (all prices, costs, calculations - don't look them up again), `docs/locations.md` (where to build), `docs/game-knowledge.md` (how the game behaves) and `docs/roadmap.md` (what to build next). Don't re-derive them.
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
    - read pages as text (`document.querySelector('main').innerText` / the visible `[role=tabpanel]`), not with screenshots, unless the layout matters;
    - batch independent tool calls; don't re-read what is in the docs; no long recaps.

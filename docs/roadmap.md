@@ -7,6 +7,7 @@
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 
 ## Next
+- Route watch (0.12.0, suggest only) ran live on Dec 12: Route 4 has a better buyer 3 km away (about +EUR 1,000/day, estimate). After the user switches, check the real lap against the estimate (~20 min).
 - Bus button: creating and saving line PLA and re-checking it ran live (Dec 12, 0.11.0). Never ran: changing an existing line, adding stops and reordering, pausing, tuning. Check after a full day with both directions.
 - Next bus stops (user, Dec 12): pick them to raise satisfaction too, not only demand (stop page shows the penalties: travel time vs car with walk and parking, full bus, crowded stop, comfort).
 - Bus service hours could follow each stop's hourly demand table (now fixed 06-22).

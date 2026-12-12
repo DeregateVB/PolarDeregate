@@ -17,6 +17,8 @@ Run it in **one browser only**: two browsers would accept and send everything tw
 ## Use
 **Start jobs**: every idle truck gets a one-off job: general cargo for box trucks, bulk for tippers (not buses). Tippers on a route stay there. **Start recurring**: recurring contracts and their night routes. **Start bus**: checks every bus line about every 30 minutes (both ways, every stop served, how often it runs); it may edit or pause any line, creates `PLA` if there is none, and buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
 
+With any button on, it also checks your production routes about every 30 minutes and lists what to improve under **Routes:** (it changes nothing). What each feature is for: `docs/features.md`.
+
 With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 
 The status line says what it is doing. A red frame means something needs you (read the `!!` line).
