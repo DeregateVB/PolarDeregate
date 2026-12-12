@@ -35,6 +35,8 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds, never over 5, between clicks that load the server (screen-only clicks need none); keep working while the tab is in the background; the panel stays minimal (four buttons: jobs, recurring, bus, routes; no other buttons or settings); the log under the buttons shows each reaction compactly, within seconds of a press, so silence means a bug.
 - The jobs button covers general cargo (box trucks) and bulk (tippers); all cargo types share one offer limit, so untaken offers block slots.
 - Night routes: the script only edits/deletes routes named `PLA ...`; recurring pallets are delivered at night only (00:00-06:00). Read `docs/failure-cases.md` before changing that logic; dry-run with `await __plaAdvisor.night()`.
+- Every button gets itself back to the Contracts list (`goHome`); it waits while the user is using the game. The Advisor runs only on "check now" (user, Dec 12: never with the buttons).
+- Recurring plans by each truck's free night slots (`planNight`); trucks set to "Reserved" (Fleet page) are the user's production trucks and are left out.
 - Each button is stopped until the user presses it (remembered separately). Caps of 40/h and 500/day are only a runaway backstop.
 
 ## When the user says they want to change chats

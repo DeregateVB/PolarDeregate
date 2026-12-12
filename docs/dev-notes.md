@@ -12,7 +12,7 @@
 The stored copy cannot be fetched from the private repo. Send only the changed lines:
 1. `python3 tools/deploy-ops.py <rev the browser has>` prints the line operations and the expected hash.
 2. In the page: split `localStorage['plaAdvisor.src']` into lines, `splice` the operations in reverse order, compare SHA-256, store only on a match.
-3. For large blocks use ``String.raw`...`.split('\n')`` so backslashes survive. Keep trailing comments exactly (a dropped one broke the hash once; compare hashes per 40 lines, then per line, to find it).
+3. For large blocks use ``String.raw`...`.split('\n')`` so backslashes survive; a `${` inside it breaks the template (write a placeholder and replace it after). Keep trailing comments exactly (a dropped one broke the hash once; compare hashes per 40 lines, then per line, to find it).
 
 ## Clicking by hand
 - "Send vehicles" exists on recurring contracts too: click the one inside the list item that says "Waiting for a vehicle". The picker pre-ticks suitable trucks; check "N pallets of N pallets" and condition >= 30 %.

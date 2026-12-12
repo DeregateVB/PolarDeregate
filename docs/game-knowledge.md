@@ -121,6 +121,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - A route runs server-side and pauses itself when all its contracts have ended. A vehicle out on another job (or in the workshop) misses departures.
 - Auto-service (on) sends a truck to the workshop when it arrives home below 50 %.
 - API: `/api/routes` (GET; departures, vehicles, missedDepartures), `/api/depots` (limits, vehicles, condition), `/api/lessons` (`recurringPeriodSeconds`).
+- The route editor lists trucks with the names of the routes they are already on; such a truck can still be ticked. A departure takes the lowest-numbered ticked truck that is ready. A running loop route's truck may not be listed.
 - One departure = one truck: a run needing 38 pallets needs 3 departures (or loop mode).
 - Each recurring contract/offer belongs to a depot (panel depot `<select>` filters); slots count per depot, but a route from the other depot can serve it.
 - `/play/ledger?contract=<id>` lists every delivery of one recurring contract. Checked: counters are real; periods had been hand-filled right after rollover, so night laps drove empty.

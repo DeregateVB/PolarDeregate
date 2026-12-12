@@ -1,15 +1,16 @@
 # Roadmap
 
-## Next (Dec 12, 18:05; v0.17.1)
-- Running in the built-in browser with jobs on. The user's own Tampermonkey copy still needs 0.18.1 (truck timetable: dry run live on Dec 12, no shared route saved yet). Seen live: return to Contracts from the Market page with an editor open, Advisor on "check now", recurring dry run with the editor's lap (6 contracts covered).
-- Open question to the user: should recurring accept national (long-haul) offers? See docs/failure-cases.md.
-- Tippers: the user bought #20 and #21 at 18:00 (5 now, 4 free for jobs). Check after some hours how often they idle and what they really earn, and compare with the Advisor's estimate (about EUR 267 a load).
-- Watch the next services (#5 first). Not seen live: retry after an error, sending a job that was left waiting.
-- After a purchase the Advisor's tipper count is up to 10 min old (service pass) and its advice up to 30 min.
-- Loans about EUR 103,700 (1.5 %/day): repay once the tippers have earned.
+## Next (handover Dec 12, 18:40; v0.18.1)
+- The user's Tampermonkey copy needs 0.18.1. The built-in browser has it, all buttons off (the user presses them in their own browser).
+- Open question to the user: distance limit for national recurring offers (e.g. 100 km)? Dry run would accept Steinkirchen -> Greiwing (368 km, ~EUR 5,600/night) and Hallenberg -> Aldi Sued (184 km, ~EUR 14,500/night). Real lap unknown before accepting.
+- First night with 0.18.x (Dec 13): all recurring contracts delivered? A truck shared between two routes has never been saved or driven live.
+- Seen live on 0.18.1 (dry run): truck timetable, editor lap, Reserved truck left out. Seen on 0.17.3: return to Contracts from the Market page with an editor open, Advisor on "check now".
+- Tippers (5): after some hours check idle time and real earnings against the Advisor's ~EUR 267 a load.
+- Watch the next services (#5 first). Not seen live: retry after an error, sending a job left waiting.
+- Loans about EUR 103,700 (1.5 %/day), balance about EUR 13,400 at 18:40: repaying is the obvious use; ask before large moves.
 
 ## Still open from the feature review (Dec 12)
-- National recurring (reputation 500+): night logic has no distance cap and ranks long runs first; think about wear.
+- National recurring (reputation 500+): no distance cap, long runs ranked first (see the open question above).
 - Bulk recurring for tippers at night (today general cargo only).
 - Stop only acts in the tab where it is pressed (flags are read once when a tab takes over).
 - Advisor's buyer comparison can contradict the routes button (different drive model).
