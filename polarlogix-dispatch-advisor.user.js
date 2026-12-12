@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.21.0
+// @version      0.22.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.21.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.22.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -630,6 +630,49 @@
     const n = unit => (list || []).filter(x => x[0] >= from && x[1] === unit).length / hours;
     return { pallets: n('pallets'), t: n('t') };
   }
+  // ---------------- follow-ups (pure, unit-tested): a busy truck takes the next job straight from its drop-off
+  // The page's own answer to "which vehicles" for one offer (read when the game loads it, never requested by us)
+  PARSE.vehicles = function (j) {
+    const e = j && j.estimate, list = j && j.vehicles;
+    if (!e || !Array.isArray(list) || !(e.amount > 0 && e.deadlineSeconds > 0 && e.driveSeconds >= 0)) return null;
+    const trucks = [];
+    for (const x of list) {
+      const v = x && x.vehicle;
+      if (!v || x.dispatchable !== true || !(x.etaSeconds >= 0) || !(x.capacity > 0) || !x.handling || !(x.handling.seconds >= 0)) continue;
+      trucks.push({ num: v.number, capacity: x.capacity, eta: x.etaSeconds, handling: x.handling.seconds, busy: !!(v.onJob || x.returning),
+        freeIn: (x.followUp && x.followUp.freeInSeconds) || 0, condition: v.conditionBp / 100, blocked: !!(v.reserved || v.inService || v.mayBreakDown) });
+    }
+    return { amount: e.amount, deadline: e.deadlineSeconds, drive: e.driveSeconds, trucks };
+  };
+  // one truck row of the "Which vehicles?" list: "Stoltra Kiesel #24 / FOLLOW-UP / 21 min 40 s / Condition 97%"
+  PARSE.pickRow = function (text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim(), m = t.match(/#(\d+)\b/);
+    if (!m) return null;
+    const after = t.slice(m.index + m[0].length).split(/Condition/i)[0];
+    return { num: +m[1], followUp: /follow-up\b/i.test(t), eta: dur(after) === null ? null : Math.round(dur(after) * 60), condition: PARSE.condition(t) };
+  };
+  const FOLLOW = { marginSec: 600, lateMarginSec: 120, minCondition: 45, minProfit: 100, costPerKm: { t: 0.75 }, kmPerMin: 5, everySec: 60, againMin: 5, offMin: 60 };
+  const finishOf = (t, drive) => t.eta + 2 * t.handling + drive;
+  // Who takes the job: free trucks first, then the busy ones that get there soonest. null if the load cannot be
+  // covered in time with 10 minutes to spare, or if free trucks alone would do (the normal way handles that).
+  function followPlan(info, maxTrucks) {
+    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, info.drive) + FOLLOW.marginSec <= info.deadline)
+      .sort((a, b) => (a.busy - b.busy) || (a.eta - b.eta));
+    const trucks = []; let carried = 0;
+    for (const t of ready) { if (carried >= info.amount || trucks.length >= maxTrucks) break; trucks.push(t); carried += t.capacity; }
+    if (carried < info.amount || !trucks.some(t => t.busy)) return null;
+    return { trucks, finish: Math.max(...trucks.map(t => finishOf(t, info.drive))), approachKm: trucks.reduce((s, t) => s + Math.max(0, t.eta - t.freeIn) / 60 * FOLLOW.kmPerMin, 0) };
+  }
+  // cautious: approach, loaded leg and a full leg home for every truck
+  const followProfit = (pay, km, plan, unit) => pay - FOLLOW.costPerKm[unit] * (plan.approachKm + 2 * km * plan.trucks.length);
+  // worth a look at all? (the row alone: loading, driving, 5 minutes approach and the margin must fit the deadline)
+  function followWorth(o, size, maxTrucks, free) {
+    const trucks = Math.ceil(o.units / size);
+    if (trucks > maxTrucks || trucks <= free) return false;
+    const least = 2 * (5 + Math.min(o.units, size)) * 0.6 * 60 + o.km / FOLLOW.kmPerMin * 60 + 300 + FOLLOW.marginSec;
+    return o.deadline * 60 >= least && o.pay - FOLLOW.costPerKm[o.unit] * (2 * o.km + 10) * trucks >= FOLLOW.minProfit * trucks;
+  }
+
   // ---------------- offer log (pure): what appears on the offer list, what it pays, what becomes of it. Reading the page costs no request.
   // log: { seen: last look, spans: [[from, to]] watched, list: [{key, cargo, unit, units, pay, km, express, first, last, born, expires, end}] }
   // end: 'taken' (by us), 'expired', 'gone' (vanished early), 'unseen' (vanished while nobody was looking), null = still open
@@ -687,7 +730,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -760,7 +803,7 @@
     }
   }
   const jobItems = () => [...(panel() || document).querySelectorAll('li')];
-  const waitingJobs = () => jobItems().filter(l => /Waiting for a vehicle/i.test(l.innerText));
+  const waitingJobs = () => jobItems().filter(l => /Waiting for a vehicle/i.test(l.innerText) && !/Follow-up, after/i.test(l.innerText));
   const pickers = () => jobItems().filter(l => /Which vehicles\?/i.test(l.innerText));
   const jobItem = (o, re) => jobItems().find(l => re.test(l.innerText) && PARSE.sameJob(txt(l), o));
   const buttonIn = (el, re) => el && [...el.querySelectorAll('button')].find(b => re.test(txt(b)));
@@ -772,6 +815,23 @@
   // the game itself marks a truck that would be back after its route's next departure
   const late = cb => { const li = cb.closest('li'); return /Back after its next departure/i.test(txt(li && li.querySelectorAll('input[type=checkbox]').length === 1 ? li : rowOf(cb))); };
   const hasNight = () => load('hasNight', true);
+  // the row of a truck in the picker: the smallest block around its checkbox that names the truck and its condition
+  const pickRow = cb => { let e = cb; while (!(/#\d+/.test(txt(e)) && /Condition\s+\d+%/.test(txt(e))) && e.parentElement && e.parentElement.querySelectorAll('input[type=checkbox]').length === 1) e = e.parentElement; return PARSE.pickRow(e.innerText || e.textContent); };
+  const busyRow = cb => { const r = pickRow(cb); return !!(r && r.followUp); };
+
+  // ---------------------------------------------------------------- what the page itself learns about trucks
+  // Opening an offer makes the game ask its server which vehicles can take it. That answer is read as it passes:
+  // no request of our own, nothing of the request is looked at.
+  const replies = [];
+  const nativeFetch = window.fetch;
+  window.fetch = function (...args) {
+    const answer = nativeFetch.apply(window, args);
+    try {
+      if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
+        answer.then(r => r.clone().json()).then(j => { const info = PARSE.vehicles(j); if (info) { replies.push(Object.assign(info, { at: Date.now() })); replies.splice(0, replies.length - 20); } }).catch(() => {});
+    } catch (e) {}
+    return answer;
+  };
 
   // ---------------------------------------------------------------- choosing
   const book = new Map();
@@ -848,26 +908,48 @@
   // returns true, or the reason it did not work
   async function dispatchOnce(job) {
     for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/), false);
-    const item = () => jobItem(job, /Waiting for a vehicle/i);
-    if (!await waitFor(item)) return jobItem(job, /Under way/i) ? true : 'job not found under Your contracts';
+    const item = () => waitingJobs().find(l => PARSE.sameJob(txt(l), job));
+    if (!await waitFor(item)) return jobItem(job, /Under way|Follow-up, after/i) ? true : 'job not found under Your contracts';
     const getPicker = () => jobItem(job, /Which vehicles\?/i);
     if (!await click(() => buttonIn(item(), /Send vehicles/i))) return 'no Send vehicles button';
     if (!await waitFor(getPicker)) return 'picker did not open';
     const covered = () => { const p = getPicker(), cv = p && PARSE.cover(txt(p)); return cv && cv.sent === cv.need && boxes(p).some(c => c.checked) ? p : null; };
-    if (!await waitFor(covered)) return 'ticked trucks do not cover the load';
     const bad = c => due(c) || late(c);
-    if (boxes(getPicker()).some(c => c.checked && bad(c))) await click(() => buttonIn(getPicker(), /^Show \d+ more/), false);
-    for (let n = 0; n < 6 && boxes(getPicker()).some(c => c.checked && bad(c)); n++) await click(() => boxes(getPicker()).find(c => c.checked && bad(c)));
-    for (let n = 0; n < 6 && !covered(); n++) if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !bad(c)))) break;
+    // a follow-up was planned before accepting: tick exactly those trucks, as long as each still gets there in time
+    const plan = job.plan;
+    let planned = false;
+    if (plan) {
+      if (!await waitFor(() => getPicker() && boxes(getPicker()).length)) return 'no trucks listed';
+      const listed = new Set(boxes(getPicker()).map(c => (pickRow(c) || {}).num));
+      if (plan.trucks.some(t => !listed.has(t.num))) await click(() => buttonIn(getPicker(), /^Show \d+ more/), false);
+      const left = plan.deadline - (Date.now() - plan.acceptedAt) / 1000;
+      const wanted = cb => { const r = pickRow(cb), t = r && plan.trucks.find(x => x.num === r.num); return !!t && !cb.disabled && !worn(cb) && !late(cb) && r.eta !== null && r.eta + 2 * t.handling + plan.drive + FOLLOW.lateMarginSec <= left; };
+      const wrong = () => boxes(getPicker()).find(c => !c.disabled && c.checked !== wanted(c));
+      // untick first, so the game's limit on ticks never blocks a planned truck
+      for (let n = 0; n < 8 && boxes(getPicker()).some(c => c.checked && !c.disabled && !wanted(c)); n++) await click(() => boxes(getPicker()).find(c => c.checked && !c.disabled && !wanted(c)));
+      for (let n = 0; n < 8 && wrong(); n++) if (!await click(wrong)) break;
+      planned = !!await waitFor(covered, 5000);
+      // a plan that does not hold is a sign something is read wrong: stop planning new ones for a while
+      if (!planned) { save('followOff', Date.now() + FOLLOW.offMin * 60000); log('!! follow-up plan no longer fits, choosing from the list; follow-ups off for ' + FOLLOW.offMin + ' min'); }
+    } else if (!await waitFor(covered) && !boxes(getPicker()).some(busyRow)) return 'ticked trucks do not cover the load';
+    if (!planned) {
+      const unwanted = c => c.checked && (bad(c) || busyRow(c));
+      if (!covered() || boxes(getPicker()).some(unwanted)) await click(() => buttonIn(getPicker(), /^Show \d+ more/), false);
+      for (let n = 0; n < 6 && boxes(getPicker()).some(unwanted); n++) await click(() => boxes(getPicker()).find(unwanted));
+      for (let n = 0; n < 6 && !covered(); n++) if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !bad(c) && !busyRow(c)))) break;
+    }
     // a missed night departure is cheaper than a failed contract: fall back to a healthy route truck
-    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !due(c)))) break; log('Used a route truck: check tonight\'s departures'); }
+    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !due(c) && !busyRow(c)))) break; log('Used a route truck: check tonight\'s departures'); }
     // the job is accepted: a truck due for service still beats failing it
-    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)))) break; log('Used a truck that is due for service'); }
+    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c) && !busyRow(c)))) break; log('Used a truck that is due for service'); }
+    // last resort, the job is accepted: a busy truck that gets there soonest (late beats never)
+    const soonest = () => boxes(getPicker()).filter(c => !c.checked && !c.disabled && !bad(c) && busyRow(c)).sort((a, b) => ((pickRow(a) || {}).eta || 1e9) - ((pickRow(b) || {}).eta || 1e9))[0];
+    for (let n = 0; n < 4 && !covered(); n++) { if (!await click(soonest)) break; log('Used a busy truck as follow-up'); }
     await sleep(800);
     const p = covered();
     if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
     if (!await click(() => buttonIn(getPicker(), /^Dispatch$/))) return 'Dispatch button not usable';
-    if (!await waitFor(() => jobItem(job, /Under way/i))) return 'dispatch not confirmed';
+    if (!await waitFor(() => !jobItem(job, /Which vehicles\?/i) && jobItem(job, /Under way|Follow-up, after/i))) return 'dispatch not confirmed';
     return true;
   }
   // a failure does not stop the jobs button: the job stays "waiting" and is tried again (sendWaiting)
@@ -897,6 +979,7 @@
     const i = keys.findIndex(k => Date.now() >= waitingSince.get(k));
     if (i < 0) { say('A job is waiting for a truck, sending it shortly'); return true; }
     say('Sending the waiting job to ' + dest(jobs[i].route));
+    jobs[i].plan = load('follow', {})[keys[i]];
     if (await dispatch(jobs[i])) log('Sent the waiting job: ' + jobs[i].route);
     else waitingSince.set(keys[i], Date.now() + 2 * 60000);
     return true;
@@ -2024,26 +2107,72 @@
     const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
     if (total > prevFree) freed++;
     prevFree = total;
-    if (!total) { sampleIdle(0, 0, offers); return say('All trucks are busy'); }
     const a = acceptsLog();
     if (a.length >= S.maxPerDay || a.filter(t => Date.now() - t < 36e5).length >= S.maxPerHour) return say('Safety limit reached, waiting');
+    if (!total) { sampleIdle(0, 0, offers); say('All trucks are busy'); return followUp(free); }
     say(who + ', choosing a job');
     const best = await pickBest(free);
     if (!best) sampleIdle(free.pallets, free.t, offers);
-    if (!best) return say(who + ', no job right now that pays and arrives on time');
+    if (!best) { say(who + ', no job right now that pays and arrives on time'); return followUp(free); }
+    return take(best);
+  }
+  const followOn = () => Date.now() >= load('followOff', 0);
+  async function take(best, plan) {
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) {
-      if (runDay) { log('Jobs: cannot accept ' + dest(best.route) + ', ' + (PARSE.blocked((findOffer(best) || {}).innerText) || 'Accept is not available')); book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); }
+      if (runDay) { log('Jobs: cannot accept ' + dest(best.route) + ', ' + (PARSE.blocked((findOffer(best) || {}).innerText) || 'Accept is not available')); book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); passed.set(best.key, Date.now()); }
       return;
     }
     lastAccept = Date.now();
     log('Jobs: accepted ' + dest(best.route) + ', sending');
     save('offers', takeOffer(load('offers', null), best.key));
-    a.push(lastAccept); save('accepted', a);
-    if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) { book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); return log('!! Accept clicked but the job did not show up - check Your contracts'); }
-    if (!await dispatch(best)) return;
+    if (plan) {
+      plan.acceptedAt = lastAccept;
+      // kept until the job is sent, so a retry after an error or reload uses the same trucks
+      const all = load('follow', {});
+      for (const k in all) if (lastAccept - all[k].acceptedAt > 6 * 36e5) delete all[k];
+      all[[best.route, best.units, best.pay].join('|')] = plan;
+      save('follow', all);
+    }
+    const job = { route: best.route, units: best.units, unit: best.unit, pay: best.pay, plan };
+    const a = acceptsLog(); a.push(lastAccept); save('accepted', a);
+    if (!await waitFor(() => jobItem(job, /Waiting for a vehicle|Under way/i))) { book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); return log('!! Accept clicked but the job did not show up - check Your contracts'); }
+    if (!await dispatch(job)) {
+      if (plan) { save('followOff', Date.now() + FOLLOW.offMin * 60000); log('!! follow-ups off for ' + FOLLOW.offMin + ' min after a failed send'); }
+      return;
+    }
     const left = await idleTrucks(); prevFree = left.pallets + left.t;
-    log('Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
+    log(plan ? 'Sent: ' + best.route + ' (' + plan.trucks.map(t => '#' + t.num + (t.busy ? ' after its job' : '')).join(', ') + ', ' + Math.floor((plan.deadline - plan.finish) / 60) + ' min to spare)'
+      : 'Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
     return true;
+  }
+  // nothing for the free trucks: a job they cannot carry alone, with busy trucks following up (one look a minute at most)
+  const passed = new Map();
+  let followAt = 0;
+  async function followUp(free) {
+    if (!followOn() || Date.now() < followAt) return false;
+    const fits = o => {
+      const kind = CARGO[o.unit];
+      // tippers only: box trucks share their nights with the recurring routes
+      return o.unit === 't' && o.cargo.toLowerCase() === kind.name.toLowerCase() && !(o.expiresMin !== null && o.expiresMin <= 1) && Date.now() - (passed.get(o.key) || 0) > FOLLOW.againMin * 60000
+        && followWorth(o, kind.size, kind.maxTrucks, free[o.unit]);
+    };
+    const o = scan().filter(fits).sort((a, b) => b.pay / Math.ceil(b.units / CARGO[b.unit].size) - a.pay / Math.ceil(a.units / CARGO[a.unit].size))[0];
+    if (!o) return false;
+    followAt = Date.now() + FOLLOW.everySec * 1000;
+    passed.set(o.key, Date.now());
+    await closeOffer(o);
+    log('Jobs: follow-up? ' + dest(o.route));
+    const since = Date.now();
+    if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
+    const info = await waitFor(() => replies.find(r => r.at >= since && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1), 8000);
+    const plan = info && followPlan(info, CARGO[o.unit].maxTrucks);
+    if (!plan || followProfit(o.pay, o.km, plan, o.unit) < FOLLOW.minProfit * plan.trucks.length) {
+      log('Jobs: no follow-up for ' + dest(o.route) + (info ? ', not in time or not worth it' : ', truck times not readable'));
+      await closeOffer(o);
+      return false;
+    }
+    if (!runDay || !await waitFor(() => isOpen(findOffer(o)), 4000)) return false;
+    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: info.drive, finish: plan.finish });
   }
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game

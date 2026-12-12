@@ -1,11 +1,8 @@
 # Roadmap
 
-## Next: follow-ups in the jobs button (user asked Dec 12; tricky)
-1. Verify in the trip log that #24 (Dec 12, 21:57) drove from its drop-off to the next pickup without going home.
-2. Read the page's own vehicles response when the script opens an offer (eta per truck), so it decides BEFORE accepting.
-3. Rules: eta + load + drive + unload + 10 min <= deadline; one follow-up per truck; condition stays >= 40 % after the current job; no night departure in the way; never reserved; check the job afterwards, `Take back` if wrong.
-4. Start with cases where free trucks cannot carry the load (bulk); later chain box trucks to save the home leg.
-5. Guard: the fallback loops in `dispatchOnce` can tick a FOLLOW-UP row without checking time (rows are in the picker).
+## Follow-ups (built in v0.22.0, Dec 12)
+- Watch real ones: delivered on time, no drive home in between (trip log), and the picker still read correctly.
+- Not yet: box trucks (needs the night-route side), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
 ## Next: read the offer log (v0.21.0, running in the built-in browser since Dec 12 21:47)
 - After several busy hours: `__plaAdvisor.offers()` -> new offers per hour, share taken / ran out / vanished, bulk sizes. Decides Express vs Heavy haul, depot level 4, more tippers or trailers.

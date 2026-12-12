@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 - 2026-12-12
+- Follow-ups for bulk: when free tippers cannot carry a load (or none is free), the jobs button may accept it and send busy tippers that go there straight after their current drop-off. Decided before accepting, from the truck times the page itself loads: 10 minutes to spare, condition 45 % or more, at least EUR 100 per truck after driving costs. One offer is looked at per minute at most.
+- A plan that no longer fits after accepting, or a failed send, switches follow-ups off for an hour.
+- Normal jobs use a busy truck only as the last resort (before, a fallback could tick one without checking its time).
+
 ## 0.21.0 - 2026-12-12
 - Offer log: while the jobs button runs, every offer is noted with size, pay and what became of it (taken by the script, ran out, vanished). It only reads the page. The Advisor shows a summary; `__plaAdvisor.offers()` gives the raw data.
 

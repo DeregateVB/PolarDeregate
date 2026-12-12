@@ -514,3 +514,48 @@ test('offer log: appears, is taken, runs out, vanishes, gap', () => {
   assert.match(PLAN.offerLines(s)[0], /still collecting/);
   assert.match(PLAN.offerLines({ watched: 2, kinds: s.kinds })[1], /box: |bulk: /);
 });
+
+// ---------------- follow-ups
+const truck = (number, etaSeconds, over = {}) => Object.assign({ dispatchable: true, etaSeconds, returning: false, suggested: false, capacity: 10,
+  handling: { seconds: 600, amount: 10 }, vehicle: { number, conditionBp: 9500, onJob: false, reserved: false, inService: false, mayBreakDown: false } }, over);
+const busy = (number, etaSeconds, freeInSeconds, over = {}) => truck(number, etaSeconds, Object.assign({ followUp: { freeInSeconds }, vehicle: { number, conditionBp: 9700, onJob: true } }, over));
+const answer = vehicles => ({ vehicles, estimate: { amount: 12, deadlineSeconds: 3600, driveSeconds: 480 } });
+
+test('follow-up: the game\'s truck answer is reduced to what matters', () => {
+  const info = PARSE.vehicles(answer([truck(20, 476), busy(24, 1300, 600), { dispatchable: false, reason: 'reserved', vehicle: { number: 9 } }]));
+  assert.deepStrictEqual(info.trucks.map(t => [t.num, t.busy, t.freeIn, t.condition]), [[20, false, 0, 95], [24, true, 600, 97]]);
+  assert.strictEqual(PARSE.vehicles({ vehicles: [] }), null);
+  assert.strictEqual(PARSE.vehicles(null), null);
+});
+
+test('follow-up: free trucks first, then the busy one that gets there soonest', () => {
+  const info = PARSE.vehicles(answer([busy(30, 1800, 1500), busy(24, 1300, 600), truck(20, 476)]));
+  const plan = PLAN.followPlan(info, 4);
+  assert.deepStrictEqual(plan.trucks.map(t => t.num), [20, 24]);
+  assert.strictEqual(plan.finish, 1300 + 2 * 600 + 480);
+});
+
+test('follow-up: no plan when late, worn, reserved, too many trucks or not needed', () => {
+  const none = (list, max = 4) => assert.strictEqual(PLAN.followPlan(PARSE.vehicles(answer(list)), max), null);
+  none([truck(20, 476), busy(24, 3600 - 600 - 1680 + 1, 0)]);                        // one second past the margin
+  none([truck(20, 476), busy(24, 600, 300, { vehicle: { number: 24, conditionBp: 4400, onJob: true } })]);
+  none([truck(20, 476), busy(24, 600, 300, { vehicle: { number: 24, conditionBp: 9000, onJob: true, reserved: true } })]);
+  none([truck(20, 476), busy(24, 600, 300)], 1);
+  none([truck(20, 476), truck(21, 500), busy(24, 600, 300)]);                        // free trucks suffice
+  assert.ok(PLAN.followPlan(PARSE.vehicles(answer([truck(20, 476), busy(24, 3600 - 600 - 1680, 0)])), 4));
+});
+
+test('follow-up: only offers that can fit and pay are opened', () => {
+  const o = { unit: 't', units: 12, km: 38.7, deadline: 60, pay: 664.3 };
+  assert.strictEqual(PLAN.followWorth(o, 10, 4, 1), true);
+  assert.strictEqual(PLAN.followWorth(o, 10, 4, 2), false);             // the free trucks can do it
+  assert.strictEqual(PLAN.followWorth({ ...o, deadline: 40 }, 10, 4, 1), false);
+  assert.strictEqual(PLAN.followWorth({ ...o, pay: 200 }, 10, 4, 1), false);
+  assert.strictEqual(PLAN.followWorth({ ...o, units: 45 }, 10, 4, 1), false);
+});
+
+test('follow-up: picker rows', () => {
+  assert.deepStrictEqual(PARSE.pickRow('Stoltra Kiesel #24\nFOLLOW-UP\n21 min 40 s\nCondition 97%'), { num: 24, followUp: true, eta: 1300, condition: 97 });
+  assert.deepStrictEqual(PARSE.pickRow('Stoltra Kiesel #20 7 min 56 s Condition 94% Loads in 8 min'), { num: 20, followUp: false, eta: 476, condition: 94 });
+  assert.strictEqual(PARSE.pickRow('All depots'), null);
+});
