@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-12
+- The log under the buttons shows each thing the script does, starting with the button press; repeats are counted on one line.
+- Fixed: pressing a button with another tab or a stop page open did nothing but show "open the Contracts list"; it now opens that list itself.
+
 ## 0.10.0 - 2026-12-12
 - Jobs button takes bulk jobs too and sends tippers (Stoltra Kiesel, 10 t, up to 4 per job); box trucks and tippers are counted separately. A cargo filter that hides general cargo or bulk is switched back on.
 

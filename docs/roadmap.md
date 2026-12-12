@@ -6,7 +6,7 @@
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 
 ## Next
-- Bus button (0.9.0, checks every line): only the dry run of creating a line ran live. Never ran: saving, editing an existing line, adding stops and reordering, pausing, tuning. Check after a full day with both directions.
+- Bus button: creating and saving line PLA and re-checking it ran live (Dec 12, 0.11.0). Never ran: changing an existing line, adding stops and reordering, pausing, tuning. Check after a full day with both directions.
 - Next bus stops (user, Dec 12): pick them to raise satisfaction too, not only demand (stop page shows the penalties: travel time vs car with walk and parking, full bus, crowded stop, comfort).
 - Bus service hours could follow each stop's hourly demand table (now fixed 06-22).
 - Bus step 2, only once profit is shown: the script builds stops and buys buses (needs stop placement on the map, order of stops, loans).
