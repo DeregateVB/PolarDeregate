@@ -312,3 +312,32 @@ test('route watch warnings and the clicks it must never make', () => {
   for (const label of ['Send 150 t of Gravel', 'Demolish', 'Relocate', 'Upgrade to level 2', 'Sell']) assert.ok(PLAN.forbidden(label), label);
   for (const label of ['Send vehicles', 'Ship Gravel', 'Construction site near Mülheim Sell']) assert.ok(!PLAN.forbidden(label), label);
 });
+
+test('advisor reads money pages and depots', () => {
+  assert.deepStrictEqual(PARSE.header('CI\nBALANCE\n€8,761.68\nREPUTATION\n629\nLEVEL\n13'), { cash: 8761.68, level: 13 });
+  assert.deepStrictEqual(PARSE.bank('Open loans\n-€92,306.00\nAvailable to borrow\n€5,041.84\nFrom €1,000.00 up to €5,041.84, at 1.5% a day'), { open: 92306, available: 5041.84, rate: 0.015 });
+  const pnl = PARSE.pnl('LINE\n\tFRI, DEC 11\tSAT, DEC 12\nContract revenue\t+€80,151.25\t+€57,784.96\nFare\t–\t+€41.52\nOperating profit\t+€71,748.81\t+€54,122.99');
+  assert.strictEqual(pnl.yesterday['Contract revenue'], 80151.25);
+  assert.strictEqual(pnl.yesterday.Fare, 0);
+  assert.strictEqual(pnl.today['Operating profit'], 54122.99);
+  assert.deepStrictEqual(PARSE.depots('Depot 1 · level 3 · 10/11\nBus depot 1 · level 2 · 1/7'), { truck: [{ level: 3, used: 10, places: 11 }], bus: [{ level: 2, used: 1, places: 7 }] });
+  assert.deepStrictEqual(PARSE.upgrade('Batch per cycle\t100%\t120%\t+20%\nUpkeep per day\t€80\t€140\t+€60\nCosts €100,000.00 and takes 36 h.'), { cost: 100000, takes: '36 h', batch: 0.19999999999999996, upkeep: 60 });
+});
+
+test('advisor ranks spending against the loan interest', () => {
+  const quarry = { name: 'Quarry 1', level: 1, price: 12.43, info: { makes: { good: 'Gravel', unit: 't', perHour: 30 }, upgrade: { cost: 100000, batch: 0.2, upkeep: 60 } } };
+  const facts = { cash: 9000, level: 13, loans: { open: 92306, rate: 0.015 }, incomePerHour: 2900, contractNet: 70000,
+    depots: { truck: [{ level: 3, used: 10, places: 11 }, { level: 3, used: 4, places: 9 }], bus: [{ level: 2, used: 1, places: 7 }] },
+    bus: { fareYesterday: 0, upkeep: 145 }, idle: { samples: 100, pallets: 0.6, t: 0.05 }, production: [quarry], findings: ['x'] };
+  const r = PLAN.recommend(facts), of = name => r.options.find(o => o.name.startsWith(name));
+  assert.strictEqual(of('Box truck').verdict, 'no');
+  assert.strictEqual(of('Tipper').verdict, 'yes');
+  assert.strictEqual(of('Quarry 1 level 2').verdict, 'no');
+  assert.strictEqual(of('Depot level up').verdict, 'no');
+  assert.strictEqual(of('Another bus stop').verdict, 'no');
+  assert.ok(of('Another quarry + tipper').pct > 0.1);
+  assert.match(r.next, /save about \d+ h|afford it now/);
+  // too little idle data: trucks are not judged
+  assert.strictEqual(PLAN.recommend({ ...facts, idle: { samples: 3, pallets: 0, t: 0 } }).options.find(o => o.name === 'Tipper').verdict, 'wait');
+  assert.deepStrictEqual(PLAN.idleShare([[1000, 2, 0], [2000, 0, 0]], 3000), { samples: 2, pallets: 0.5, t: 0 });
+});

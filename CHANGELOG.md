@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.0 - 2026-12-12
+- Advisor window: the route check now also reads finances, bank and depots and says what to spend money on next (trucks, another quarry, building and depot levels, buses, repaying loans), with cost, gain per day, payback and the facts used. It only recommends. The "Routes:" lines moved from the panel into this window.
+
 ## 0.12.0 - 2026-12-12
 - Route watch: about every 30 minutes, while any button is on, checks the routes of your production buildings and lists what to improve (paused route, stalled or full building, unspent skill points, a better buyer). It only reads; it changes nothing.
 - Never clicks Demolish, Relocate or "Send ... t of ..."; the bus check now also gets back from an opened production building.

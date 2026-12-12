@@ -108,6 +108,9 @@ Bus depot level 3: EUR 12,000, 12 h. Maintenance 0.14/km on top of running cost.
 - Truck running ~EUR 0.55/km (Cityliner incl. maintenance 0.12/km, with skills).
 - Loans 1.5 % per day; limit 5,000 + 50 % of company value. 15:15 Dec 12: open loans 92,306 (~1,385/day).
 
+## Company income (Dec 12, /play/pnl and /play/bank)
+Operating profit per day: Dec 9 6,527, Dec 10 34,978, Dec 11 71,749, Dec 12 54,123 by ~16:30. Contract revenue Dec 11 80,151. Open loans 92,306, available 5,042, company value 184,696. Company level 13 (16:30).
+
 ## Projects
 Deliver goods (own or bought) within 3 days of accepting, bonus 20-30 % on goods value, XP and reputation; can be shared with the alliance. Seen: 5,140 + 1,285 (155 t concrete, 85 t gravel); 9,269 + 2,317 (238 concrete, 127 sand, 67 timber).
 

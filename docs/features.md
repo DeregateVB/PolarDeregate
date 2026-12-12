@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.12.0.
+Keep it up to date with every change. Current version: 0.13.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -29,11 +29,19 @@ Keep it up to date with every change. Current version: 0.12.0.
 **Limits:** service hours fixed 06-22.
 **Open:** tuning, pausing and adding stops have not run live. On Dec 12 the check showed a small loss after upkeep.
 
-## Route watch (no button, v0.12.0)
-**Intention:** later there will be many fixed routes from production buildings (1-2 trucks each) to buyers. A route runs by itself in the game, so it quietly stays on a poor buyer or a problem. The watch says what to improve. **Suggest only:** it never changes a route, building or skill. The user decides.
-**Runs:** every 30 min while any button is on (and right after jobs or recurring is pressed). Not tied to recurring, because usually only jobs is on. Shows "Routes:" lines in the panel; nothing without a production building.
-**Reports:** route paused or without a vehicle; building not "Running"; output stock at 90 % or more; unspent skill points; building with no route; routes carrying less than the building makes; a better buyer.
-**Better buyer:** reads the "Ship <good>" buyer list (nearest ~10) and the current price in the route editor (opened, then Cancel). EUR/day = tonnes moved (production or vehicle capacity, the smaller) x price - empty and loaded km (straight km x 1.3 x cost per km). Drive time estimate 0.5 min + 1 min per straight km. Named only if the gain is at least EUR 200/day and 5 %.
-**Limits:** compares only a loop with one building and one buyer, for the good the current recipe makes. Lap and km are estimates, demand changes daily: check the editor's lap before switching. Truck wear is not checked (not shown on these pages; the game's auto-service handles it). Route earnings (statistics page) are not read. `PLA` routes are left out.
-**Code:** `WATCH`, `PARSE.production/building/buyers/sellPrice`, `advise`, `warnings` (pure, tested); `watchPass`/`watch` (page). Dry call: `await __plaAdvisor.routes()` (it only reads anyway).
-**Ideas, not asked yet:** switch the buyer itself (needs user permission), more stops/goods, processors with inputs, read route statistics.
+## Advisor (own window, no button; v0.13.0, grew out of the route watch of 0.12.0)
+**Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. **Recommends only:** it never buys, builds, repays or changes anything.
+**Runs:** every 30 min while any button is on, right after jobs or recurring is pressed, or "check now" in the window. "hide/show" collapses it. The last result is kept after a reload.
+**Window:** Next step; Free to do now; Spend money on? (YES / NO / WAIT with cost, EUR/day, payback days, how sure, reason); Facts used.
+**Reads:** Routes and Buildings tabs, each production building (status, stock, skill points, level-2 table, "Ship <good>" buyers), the route editor price (then Cancel), Finances (profit and loss table), Bank (loans, rate), balance and level in the header, its own idle-truck samples.
+**Logic (`recommend`, pure, tested):**
+- Repaying loans (1.5 %/day, sure) is the bar; a purchase must clearly beat it (x1.5) to be the next step.
+- Trucks: judged on how often one stood idle with no job (samples about once a minute, last 24 h, at least 45): over 30 % NO, under 10 % YES, else WAIT. Value = half of yesterday's contract profit per truck ("rough").
+- Another quarry (+ tipper unless tippers stand idle): quarry output x the current buyer price minus running costs ("estimate": assumes it runs and sells all day).
+- Building level 2: cost, batch and upkeep from the building's own table.
+- Depot level up / new depot: NO while truck places are free.
+- Bus stop / bus: NO unless yesterday's fares were over twice the bus upkeep, then WAIT. Bus depot: NO while places are free.
+**Route checks:** paused or empty route; building not "Running"; stock at 90 %; unspent skill points; building without a route; routes carrying less than it makes; better buyer (nearest ~10 buyers; drive estimate 0.5 min + 1 min per straight km, road km x 1.3; named from EUR 200/day and 5 %). `PLA` routes are left out (tied to contracts).
+**Limits:** list prices are constants (`PRICE`, from docs/economy.md); land for a quarry assumed EUR 3,500; no other production chains yet (buyers unverified or cannot be hauled); warehouses, projects, market, skills of depots/HQ and truck wear not judged; only loops with one building and one buyer are compared.
+**Open:** truck verdicts need about an hour of samples; compare estimates with real results after a purchase.
+**Ideas, not asked yet:** other chains (farm, concrete, forestry), projects and market, payback with measured building profit, acting on advice (needs user permission).

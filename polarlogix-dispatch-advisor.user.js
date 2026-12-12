@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.12.0
+// @version      0.13.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.12.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.13.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -282,7 +282,7 @@
       else if (!/^Ship /.test(L[i])) break;
     }
     const points = String(text).match(/(\d+) skill points? to spend/);
-    return { status: L[head + 1], makes: recipe && minutes ? { good: recipe[3], unit: recipe[2], perHour: +recipe[1].replace(/,/g, '') * 60 / minutes } : null, stock, skillPoints: points ? +points[1] : 0 };
+    return { status: L[head + 1], makes: recipe && minutes ? { good: recipe[3], unit: recipe[2], perHour: +recipe[1].replace(/,/g, '') * 60 / minutes } : null, stock, skillPoints: points ? +points[1] : 0, upgrade: PARSE.upgrade(text) };
   };
   // the "Ship ..." panel: name, price, "0.5 km · ... demand today ▼ 98.48%", "396 t of 400 t free"
   PARSE.buyers = function (text) {
@@ -325,7 +325,111 @@
     if (info && info.skillPoints) w.push(building + ': ' + info.skillPoints + ' skill point(s) unspent');
     return w;
   }
-  const PLAN = { WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- advisor (pure, unit-tested): where should the money go next? It only recommends.
+  const num = s => parseFloat(String(s).replace(/,/g, ''));
+  // the level-2 table of a building: cost, batch and upkeep now and after
+  PARSE.upgrade = function (text) {
+    const t = String(text || ''), cost = t.match(/Costs €([\d,.]+) and takes (\d+ h)/), batch = t.match(/Batch per cycle\s+(\d+)%\s+(\d+)%/), up = t.match(/Upkeep per day\s+€([\d,]+)\s+€([\d,]+)/);
+    return cost && batch && up ? { cost: num(cost[1]), takes: cost[2], batch: num(batch[2]) / num(batch[1]) - 1, upkeep: num(up[2]) - num(up[1]) } : null;
+  };
+  // "Depot 1 · level 3 · 10/11" (trucks / places) and the same for bus depots
+  PARSE.depots = function (text) {
+    const list = re => lines(text).map(l => l.match(re)).filter(Boolean).map(m => ({ level: +m[1], used: +m[2], places: +m[3] }));
+    return { truck: list(/^Depot \d+ · level (\d+) · (\d+)\/(\d+)$/), bus: list(/^Bus depot \d+ · level (\d+) · (\d+)\/(\d+)$/) };
+  };
+  // the page header: "BALANCE €8,761.68 ... LEVEL 13"
+  PARSE.header = function (text) {
+    const t = String(text || ''), b = t.match(/BALANCE\s+(-?€[\d,.]+)/i), l = t.match(/LEVEL\s+(\d+)/i);
+    return b ? { cash: money(b[1]), level: l ? +l[1] : 0 } : null;
+  };
+  PARSE.bank = function (text) {
+    const t = String(text || ''), open = t.match(/Open loans\s+-?€([\d,.]+)/), free = t.match(/Available to borrow\s+€([\d,.]+)/), rate = t.match(/at ([\d.]+)% a day/);
+    return open ? { open: num(open[1]), available: free ? num(free[1]) : 0, rate: (rate ? +rate[1] : 1.5) / 100 } : null;
+  };
+  // Profit and loss as a table (tab separated), last column = today, the one before = yesterday
+  PARSE.pnl = function (text) {
+    const day = () => ({}), out = { yesterday: day(), today: day() };
+    for (const line of String(text || '').split('\n')) {
+      const c = line.split('\t').map(x => x.trim()); if (c.length < 3 || !c[0]) continue;
+      const v = x => x === '–' ? 0 : money(x.replace('+', ''));
+      const y = v(c[c.length - 2]), t = v(c[c.length - 1]);
+      if (y !== null && t !== null) { out.yesterday[c[0]] = y; out.today[c[0]] = t; }
+    }
+    return 'Operating profit' in out.today ? out : null;
+  };
+  // how often trucks stood idle with no job for them: samples are [time, idle box trucks, idle tippers]
+  function idleShare(samples, now) {
+    const s = (samples || []).filter(x => now - x[0] < 864e5);
+    const share = i => s.length ? s.filter(x => x[i] > 0).length / s.length : 0;
+    return { samples: s.length, pallets: share(1), t: share(2) };
+  }
+  // list prices read Dec 12 2026 (docs/economy.md); land is what a quarry spot cost
+  const PRICE = { boxTruck: 7500, boxUpkeep: 25, tipper: 12000, tipperUpkeep: 40, quarry: 20000, quarryLand: 3500, quarryUpkeep: 80, quarryMax: 3, busStop: 15000, bus: 15000, depot: 30000 };
+  const ADVISE = { minSamples: 45, idleNo: 0.3, idleYes: 0.1, marginalTruck: 0.5, clearly: 1.5 };
+  function recommend(f) {
+    const eur = n => 'EUR ' + Math.round(n).toLocaleString('en-US');
+    const rate = f.loans ? f.loans.rate : 0.015, perHour = Math.max(0, f.incomePerHour || 0), options = [];
+    // verdict: yes = worth it, no = not worth it, wait = cannot tell or something is missing
+    const add = (name, verdict, why, cost, perDay, sure) => options.push({ name, verdict, why, cost: cost || 0, perDay: perDay || 0, pct: cost && perDay > 0 ? perDay / cost : 0, sure: sure || '' });
+    if (f.loans && f.loans.open > 0) add('Repay loans', 'yes', 'saves ' + (rate * 100).toFixed(1) + ' % a day for sure: ' + eur(f.loans.open * rate) + '/day on ' + eur(f.loans.open) + '. Everything else has to beat this', f.loans.open, f.loans.open * rate, 'sure');
+
+    const trucks = f.depots.truck.reduce((n, d) => n + d.used, 0), places = f.depots.truck.reduce((n, d) => n + d.places - d.used, 0);
+    const truckDay = trucks && f.contractNet > 0 ? f.contractNet / trucks * ADVISE.marginalTruck : 0;
+    for (const [name, unit, price, upkeep] of [['Box truck', 'pallets', PRICE.boxTruck, PRICE.boxUpkeep], ['Tipper', 't', PRICE.tipper, PRICE.tipperUpkeep]]) {
+      const i = f.idle, gain = truckDay - upkeep, pct = Math.round(i[unit] * 100) + ' %';
+      if (places <= 0) add(name, 'wait', 'no free depot place', price);
+      else if (i.samples < ADVISE.minSamples) add(name, 'wait', 'still watching how often your trucks stand idle (' + i.samples + ' of ' + ADVISE.minSamples + ' checks; keep jobs on)', price);
+      else if (i[unit] > ADVISE.idleNo) add(name, 'no', 'you already have one idle with no job ' + pct + ' of the time', price);
+      else if (!truckDay) add(name, 'wait', 'no full day of contract income yet', price);
+      else add(name, i[unit] < ADVISE.idleYes ? 'yes' : 'wait', 'idle only ' + pct + ' of the time; counted at half of what your average truck earned yesterday', price, gain, 'rough');
+    }
+
+    const q = f.production.find(p => /^Quarry/.test(p.name) && p.price && p.info.makes);
+    const quarries = f.production.filter(p => /^Quarry/.test(p.name)).length;
+    if (q && quarries < PRICE.quarryMax) {
+      const spare = f.idle.samples >= ADVISE.minSamples && f.idle.t > ADVISE.idleNo;
+      const cost = PRICE.quarry + PRICE.quarryLand + (spare ? 0 : PRICE.tipper);
+      // half the hours of the ceiling would still be a safe figure, so this is labelled an estimate
+      const gain = q.info.makes.perHour * 24 * q.price - 45 * 24 - PRICE.quarryUpkeep - (spare ? 0 : PRICE.tipperUpkeep) - q.info.makes.perHour * 24 / 10 * 1.5;
+      add('Another quarry' + (spare ? ' (use an idle tipper)' : ' + tipper'), 'yes', 'if it runs and sells all day. Needs quarry land, 8 h to build and a second buyer at about ' + q.price.toFixed(2), cost, gain, 'estimate');
+    }
+    for (const p of f.production) {
+      const u = p.info.upgrade; if (!u || !p.price || !p.info.makes) continue;
+      const gain = p.info.makes.perHour * u.batch * 24 * p.price - 45 * 24 * u.batch - u.upkeep;
+      add(p.name + ' level 2', gain / u.cost > rate * ADVISE.clearly ? 'yes' : 'no', gain / u.cost > rate * ADVISE.clearly ? 'clearly beats the loan interest' : 'about ' + (gain / u.cost * 100).toFixed(1) + ' % a day, too close to the loan interest', u.cost, gain, 'estimate');
+    }
+
+    if (places > 0) {
+      add('Depot level up', 'no', places + ' truck place(s) still free; level 4 only matters for semi-trailers', PRICE.depot);
+      add('New depot', 'no', places + ' truck place(s) still free');
+    } else add('Depot level up', 'yes', 'all truck places are used: needed before another truck', PRICE.depot);
+
+    const b = f.bus, pays = b && b.fareYesterday > b.upkeep * 2;
+    if (b) {
+      const why = b.fareYesterday ? 'yesterday: fares ' + eur(b.fareYesterday) + ' against ' + eur(b.upkeep) + '/day upkeep' : 'no full day of fares yet; upkeep is ' + eur(b.upkeep) + '/day';
+      add('Another bus stop', pays ? 'wait' : 'no', why + (pays ? '; check the line first' : ''), PRICE.busStop);
+      add('Another bus', pays ? 'wait' : 'no', why, PRICE.bus);
+      const free = f.depots.bus.reduce((n, d) => n + d.places - d.used, 0);
+      if (free > 0) add('Bus depot level up', 'no', free + ' bus place(s) still free');
+    }
+
+    const worthIt = o => o.verdict === 'yes' && o.pct > rate * ADVISE.clearly && o.name !== 'Repay loans';
+    const rank = { yes: 0, wait: 1, no: 2 };
+    options.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.pct - a.pct);
+    for (const o of options) {
+      o.days = o.pct ? o.cost / o.perDay : null;
+      o.hours = o.cost > f.cash ? (perHour ? (o.cost - f.cash) / perHour : null) : 0;
+    }
+    const best = options.find(worthIt), free = f.findings;
+    const next = best ? best.name + (best.hours === 0 ? ': you can afford it now' : best.hours === null ? ': save for it' : ': save about ' + Math.ceil(best.hours) + ' h') + ' (pays back in ~' + Math.max(1, Math.round(best.days)) + ' day(s))'
+      : f.loans && f.loans.open > 0 ? 'Repay loans: nothing else clearly beats ' + (rate * 100).toFixed(1) + ' % a day right now' : 'Keep the money: nothing clearly pays yet';
+    const facts = ['cash ' + eur(f.cash), 'company level ' + f.level, 'earning about ' + eur(perHour) + '/h (yesterday)',
+      f.loans ? 'loans ' + eur(f.loans.open) : 'loans not read', trucks + ' trucks, ' + places + ' free place(s)',
+      'idle with no job: box ' + Math.round(f.idle.pallets * 100) + ' %, tipper ' + Math.round(f.idle.t * 100) + ' % (' + f.idle.samples + ' checks)',
+      ...f.production.map(p => p.name + ' L' + p.level + (p.price ? ', sells at ' + p.price.toFixed(2) : ''))];
+    return { next, doNow: free, options, facts };
+  }
+  const PLAN = { PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1017,7 +1121,7 @@
   }
 
   // ---------------------------------------------------------------- route watch: reads and reports, never changes anything
-  let watchNote = '', watchAt = 0;
+  let advice = load('advice', null), watchAt = 0;
   async function buildingsList() {
     const listed = () => /Your depots/i.test((panel() || {}).innerText || '') && !panelButton(/^All (depots|buildings)$/), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
@@ -1050,17 +1154,21 @@
     } finally { await closeEditor(); }
   }
   async function watchPass() {
-    const findings = [];
+    const findings = [], production = [];
+    let listText = '';
     try {
       const routes = (await readRoutes()).filter(r => r && !ours(r));
       await buildingsList();
-      const made = PARSE.production(panel().innerText);
+      listText = panel().innerText;
+      const made = PARSE.production(listText);
       for (const b of made) {
         const stopping = routes.filter(r => r.stops.includes(b.name));
         // only the simple loop (this building -> one buyer) is compared
         const simple = stopping.map(r => ({ r, sell: [...new Set(r.stops.filter(x => x !== b.name))] })).filter(x => x.sell.length === 1 && !made.some(m => m.name === x.sell[0]) && !x.r.paused && x.r.vehicles);
         const { info, buyers } = await readBuilding(b.name, simple.length > 0);
         findings.push(...warnings(null, b.name, info));
+        const facts = { name: b.name, level: b.level, info, price: 0 };
+        production.push(facts);
         if (!stopping.length) findings.push(b.name + ': no route takes its goods');
         for (const r of stopping) findings.push(...warnings(r).map(w => 'Route ' + r.number + ': ' + w));
         if (!buyers.length) continue;
@@ -1069,12 +1177,13 @@
         for (const { r, sell } of simple) {
           await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
           const now = await readSellPrice(r.number, sell[0], info.makes.good);
+          facts.price = now.price;
           const a = advise({ name: sell[0], now, buyers, lap: r.lap, vehicles: r.vehicles, unit: info.makes.unit, perHour: info.makes.perHour / simple.length });
           if (!a) findings.push('Route ' + r.number + ': its buyer is not in the nearest list, not compared');
           else if (a.better) findings.push('Route ' + r.number + ': better buyer ' + a.better.km + ' km (' + a.better.name.replace(/^.* near /, '') + ') pays EUR ' + a.better.price.toFixed(2) + ' not ' + now.price.toFixed(2) + ', about +EUR ' + a.better.gain.toFixed(0) + '/day, lap ~' + Math.round(a.better.lap) + ' min');
         }
       }
-      return { findings, buildings: made.length, routes: routes.length };
+      return { findings, production, listText, buildings: made.length, routes: routes.length };
     } finally {
       await closeEditor();
       await click(() => panelButton(/^Close$/), false);
@@ -1082,20 +1191,77 @@
       await toContracts();
     }
   }
+  // Finances and Bank are their own pages: follow the game's links (no reload, the script stays), then back to the map
+  async function readMoney() {
+    const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+    const main = () => (document.querySelector('main') || document.body).innerText;
+    try {
+      need(await click(link('/play/pnl')), 'no Finances link');
+      const table = () => [...document.querySelectorAll('button')].find(b => /^Table$/.test(txt(b)));
+      need(await waitFor(table), 'Finances did not load');
+      await click(table, false);
+      const pnl = need(await waitFor(() => PARSE.pnl(main())), 'profit and loss not readable');
+      need(await click(link('/play/bank')), 'no Bank link');
+      const loans = need(await waitFor(() => PARSE.bank(main())), 'bank not readable');
+      return { pnl, loans };
+    } finally { await toMap(); }
+  }
   async function watch() {
     let done = null;
     try {
       need(!form() && !lineForm(), 'an editor is open - close it');
-      log('Routes: checking');
-      done = await watchPass();
-      watchNote = !done.buildings ? '' : done.findings.length ? done.findings.join(' | ') : 'ok, nothing to improve';
-      log('Routes: ' + (!done.buildings ? 'no production building' : done.findings.length ? done.findings.length + ' thing(s) to look at, listed above' : 'ok, nothing to improve'));
+      log('Advisor: checking');
+      const check = await watchPass();
+      const { pnl, loans } = await readMoney();
+      await toContracts();
+      const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
+      const depots = PARSE.depots(check.listText), stops = PARSE.busBuildings(check.listText);
+      const y = pnl.yesterday, hours = Math.max(1, berlinMinutes(new Date()) / 60);
+      done = recommend({
+        cash: head.cash, level: head.level, loans,
+        incomePerHour: y['Operating profit'] > 0 ? y['Operating profit'] / 24 : pnl.today['Operating profit'] / hours,
+        contractNet: (y['Contract revenue'] || 0) + (y['Running cost'] || 0) + (y['Maintenance'] || 0),
+        depots, bus: stops && { fareYesterday: y['Fare'] || 0, upkeep: upkeepPerDay(stops) },
+        idle: idleShare(load('idle', []), Date.now()), production: check.production, findings: check.findings,
+      });
+      done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      advice = done; save('advice', done);
+      log('Advisor: ' + done.next);
     }
-    catch (e) { log('Routes: check failed, ' + e.message); }
+    catch (e) { log('Advisor: check failed, ' + e.message); try { await toContracts(); } catch (e2) {} }
     watchAt = Date.now() + WATCH.everyMin * 60000;
-    render();
+    render(); renderAdvice();
     return done;
   }
+  async function checkNow() { if (otherTab) return; if (busy) { watchAt = 0; return; } busy = true; try { await watch(); } finally { busy = false; } }
+
+  // the advisor's own window: next step, free actions, every way to spend with its verdict, the facts used
+  const win = document.createElement('div');
+  win.id = 'pla-advice';
+  win.style.cssText = 'position:fixed;left:56px;bottom:40px;z-index:99998;width:270px;max-height:max(220px,calc(100vh - 480px));overflow:auto;font:12px/1.35 ui-monospace,Consolas,monospace;background:#fff;color:#111;border:2px solid #111;box-shadow:3px 3px 0 #111;padding:6px 8px;';
+  function renderAdvice() {
+    const open = load('adviceOpen', true), link = (id, name) => '<a href="#" data-a="' + id + '" style="color:#111;text-decoration:underline;margin-left:8px">' + name + '</a>';
+    const head = t => '<div style="font-weight:700;border-top:1px solid #ccc;margin-top:5px;padding-top:3px">' + t + '</div>';
+    let h = '<div style="font-weight:700">Advisor' + (advice ? ' · ' + esc(advice.at) : '') + link('now', 'check now') + link('toggle', open ? 'hide' : 'show') + '</div>';
+    if (open && !advice) h += '<div>No check yet. Start a button or press "check now".</div>';
+    if (open && advice) {
+      h += head('Next step') + '<div>' + esc(advice.next) + '</div>';
+      if (advice.doNow.length) h += head('Free to do now') + advice.doNow.map(x => '<div>• ' + esc(x) + '</div>').join('');
+      h += head('Spend money on?') + advice.options.map(o => {
+        const mark = o.verdict === 'yes' ? 'YES' : o.verdict === 'no' ? 'NO' : 'WAIT';
+        const nums = o.name === 'Repay loans' ? '' : (o.cost ? ' · EUR ' + Math.round(o.cost).toLocaleString('en-US') : '') + (o.pct ? ' · +' + Math.round(o.perDay).toLocaleString('en-US') + '/day, back in ' + Math.max(1, Math.round(o.days)) + ' d (' + o.sure + ')' : '');
+        return '<div style="margin-top:3px"><b>' + mark + ' ' + esc(o.name) + '</b>' + nums + '<br><span style="color:#444">' + esc(o.why) + '</span></div>';
+      }).join('');
+      h += head('Facts used') + '<div style="color:#444">' + advice.facts.map(esc).join('<br>') + '</div>';
+    }
+    win.style.width = open ? '270px' : '210px';
+    win.innerHTML = h;
+  }
+  win.addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    if (a.dataset.a === 'now') checkNow(); else { save('adviceOpen', !load('adviceOpen', true)); renderAdvice(); }
+  });
 
   // ---------------------------------------------------------------- running
   // two independent switches: one-off jobs (runDay) and recurring contracts with their routes (runNight)
@@ -1117,6 +1283,12 @@
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
+  // one sample a minute at most, a day back: [time, idle box trucks, idle tippers]
+  function sampleIdle(pallets, t) {
+    const s = load('idle', []).filter(x => Date.now() - x[0] < 864e5);
+    if (s.length && Date.now() - s[s.length - 1][0] < 60000) return;
+    s.push([Date.now(), pallets, t]); save('idle', s);
+  }
   // one job if possible; true when a truck was sent out
   async function step() {
     // just after a button press, bring up the Contracts list (screen only); later the script never takes over a tab
@@ -1138,11 +1310,12 @@
     const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
     if (total > prevFree) freed++;
     prevFree = total;
-    if (!total) return say('All trucks are busy');
+    if (!total) { sampleIdle(0, 0); return say('All trucks are busy'); }
     const a = acceptsLog();
     if (a.length >= S.maxPerDay || a.filter(t => Date.now() - t < 36e5).length >= S.maxPerHour) return say('Safety limit reached, waiting');
     say(who + ', choosing a job');
     const best = await pickBest(free);
+    if (!best) sampleIdle(free.pallets, free.t);
     if (!best) return say(who + ', no job right now that pays and arrives on time');
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) return;
     lastAccept = Date.now();
@@ -1156,7 +1329,7 @@
   }
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game
-  function attach() { if (!box.isConnected) document.body.appendChild(box); box.style.display = inGame() ? '' : 'none'; }
+  function attach() { for (const e of [box, win]) { if (!e.isConnected) document.body.appendChild(e); e.style.display = inGame() ? '' : 'none'; } }
   async function loop() {
     otherTab = false;
     // a tab that had to wait takes over with the switches as they are now
@@ -1192,7 +1365,6 @@
     if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
     h += button('bus', runBus, 'bus') + '<div>' + esc(runBus ? busNote || 'Running' : 'Stopped (a line keeps driving)') + '</div>';
     if (busWarn) h += '<div style="color:#c00;font-weight:700">' + esc(busWarn) + '</div>';
-    if (watchNote) h += '<div style="margin-top:4px">Routes: ' + watchNote.split(' | ').map(esc).join('<br>') + '</div>';
     box.style.borderColor = alarmed || busWarn || nightWarn ? '#c00' : '#111';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444;font-size:11px">' + logLines.slice(0, 8).map(l => {
       const t = esc(logText(l)).replace(/"/g, '&quot;');
@@ -1209,17 +1381,18 @@
   window.__plaAdvisor = {
     version: VERSION, PARSE,
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), stop: () => { setDay(false); setNight(false); setBus(false); },
-    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, watchNote, log: logLines.slice(0, 8).map(logText) }),
+    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
-    // route watch now (it only reads)
-    routes: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
+    // advisor check now (it only reads)
+    advise: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
     // dry run of the bus logic: reads, fills the editor and cancels it
     bus: async () => { if (busy) return null; busy = true; try { const done = await bus(true); return { done, note: busNote, warn: busWarn }; } finally { busy = false; } },
     peek: async () => { if (busy) return null; busy = true; try { await showCargo(); const b = await pickBest(await idleTrucks()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
   };
   attach();
   render();
+  renderAdvice();
   // two tabs running at once would accept and send everything twice
   if (navigator.locks) navigator.locks.request('plaAdvisor', loop); else loop();
 })();
