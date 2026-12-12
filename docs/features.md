@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.13.0.
+Keep it up to date with every change. Current version: 0.14.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -39,7 +39,9 @@ Keep it up to date with every change. Current version: 0.13.0.
 - Trucks: judged on how often one stood idle with no job (samples about once a minute, last 24 h, at least 45): over 30 % NO, under 10 % YES, else WAIT. Value = half of yesterday's contract profit per truck ("rough").
 - Another quarry (+ tipper unless tippers stand idle): quarry output x the current buyer price minus running costs ("estimate": assumes it runs and sells all day).
 - Building level 2: cost, batch and upkeep from the building's own table.
-- Depot level up / new depot: NO while truck places are free.
+- Trucks (from v0.14.0): NO if that kind is often idle with no job (you lack offers, not trucks); WAIT while under 45 checks or if on average less than 1 offer is left over when all are busy; YES only if idle under 10 %.
+- Depot level 4 (+2 places, +3 offer slots): YES with no free place, WAIT if box trucks starve for work, else NO. New depot: WAIT if they starve, else NO.
+- Offers (user, Dec 12: research what the number of offers depends on, because more trucks only pay with enough jobs): facts show slots per depot, open offers per kind, new offers per hour (needs 30 min of the jobs button) and sources of more slots. Findings: docs/game-knowledge.md "How many offers".
 - Bus stop / bus: NO unless yesterday's fares were over twice the bus upkeep, then WAIT. Bus depot: NO while places are free.
 **Route checks:** paused or empty route; building not "Running"; stock at 90 %; unspent skill points; building without a route; routes carrying less than it makes; better buyer (nearest ~10 buyers; drive estimate 0.5 min + 1 min per straight km, road km x 1.3; named from EUR 200/day and 5 %). `PLA` routes are left out (tied to contracts).
 **Limits:** list prices are constants (`PRICE`, from docs/economy.md); land for a quarry assumed EUR 3,500; no other production chains yet (buyers unverified or cannot be hauled); warehouses, projects, market, skills of depots/HQ and truck wear not judged; only loops with one building and one buyer are compared.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 - 2026-12-12
+- Advisor knows what limits the offers: offer slots per depot, open offers per kind, new offers per hour (counted by the jobs button, no extra requests) and where more slots come from. It only says "buy a truck" if offers were left over while all trucks were busy.
+- Fixed advice: depot level 4 also adds 2 truck places and 3 offer slots, not only trailers.
+
 ## 0.13.0 - 2026-12-12
 - Advisor window: the route check now also reads finances, bank and depots and says what to spend money on next (trucks, another quarry, building and depot levels, buses, repaying loans), with cost, gain per day, payback and the facts used. It only recommends. The "Routes:" lines moved from the panel into this window.
 

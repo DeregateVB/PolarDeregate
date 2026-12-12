@@ -328,16 +328,30 @@ test('advisor ranks spending against the loan interest', () => {
   const quarry = { name: 'Quarry 1', level: 1, price: 12.43, info: { makes: { good: 'Gravel', unit: 't', perHour: 30 }, upgrade: { cost: 100000, batch: 0.2, upkeep: 60 } } };
   const facts = { cash: 9000, level: 13, loans: { open: 92306, rate: 0.015 }, incomePerHour: 2900, contractNet: 70000,
     depots: { truck: [{ level: 3, used: 10, places: 11 }, { level: 3, used: 4, places: 9 }], bus: [{ level: 2, used: 1, places: 7 }] },
-    bus: { fareYesterday: 0, upkeep: 145 }, idle: { samples: 100, pallets: 0.6, t: 0.05 }, production: [quarry], findings: ['x'] };
+    bus: { fareYesterday: 0, upkeep: 145 }, idle: { samples: 100, pallets: 0.6, t: 0.05, waiting: { pallets: 0, t: 9 } }, offers: { depots: [{ n: 1, open: 10, max: 10, more: 3 }], now: { pallets: 4, t: 13 }, perHour: null }, production: [quarry], findings: ['x'] };
   const r = PLAN.recommend(facts), of = name => r.options.find(o => o.name.startsWith(name));
   assert.strictEqual(of('Box truck').verdict, 'no');
   assert.strictEqual(of('Tipper').verdict, 'yes');
   assert.strictEqual(of('Quarry 1 level 2').verdict, 'no');
-  assert.strictEqual(of('Depot level up').verdict, 'no');
+  assert.strictEqual(of('Depot level 4').verdict, 'wait');
   assert.strictEqual(of('Another bus stop').verdict, 'no');
   assert.ok(of('Another quarry + tipper').pct > 0.1);
   assert.match(r.next, /save about \d+ h|afford it now/);
   // too little idle data: trucks are not judged
   assert.strictEqual(PLAN.recommend({ ...facts, idle: { samples: 3, pallets: 0, t: 0 } }).options.find(o => o.name === 'Tipper').verdict, 'wait');
-  assert.deepStrictEqual(PLAN.idleShare([[1000, 2, 0], [2000, 0, 0]], 3000), { samples: 2, pallets: 0.5, t: 0 });
+  assert.deepStrictEqual(PLAN.idleShare([[1000, 2, 0, 1, 8], [2000, 0, 0, 3, 10]], 3000), { samples: 2, pallets: 0.5, t: 0, waiting: { pallets: 3, t: 9 } });
+});
+
+test('advisor sees what limits the offers', () => {
+  assert.deepStrictEqual(PARSE.depotOffers('ONE-OFF\nIn progress\n5\nOpen offers\n7/9\nRECURRING\nRunning\n3/4\nOpen offers\n2/2\nLEVEL 4 BRINGS\n\tNOW\tLEVEL 4\nOpen offers\t9\t12\t+3'), { open: 7, max: 9, more: 3 });
+  assert.deepStrictEqual(PLAN.arrivalRate([[1000, 't'], [2000, 't'], [3000, 'pallets']], 1000, 1000 + 36e5), { pallets: 1, t: 2 });
+  assert.strictEqual(PLAN.arrivalRate([], 1000, 2000), null);
+  const base = { cash: 0, level: 13, incomePerHour: 0, contractNet: 70000, depots: { truck: [{ level: 3, used: 10, places: 11 }], bus: [] }, production: [], findings: [] };
+  const offers = { depots: [{ n: 1, open: 10, max: 10, more: 3 }], now: { pallets: 4, t: 13 }, perHour: null };
+  const r = PLAN.recommend({ ...base, offers, idle: { samples: 100, pallets: 0.6, t: 0, waiting: { pallets: 0, t: 9 } } });
+  const of = n => r.options.find(o => o.name === n);
+  assert.strictEqual(of('Box truck').verdict, 'no');
+  assert.strictEqual(of('Tipper').verdict, 'yes');
+  assert.strictEqual(of('Depot level 4').verdict, 'wait');
+  assert.match(of('Depot level 4').why, /13 of 17 open offers are bulk/);
 });

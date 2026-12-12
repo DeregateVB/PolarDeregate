@@ -17,7 +17,15 @@ If something here disagrees with what the live game shows, the live game wins - 
 - A truck (Stoltra Cityliner) carries **15 pallets**. More than 15 pallets needs 2 trucks.
 - Deadline starts at accept. Standard = drive time x 2.5 + loading/unloading; Express = drive time x 1.5 + loading/unloading.
 - Late delivery: reputation loss (max 5); on time: +2. Reputation 475 now; nationwide standing orders at 500.
-- Offers expire after 2-40 min and refill as slots free up. Depot 1 holds max 10 open offers.
+- Offers expire after 2-40 min and refill as slots free up. How many: see below.
+
+## How many offers (checked Dec 12)
+- Every depot has its own limit of open one-off offers: Depot 1 level 3 = 10 (incl. +1 from skill "Dispatch desk"), Depot 2 level 3 = 9. Depot detail shows "Open offers n/max".
+- All cargo types share the slots. At 16:37: 17 offers, 13 bulk and 4 general cargo; bulk of 27-40 t needs 3-4 tippers, so it sits and blocks slots until it expires.
+- More slots: depot level 4 = +3 (also +2 truck places, trailers 0->4; EUR 30,000, 24 h, upkeep 120->180/day); depot skills "+1 open offers": Dispatch desk (2 p), Courier desk (2 p), Dispatch bridge (3 p, +10 % running cost), the last two closed in Depot 1 by its skill branch; HQ skill "Customer desk" +1 (2 p, next HQ point at company level 14); a new depot has its own list (level-1 size not seen).
+- Recurring slots are separate (below).
+- Guess, not verified: new offers come in batches about every 10 min and live 45-50 min (expiry times cluster at x4 min). Arrival rate per hour: the advisor counts it now.
+- Not known: whether reputation or company level change the number or size of offers.
 
 ## Time model (matches the trip log to the second)
 - Loading time = (5 + pallets) x (1 - reduction) min, unloading the same. Reduction capped at -40 %.

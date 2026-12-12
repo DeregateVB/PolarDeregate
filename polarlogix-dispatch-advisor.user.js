@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.13.0
+// @version      0.14.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.13.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.14.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -357,11 +357,18 @@
     }
     return 'Operating profit' in out.today ? out : null;
   };
-  // how often trucks stood idle with no job for them: samples are [time, idle box trucks, idle tippers]
+  // an opened depot: one-off offer slots used/limit, and what the next level brings
+  PARSE.depotOffers = function (text) {
+    const t = String(text || ''), now = t.match(/ONE-OFF[\s\S]*?Open offers\s+(\d+)\/(\d+)/i), next = t.match(/Open offers\s+\d+\s+\d+\s+\+(\d+)/);
+    return now ? { open: +now[1], max: +now[2], more: next ? +next[1] : 0 } : null;
+  };
+  // samples are [time, idle box trucks, idle tippers, open box offers, open bulk offers]
   function idleShare(samples, now) {
     const s = (samples || []).filter(x => now - x[0] < 864e5);
     const share = i => s.length ? s.filter(x => x[i] > 0).length / s.length : 0;
-    return { samples: s.length, pallets: share(1), t: share(2) };
+    // offers left over while every truck of that kind was busy: the work an extra truck would have had
+    const left = (i, o) => { const busy = s.filter(x => x[i] === 0 && x.length > o); return busy.length ? busy.reduce((n, x) => n + x[o], 0) / busy.length : 0; };
+    return { samples: s.length, pallets: share(1), t: share(2), waiting: { pallets: left(1, 3), t: left(2, 4) } };
   }
   // list prices read Dec 12 2026 (docs/economy.md); land is what a quarry spot cost
   const PRICE = { boxTruck: 7500, boxUpkeep: 25, tipper: 12000, tipperUpkeep: 40, quarry: 20000, quarryLand: 3500, quarryUpkeep: 80, quarryMax: 3, busStop: 15000, bus: 15000, depot: 30000 };
@@ -379,9 +386,10 @@
       const i = f.idle, gain = truckDay - upkeep, pct = Math.round(i[unit] * 100) + ' %';
       if (places <= 0) add(name, 'wait', 'no free depot place', price);
       else if (i.samples < ADVISE.minSamples) add(name, 'wait', 'still watching how often your trucks stand idle (' + i.samples + ' of ' + ADVISE.minSamples + ' checks; keep jobs on)', price);
-      else if (i[unit] > ADVISE.idleNo) add(name, 'no', 'you already have one idle with no job ' + pct + ' of the time', price);
+      else if (i[unit] > ADVISE.idleNo) add(name, 'no', 'you already have one idle with no job ' + pct + ' of the time: you lack offers, not trucks', price);
+      else if (((i.waiting || {})[unit] || 0) < 1) add(name, 'wait', 'your trucks are busy, but hardly any offer is left over for another one', price);
       else if (!truckDay) add(name, 'wait', 'no full day of contract income yet', price);
-      else add(name, i[unit] < ADVISE.idleYes ? 'yes' : 'wait', 'idle only ' + pct + ' of the time; counted at half of what your average truck earned yesterday', price, gain, 'rough');
+      else add(name, i[unit] < ADVISE.idleYes ? 'yes' : 'wait', 'about ' + Math.round(i.waiting[unit]) + ' offer(s) left over while all were busy, idle only ' + pct + '; counted at half of your average truck yesterday', price, gain, 'rough');
     }
 
     const q = f.production.find(p => /^Quarry/.test(p.name) && p.price && p.info.makes);
@@ -399,10 +407,12 @@
       add(p.name + ' level 2', gain / u.cost > rate * ADVISE.clearly ? 'yes' : 'no', gain / u.cost > rate * ADVISE.clearly ? 'clearly beats the loan interest' : 'about ' + (gain / u.cost * 100).toFixed(1) + ' % a day, too close to the loan interest', u.cost, gain, 'estimate');
     }
 
-    if (places > 0) {
-      add('Depot level up', 'no', places + ' truck place(s) still free; level 4 only matters for semi-trailers', PRICE.depot);
-      add('New depot', 'no', places + ' truck place(s) still free');
-    } else add('Depot level up', 'yes', 'all truck places are used: needed before another truck', PRICE.depot);
+    // offers: each depot has its own slots, all cargo types share them, untaken ones block a slot until they expire
+    const o = f.offers || { depots: [], now: { pallets: 0, t: 0 }, perHour: null }, more = o.depots.reduce((n, d) => n + d.more, 0);
+    const starved = f.idle.samples >= ADVISE.minSamples && f.idle.pallets > ADVISE.idleNo, clogged = o.now.t >= 5 && o.now.t > 2 * o.now.pallets;
+    const slotWhy = clogged ? 'first clear the list: ' + o.now.t + ' of ' + (o.now.t + o.now.pallets) + ' open offers are bulk, which more tippers would take' : 'your box trucks wait for work';
+    add('Depot level 4', places <= 0 ? 'yes' : starved ? 'wait' : 'no', (places <= 0 ? 'all truck places are used; ' : places + ' truck place(s) still free; ') + 'adds 2 places and ' + (more && o.depots.length ? more / o.depots.length : 3) + ' offer slots per depot' + (starved ? '; ' + slotWhy : ''), PRICE.depot);
+    add('New depot', starved ? 'wait' : 'no', 'brings its own offer list (size at level 1 not seen yet)' + (starved ? '; ' + slotWhy : (f.idle.samples < ADVISE.minSamples ? '; judged once idle times are known' : '; not needed while offers are left over')));
 
     const b = f.bus, pays = b && b.fareYesterday > b.upkeep * 2;
     if (b) {
@@ -425,11 +435,22 @@
       : f.loans && f.loans.open > 0 ? 'Repay loans: nothing else clearly beats ' + (rate * 100).toFixed(1) + ' % a day right now' : 'Keep the money: nothing clearly pays yet';
     const facts = ['cash ' + eur(f.cash), 'company level ' + f.level, 'earning about ' + eur(perHour) + '/h (yesterday)',
       f.loans ? 'loans ' + eur(f.loans.open) : 'loans not read', trucks + ' trucks, ' + places + ' free place(s)',
+      o.depots.length ? 'offer slots: ' + o.depots.map(d => 'depot ' + d.n + ' has ' + d.max).join(', ') : 'offer slots not read',
+      'open now: ' + o.now.pallets + ' box, ' + o.now.t + ' bulk offers',
+      o.perHour ? 'new per hour: ' + o.perHour.pallets.toFixed(0) + ' box, ' + o.perHour.t.toFixed(0) + ' bulk' : 'new offers per hour: still counting',
+      'more slots come from: depot level 4 (+3), a new depot, offer skills (depot Dispatch/Courier desk, HQ Customer desk, +1 each)',
       'idle with no job: box ' + Math.round(f.idle.pallets * 100) + ' %, tipper ' + Math.round(f.idle.t * 100) + ' % (' + f.idle.samples + ' checks)',
       ...f.production.map(p => p.name + ' L' + p.level + (p.price ? ', sells at ' + p.price.toFixed(2) : ''))];
     return { next, doNow: free, options, facts };
   }
-  const PLAN = { PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  // new offers per hour from [time, unit] arrivals; needs half an hour of watching
+  function arrivalRate(list, since, now) {
+    const from = Math.max(since || now, now - 864e5), hours = (now - from) / 36e5;
+    if (hours < 0.5) return null;
+    const n = unit => (list || []).filter(x => x[0] >= from && x[1] === unit).length / hours;
+    return { pallets: n('pallets'), t: n('t') };
+  }
+  const PLAN = { arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -514,6 +535,7 @@
 
   // ---------------------------------------------------------------- choosing
   const book = new Map();
+  let seen = null;
   let freed = 0, prevFree = 0, lastAccept = 0, stats = { rows: 0, parsed: 0 };
   const isOpen = li => !!li && /CALCULATION/i.test(li.innerText);
   async function closeOffer(o) { if (isOpen(findOffer(o))) await click(() => { const li = findOffer(o); return isOpen(li) && li.querySelector('button'); }, false); }
@@ -548,6 +570,13 @@
   function scan() {
     const items = offerItems(), parsed = items.map(li => { const o = rowOfOffer(li); if (o && o.expiresMin === null) o.expiresMin = PARSE.expires(txt(li)); return o; }).filter(Boolean);
     stats = { rows: items.length, parsed: parsed.length };
+    if (parsed.length) {
+      const fresh = seen ? parsed.filter(o => !seen.has(o.key)) : [];
+      if (!seen) { seen = new Set(); if (Date.now() - load('arrivalsAt', 0) > 9e5) save('arrivalsSince', Date.now()); }
+      for (const o of parsed) seen.add(o.key);
+      if (fresh.length) save('arrivals', load('arrivals', []).filter(x => Date.now() - x[0] < 864e5).concat(fresh.map(o => [Date.now(), o.unit])));
+      save('arrivalsAt', Date.now());
+    }
     if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
       const e = book.get(o.key);
@@ -1127,6 +1156,18 @@
     await goTab(/^BUILDINGS/i, () => listed() || back());
     if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await sleep(700); }
   }
+  // each depot's offer slots: open it, read, go back
+  async function readDepotOffers(listText) {
+    const found = [];
+    for (const m of listText.matchAll(/^Depot (\d+) · level/gm)) {
+      await buildingsList();
+      need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith('Depot ' + m[1] + ' ·'))), 'cannot open depot ' + m[1]);
+      const d = need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.depotOffers(panel().innerText)), 'depot ' + m[1] + ' not readable');
+      found.push({ n: +m[1], ...d });
+    }
+    await buildingsList();
+    return found;
+  }
   // one production building; with `ship`, also the buyers for what it makes
   async function readBuilding(name, ship) {
     await buildingsList();
@@ -1161,6 +1202,7 @@
       await buildingsList();
       listText = panel().innerText;
       const made = PARSE.production(listText);
+      const depotOffers = await readDepotOffers(listText);
       for (const b of made) {
         const stopping = routes.filter(r => r.stops.includes(b.name));
         // only the simple loop (this building -> one buyer) is compared
@@ -1183,7 +1225,7 @@
           else if (a.better) findings.push('Route ' + r.number + ': better buyer ' + a.better.km + ' km (' + a.better.name.replace(/^.* near /, '') + ') pays EUR ' + a.better.price.toFixed(2) + ' not ' + now.price.toFixed(2) + ', about +EUR ' + a.better.gain.toFixed(0) + '/day, lap ~' + Math.round(a.better.lap) + ' min');
         }
       }
-      return { findings, production, listText, buildings: made.length, routes: routes.length };
+      return { findings, production, depotOffers, listText, buildings: made.length, routes: routes.length };
     } finally {
       await closeEditor();
       await click(() => panelButton(/^Close$/), false);
@@ -1214,6 +1256,8 @@
       const check = await watchPass();
       const { pnl, loans } = await readMoney();
       await toContracts();
+      await showCargo();
+      const open = scan(), count = u => open.filter(o => o.unit === u).length;
       const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
       const depots = PARSE.depots(check.listText), stops = PARSE.busBuildings(check.listText);
       const y = pnl.yesterday, hours = Math.max(1, berlinMinutes(new Date()) / 60);
@@ -1222,6 +1266,7 @@
         incomePerHour: y['Operating profit'] > 0 ? y['Operating profit'] / 24 : pnl.today['Operating profit'] / hours,
         contractNet: (y['Contract revenue'] || 0) + (y['Running cost'] || 0) + (y['Maintenance'] || 0),
         depots, bus: stops && { fareYesterday: y['Fare'] || 0, upkeep: upkeepPerDay(stops) },
+        offers: { depots: check.depotOffers, now: { pallets: count('pallets'), t: count('t') }, perHour: arrivalRate(load('arrivals', []), load('arrivalsSince', 0), Date.now()) },
         idle: idleShare(load('idle', []), Date.now()), production: check.production, findings: check.findings,
       });
       done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -1284,10 +1329,10 @@
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
   // one sample a minute at most, a day back: [time, idle box trucks, idle tippers]
-  function sampleIdle(pallets, t) {
+  function sampleIdle(pallets, t, offers) {
     const s = load('idle', []).filter(x => Date.now() - x[0] < 864e5);
     if (s.length && Date.now() - s[s.length - 1][0] < 60000) return;
-    s.push([Date.now(), pallets, t]); save('idle', s);
+    s.push([Date.now(), pallets, t, offers.filter(o => o.unit === 'pallets').length, offers.filter(o => o.unit === 't').length]); save('idle', s);
   }
   // one job if possible; true when a truck was sent out
   async function step() {
@@ -1305,17 +1350,17 @@
     if (!runDay || !onContracts()) return;
     await showCargo();
     if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
-    scan();
+    const offers = scan();
     if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
     const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
     if (total > prevFree) freed++;
     prevFree = total;
-    if (!total) { sampleIdle(0, 0); return say('All trucks are busy'); }
+    if (!total) { sampleIdle(0, 0, offers); return say('All trucks are busy'); }
     const a = acceptsLog();
     if (a.length >= S.maxPerDay || a.filter(t => Date.now() - t < 36e5).length >= S.maxPerHour) return say('Safety limit reached, waiting');
     say(who + ', choosing a job');
     const best = await pickBest(free);
-    if (!best) sampleIdle(free.pallets, free.t);
+    if (!best) sampleIdle(free.pallets, free.t, offers);
     if (!best) return say(who + ', no job right now that pays and arrives on time');
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) return;
     lastAccept = Date.now();
