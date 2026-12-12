@@ -123,6 +123,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - API: `/api/routes` (GET; departures, vehicles, missedDepartures), `/api/depots` (limits, vehicles, condition), `/api/lessons` (`recurringPeriodSeconds`).
 - The route editor lists trucks with the names of the routes they are already on; such a truck can still be ticked. A departure takes the lowest-numbered ticked truck that is ready. A running loop route's truck may not be listed.
 - One departure = one truck: a run needing 38 pallets needs 3 departures (or loop mode).
+- Running contract text: `Period X of N · ends in 23 hours`. The wording at a period rollover is not known (not found in the page's scripts either).
 - Each recurring contract/offer belongs to a depot (panel depot `<select>` filters); slots count per depot, but a route from the other depot can serve it.
 - `/play/ledger?contract=<id>` lists every delivery of one recurring contract. Checked: counters are real; periods had been hand-filled right after rollover, so night laps drove empty.
 - Route editor: in Loop mode only idle trucks can be ticked; choose `Daily schedule` first, then busy ones too (checkbox value = vehicle id, busy rows have no innerText). Edit view has no depot select; the name input has no type attribute.

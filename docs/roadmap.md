@@ -1,13 +1,14 @@
 # Roadmap
 
-## Next (handover Dec 12, 18:40; v0.18.1)
-- The user's Tampermonkey copy needs 0.18.1. The built-in browser has it, all buttons off (the user presses them in their own browser).
-- Open question to the user: distance limit for national recurring offers (e.g. 100 km)? Dry run would accept Steinkirchen -> Greiwing (368 km, ~EUR 5,600/night) and Hallenberg -> Aldi Sued (184 km, ~EUR 14,500/night). Real lap unknown before accepting.
-- First night with 0.18.x (Dec 13): all recurring contracts delivered? A truck shared between two routes has never been saved or driven live.
-- Seen live on 0.18.1 (dry run): truck timetable, editor lap, Reserved truck left out. Seen on 0.17.3: return to Contracts from the Market page with an editor open, Advisor on "check now".
-- Tippers (5): after some hours check idle time and real earnings against the Advisor's ~EUR 267 a load.
+## Next (handover Dec 12, 19:55; v0.19.0)
+- The user's Tampermonkey copy needs 0.19.0 (not confirmed). The built-in browser has it, all buttons off.
+- Check the night Dec 12/13: all 7 recurring contracts delivered? Above all Steinkirchen -> Greiwing (368 km, 15 pallets, truck #9 at 00:30), the first national one; accepted 19:22 with the real button. Short = about EUR 200 per missing pallet.
+- Distance limit for national recurring offers: still not answered. Suggested: judge after the Greiwing night. Hallenberg -> Aldi Sued (184 km, ~EUR 14,500/night) was not taken.
+- "recurring entries not readable" (user, 19:18): cause not seen. 0.18.2 reads an unknown countdown (guess: period rollover) and names the entry; if it returns, read the red text.
+- A truck shared between two routes has never been driven live.
+- Tippers (5): check idle time and real earnings against the Advisor's ~EUR 267 a load.
 - Watch the next services (#5 first). Not seen live: retry after an error, sending a job left waiting.
-- Loans about EUR 103,700 (1.5 %/day), balance about EUR 13,400 at 18:40: repaying is the obvious use; ask before large moves.
+- Loans about EUR 103,700 at 18:40 (1.5 %/day), balance about EUR 13,200 at 19:55: repaying is the obvious use; ask before large moves.
 
 ## Still open from the feature review (Dec 12)
 - National recurring (reputation 500+): no distance cap, long runs ranked first (see the open question above).

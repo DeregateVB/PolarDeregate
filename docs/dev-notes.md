@@ -1,7 +1,7 @@
 # Working in the game from a Claude session (learned Dec 12)
 
 ## Browser
-- Use the desktop built-in browser (`mcp__remote-devices__Claude_Browser__*`), tab "seed", logged in by the user. Research in a second tab so the jobs script keeps running; close it afterwards.
+- Use the desktop built-in browser (`mcp__remote-devices__Claude_Browser__*`), tab "seed", logged in by the user. If a tool says no browser pane is open, `navigate` to https://polarlogix.de/play first and check it worked before evaluating anything. Research in a second tab so the jobs script keeps running; close it afterwards.
 - `navigate` reloads and removes the injected script; clicking the game's own links keeps it.
 - Load it: `(0,eval)(localStorage.getItem('plaAdvisor.src'))`, then `__plaAdvisor.start()`. Button states persist in localStorage.
 - Before a reload check `__plaAdvisor.state()`: `busy` false and `waiting` 0. A reload during a dispatch leaves an accepted job without a truck (happened once).
