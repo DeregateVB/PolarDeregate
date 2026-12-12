@@ -1,0 +1,77 @@
+// Run with: npm test
+// These tests pin the game's wording. If one fails after a game update, the game text changed:
+// re-capture the fixture from the live page (see docs/game-knowledge.md) and fix PARSE in the script.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { PARSE, dur } = require('../polarlogix-dispatch-advisor.user.js');
+
+const fx = name => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8').replace(/\s+/g, ' ').trim();
+
+test('dur() reads game durations', () => {
+  assert.strictEqual(dur('36 min 48 s'), 36.8);
+  assert.strictEqual(dur('1 h 7 min'), 67);
+  assert.strictEqual(dur('30 min'), 30);
+  assert.strictEqual(dur('nothing'), null);
+});
+
+test('express offer row', () => {
+  const o = PARSE.offer(fx('offer-row.txt'));
+  assert.ok(o, 'row must parse');
+  assert.strictEqual(o.units, 4);
+  assert.strictEqual(o.pay, 221.76);
+  assert.strictEqual(o.express, true);
+  assert.strictEqual(o.route, 'Warehouse near Mündelheim → Aldi Süd');
+  assert.strictEqual(o.km, 14.6);
+  assert.strictEqual(o.deadline, 30);
+  assert.strictEqual(o.cargo, 'General cargo');
+  assert.strictEqual(o.trucks, 1);
+});
+
+test('standard offer row', () => {
+  const o = PARSE.offer(fx('offer-row-standard.txt'));
+  assert.ok(o);
+  assert.strictEqual(o.pay, 370.19);
+  assert.strictEqual(o.express, false);
+  assert.strictEqual(o.km, 54);
+  // pay = 100 + pallets * km (verified on all offers): 100 + 5 * 54 = 370
+  assert.strictEqual(Math.round(100 + o.units * o.km), 370);
+});
+
+test('offer row with more than 15 pallets needs two trucks', () => {
+  const o = PARSE.offer('18 pallets · General cargo €865.63 STANDARD Warehouse near Isenbügel → Aldi 42.5 km · deliver within 1 h 16 min €20.37/km Expires in 20 minutes');
+  assert.strictEqual(o.trucks, 2);
+});
+
+test('calculation block (standard)', () => {
+  const c = PARSE.calc(fx('offer-expanded-standard.txt'));
+  assert.ok(c, 'calculation must parse');
+  assert.strictEqual(c.totalKm, 138.6);
+  assert.strictEqual(c.cost, 74.44);
+  assert.strictEqual(c.profit, 759.7);
+  assert.strictEqual(c.spare, 30 + 12 / 60);
+  assert.strictEqual(c.delivery, 36 + 48 / 60);
+});
+
+test('calculation block (express)', () => {
+  const c = PARSE.calc(fx('offer-expanded-express.txt'));
+  assert.ok(c);
+  assert.strictEqual(c.profit, 189.41);
+  assert.strictEqual(c.delivery, 19 + 4 / 60);
+});
+
+test('collapsed offer has no calculation yet', () => {
+  assert.strictEqual(PARSE.calc(fx('offer-row.txt')), null);
+});
+
+test('picker summary and condition', () => {
+  const t = fx('picker.txt');
+  assert.deepStrictEqual(PARSE.cover(t), { sent: 12, need: 12 });
+  assert.strictEqual(PARSE.condition('Stoltra Cityliner #6 ROUTE 1 6 min 36 s Condition 50% · service due'), 50);
+});
+
+test('unparseable text returns null, never throws', () => {
+  assert.strictEqual(PARSE.offer('something the game changed'), null);
+  assert.strictEqual(PARSE.cover('nothing'), null);
+});

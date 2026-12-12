@@ -1,0 +1,68 @@
+# polarlogix.de - what we know (verified in play, Dec 2026)
+
+Player: company "Calradia Inc." ("Deregate", alliance [NNG]), Düsseldorf area. Game UI language: English.
+If something here disagrees with what the live game shows, the live game wins - and fix this file.
+
+## URLs
+/play (map + side panel tabs: Contracts, Projects, Routes, Buildings) · /play/fleet (+ /depots /warehouses /routes /stops /production /contracts /trips?view=list) ·
+/play/vehicles (catalogue) · /play/company · /play/hq · /play/xp · /play/reputation · /play/pnl · /play/ledger · /play/coins · /play/bank ·
+/play/market · /play/leaderboards (+ /level /contracts /persons) · /play/companies/<uuid> (other players, incl. their building map) · /play/alliance.
+
+## General cargo contracts
+- **Pay = 100 + pallets x loaded km** (exact on every offer). Express offers pay x1.4.
+- A truck (Stoltra Cityliner) carries **15 pallets**. More than 15 pallets needs 2 trucks.
+- Deadline starts at accept. Standard = drive time x 2.5 + loading/unloading; Express = drive time x 1.5 + loading/unloading.
+- Late delivery: reputation loss (max 5); on time: +2. Reputation 475 now; nationwide standing orders at 500.
+- Offers expire after 2-40 min and refill as slots free up. Depot 1 holds max 10 open offers.
+
+## Time model (matches the trip log to the second)
+- Loading time = (5 + pallets) x (1 - reduction) min, unloading the same. Reduction capped at -40 %.
+  Depot 1 trucks are at the cap (x0.6). Depot 2 trucks only have the HQ -19 % (x0.81): 15 pallets load in 16 min 12 s.
+- Driving is ~4.4-7 km per game minute depending on roads (motorway ~7). Use ~5 km/min for estimates.
+- Truck time on a job = approach + loading + loaded drive + unloading (+ home leg).
+- **A truck on its way home ("RETURNING") can be dispatched immediately** from its current position, so the home leg does not block it.
+- The expanded "Calculation" block of an offer is accurate: Delivery time matched real completion within ~1-2 min on 4 jobs.
+  It shows total km incl. approach/home (costs), profit, delivery time, time to spare for the nearest truck.
+- Running cost ~EUR 0.45/km (-8 % with depot/HQ skills) + maintenance EUR 0.12/km -> ~EUR 0.55/km.
+
+## Scoring rule used by the script
+score = profit / (delivery minutes x trucks). Take the best offers while trucks are free; trucks were only ~25 % utilized, so
+anything profitable beats waiting. Avoid short hauls with many pallets (the EUR/km column overvalues them) and >15-pallet jobs
+(2 trucks -> about EUR 11/truck-minute instead of ~17). Best bucket: 11-15 pallets and 40+ km (~EUR 21/truck-minute).
+
+## Offer UI (what the script clicks)
+- Offers: `li` with a `button` (row text) inside the panel with heading "CONTRACT OFFERS". Click row -> expands "CALCULATION".
+- Toggles inside: `▸ Pay ...` (reveals Costs/Profit) and `▸ Deadline ...` (reveals Delivery/time to spare). Then an `Accept` button.
+- After Accept the job shows under "YOUR CONTRACTS" as "Waiting for a vehicle" with `Send vehicles`.
+- Picker ("Which vehicles?"): nearest trucks are ticked automatically AFTER a short delay - wait for the line
+  "N vehicles · X pallets of X pallets" before reading ticks. Keep only one picker open (stale ticks -> "would carry nothing").
+  Then `Dispatch`. Picker rows show: truck, minutes to pickup, Condition %, depot/route tags, "Loads in ...".
+- The deadline clock runs while a job waits for dispatch - never leave a job waiting.
+
+## Depots, vehicles, skills
+- Depot 1 level 3 (10 slots; Cityliners #5-#12 + Kiesel #16). Depot 2 level 3 (9 slots, #13-#15 Cityliners + #14 etc.). Level 4 depot: EUR 30,000, 24 h, unlocks semi-trucks (trailers need level 4).
+- Stoltra Cityliner EUR 7,500 (15 pallets, EUR 0.45/km, EUR 25/day). Stoltra Kiesel EUR 12,000 (tipper, 10 t, level 4). Velmar Pendler EUR 4,500 (5 pallets).
+- Vehicle condition: maintenance due < 50 %, breakdown risk < 30 %. Never sell vehicles.
+- Depot skill points per contract (next at 253 contracts); HQ skill next at level 13.
+
+## Routes / standing orders / production
+- Routes 1-3 = delivery paths for the three standing orders (pay EUR 10-33/pallet, weak). Route 4 = gravel loop Depot 1 -> Quarry 1 -> construction site near Mülheim a.d. Ruhr -> Quarry 1 (lap ~14:49).
+- Quarry 1 (level 1): 10 t gravel per 20 min, output room 250 t. Level 2 costs EUR 100,000 (poor value). One tipper outruns one quarry; a second quarry is the better lever.
+- Market (/play/market): gravel base EUR 12 x 1.05 (NRW) = EUR 12.60, allowed EUR 8.82-18.90, 5 % seller fee, listed units stay reserved, listings expire after 7 days, max 5 open listings, min 10 t.
+  Route 4's buyer paid EUR 14.76/t first, later EUR 12.44/t. Test listings at 12.60 / 14.76 / 18.90 had not sold after ~12 min.
+
+## Buses (not running yet)
+- Bus depot 1 level 2: 7 slots, EUR 70/day; level 3 EUR 12,000, 12 h, +2 slots, unlocks articulated bus at company level 13.
+- Bus stop EUR 15,000 (ready 15 min), EUR 20/day upkeep, catchment 400 m, **stops must be >= 250 m apart**, preview shows HOME/DESTINATION value (home ~ 10 x hectares of homes). Where circles overlap each area goes to the nearest stop.
+- A line needs >= 2 stops, loop or round trip, optional time bands. Satisfaction (72 h mean of trip scores: time vs car incl. walk/parking, full bus, crowded stop, comfort) scales demand.
+- Stops: Kasernenstraße (212 home / 523 destination, at Depot 1) and Helmholtzstraße (383/142, ~1.4 km SE, built Dec 12, ready 10:53).
+- Candidate ring (all non-overlapping, ~0.8-1.6 km apart): hub -> Graf-Adolf-Straße (369/124) or Philipp-Reis/"…ogstraße" -> Konrad-Adenauer-Platz/Hbf (205/319, 2 stations) -> "…rstraße" (317/170, station + town hall) -> back.
+- Top bus players (Alex Logix AG, 25 stops, 3 bus depots) cluster stops in chains with a depot in the middle (Essen/Gelsenkirchen/Bottrop).
+
+## Finance
+- Loans (Bank): 1.5 % interest PER DAY (fixed at the day taken), limit = EUR 5,000 + 50 % of company value; repay any part anytime. ~EUR 80,000 open on Dec 12 = ~EUR 1,200/day interest.
+- Coins only from achievements and the advent calendar; rerolling offers costs coins - don't use.
+
+## Capturing fixtures after a game update
+Open /play -> Contracts tab. In the page console (or via the browser tool): take `li` innerText of an offer row, of the same row after
+opening its Pay and Deadline toggles, and of the vehicle picker; save them as text in /fixtures and run `npm test`.
