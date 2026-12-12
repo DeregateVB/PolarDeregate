@@ -61,7 +61,8 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Line editor: name input type text; modes Loop / Daily schedule / Every N minutes / Time bands; buttons `Create line` / `Save line`; row buttons Edit, Pause line, Delete, link Statistics (`/play/fleet/routes/<id>`). A lap with 2 stops: ~1-2 min, 2.8 km.
 - Fare about EUR 0.15 per person-km. Stoltra Stadtbus: 92 places, EUR 0.60/km + 0.14 maintenance. Passengers give up if the bus is rare.
 - Expected demand, 2 stops: ~660 persons 06-22 h (peak 115/h at 16-17, 3/h at night).
-- Estimate (not yet measured over a day): at most ~EUR 200/day revenue against EUR 145 upkeep + ~135 running (every 15 min), so 2 stops do not cover upkeep. A stop for EUR 15,000 on loan costs EUR 225/day interest + 20 upkeep.
+- "Every N minutes" drives depot -> stops -> depot each departure: first one 6.1 km, costs EUR 4.40, revenue EUR 0.60.
+- Estimate from that one departure (not a full day): every 15 min 06-22 = 65 departures = ~EUR 286 running + 145 upkeep against at most ~EUR 200 revenue. 2 stops likely lose at any interval. A stop for EUR 15,000 on loan costs EUR 225/day interest + 20 upkeep.
 - Bus depot 1 level 2: 7 slots, EUR 70/day; level 3 EUR 12,000, 12 h, +2 slots, unlocks articulated bus at company level 13.
 - Bus stop EUR 15,000 (ready 15 min), EUR 20/day upkeep, catchment 400 m, **stops must be >= 250 m apart**, preview shows HOME/DESTINATION value (home ~ 10 x hectares of homes). Where circles overlap each area goes to the nearest stop.
 - A line needs >= 2 stops, loop or round trip, optional time bands. Satisfaction (72 h mean of trip scores: time vs car incl. walk/parking, full bus, crowded stop, comfort) scales demand.
