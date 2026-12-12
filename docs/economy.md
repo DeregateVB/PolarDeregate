@@ -17,14 +17,15 @@ Quarry needs quarry land, farm needs farm land, forestry needs forest (outlined 
 | Building | Price w/o land | Build time | Upkeep/day | Max owned |
 |---|---|---|---|---|
 | Quarry | 20,000 | 8 h | 80 | 3 |
-| Farm | not read | not read | 70 | 3 |
-| Forestry | not read | not read | 80 | 2 |
+| Farm | 17,500 | 8 h | 70 | 3 |
+| Forestry | 20,000 | 8 h | 80 | 2 |
 | Mill | 22,500 | 10 h | 110 | 3 |
 | Sawmill | 25,000 | 10 h | 120 | 2 |
 | Concrete plant | 25,000 | 12 h | 120 | 3 |
 | Dairy | 27,500 | 12 h (inferred) | 130 | 2 |
 | Cement works | 27,500 | 12 h | 140 | 2 |
 | Warehouse | land only | 12 h | not read | 2 |
+| Depot (level 1) | land only | 12 h | see Depots | 5 (company level) |
 
 Quarry level 2: EUR 100,000, 36 h (refund 50,000): room 250 -> 600 t, batch +20 %, upkeep 80 -> 140. Poor value.
 Loading/unloading at buildings: 5 min + 20 s per unit (skills/depot reduce). Quarry output room 250 t.
@@ -69,7 +70,7 @@ Market: 5 % seller fee, listings 7 days, max 5 open, min 10 t, buyer fetches.
 ## Buyers
 - `price = base x state (NRW 1.05) x distance factor x demand today`. Distance factor: 0.5 km 1.0021, 7.1 km 1.0285 (about +0.4 % per km). Demand seen 85-114 %.
 - Each buyer takes up to 400 t per good, +40 t/h (some 800 t). One level-1 quarry makes 30 t/h, so one buyer covers ~1.3 quarries.
-- About 50 gravel buyers within 100 km of Quarry 1. Construction sites take gravel, sand, limestone (60 % share for limestone).
+- At least 50 gravel buyers within 100 km of Quarry 1 (list shows 10 + 'Load more (40 left)', probably a display cap). Construction sites take gravel, sand, limestone (60 % share for limestone).
 - Gravel Dec 12: Route 4 buyer 12.43 (0.5 km, 98.48 %); Muelheim site 3 km 14.32 (112 %); Kanalhafen 14.76 (7.1 km, 800 t).
 
 ## Profit per day, level 1 (ceiling: 24 h running, all sold at NRW price, before truck costs)
@@ -112,3 +113,5 @@ Deliver goods (own or bought) within 3 days of accepting, bonus 20-30 % on goods
 
 ## Quarry skill tree (1 point per 120 units made, max 40)
 Seen effects: Crusher tuning -4 % cycle, Drill pattern -4 %, Jaw crusher -8 %, Round-the-clock blasting -12 %, Shift rota -5 %, Haul roads -4 %, Site fuel tank -5 %, Efficient loaders -8 %, Contract crews -15 %, Loading ramp -10 %, Stockyard/Spoil heap +5 %, Bunker bays +10 %, Mountain stockpile +20 %, Site office -6 %, Weighbridge -4 %, Heavy stockpile +15 %, Loader fleet/Second loader +5 %, Full-face mining +12 %, Controlled blasting -8 %, Lean site -5 %, Used equipment -5 %, Skeleton site -15 %, plus recipes. "High output" and "Lean operation" are pick-one branches. Sand screening: 1 point, needs a neighbouring skill first. Skills of other buildings: not read (visible once owned).
+
+Where to build and how surroundings matter: `docs/locations.md`.
