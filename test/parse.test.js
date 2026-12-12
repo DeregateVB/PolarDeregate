@@ -71,6 +71,23 @@ test('picker summary and condition', () => {
   assert.strictEqual(PARSE.condition('Stoltra Cityliner #6 ROUTE 1 6 min 36 s Condition 50% · service due'), 50);
 });
 
+test('expiry and offer key', () => {
+  assert.strictEqual(PARSE.expires('Expires in 12 minutes'), 12);
+  assert.strictEqual(PARSE.expires('Expires in 30 seconds'), 0.5);
+  assert.strictEqual(PARSE.expires('no expiry'), null);
+  const o = PARSE.offer(fx('offer-row.txt'));
+  assert.ok(o.expiresMin < 1);
+  assert.strictEqual(o.key, '4|221.76|Warehouse near Mündelheim → Aldi Süd|14.6');
+});
+
+test('a contract is matched by route, pay and pallets', () => {
+  const item = '12 pallets · General cargo €592.35 Warehouse near Gelsenkirchen → Lidl Under way · due in 36 minutes';
+  const o = { route: 'Warehouse near Gelsenkirchen → Lidl', units: 12, pay: 592.35 };
+  assert.strictEqual(PARSE.sameJob(item, o), true);
+  assert.strictEqual(PARSE.sameJob(item, { ...o, pay: 600 }), false);
+  assert.strictEqual(PARSE.sameJob(item, { ...o, units: 11 }), false);
+});
+
 test('unparseable text returns null, never throws', () => {
   assert.strictEqual(PARSE.offer('something the game changed'), null);
   assert.strictEqual(PARSE.cover('nothing'), null);

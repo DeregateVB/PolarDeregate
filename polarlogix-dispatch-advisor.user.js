@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.2.1
+// @version      0.3.0
 // @description  Ranks contract offers by profit per truck-minute and does one-click accept + dispatch at human pace. Auto mode is OFF by default and hard rate-limited.
 // @match        https://polarlogix.de/play*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.2.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.3.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -44,6 +44,8 @@
       o.estMin = load + drive;
       o.score = o.estProfit / (o.estMin * o.trucks);
       o.deep = false;
+      o.expiresMin = PARSE.expires(t);
+      o.key = [o.units, o.pay, o.route, o.km].join('|');
       return o;
     },
     // expanded "Calculation" block (after opening the Pay and Deadline toggles)
@@ -53,6 +55,10 @@
       if (!(km && pr && sp && de)) return null;
       return { totalKm: +km[1], cost: -money(km[2]), profit: money(pr[1]), spare: dur(sp[1]), delivery: dur(de[1]) };
     },
+    // "Expires in 56 seconds" / "Expires in 12 minutes" -> minutes
+    expires(t) { const m = t.match(/Expires in\s+(\d+)\s*(second|minute|hour)/i); return m ? +m[1] * ({ second: 1 / 60, minute: 1, hour: 60 })[m[2].toLowerCase()] : null; },
+    // is this contract list item (waiting / picker / under way) the job made from offer o? Routes repeat, so pay and pallets must match too.
+    sameJob(t, o) { const u = t.match(/(\d+)\s+pallets\b/); return t.includes(o.route) && !!u && +u[1] === o.units && money(t) === o.pay; },
     // vehicle picker summary: "1 vehicle · 12 pallets of 12 pallets · first pickup in 4 min 52 s"
     cover(t) { const m = t.match(/(\d+)\s+pallets of (\d+)\s+pallets/i); return m ? { sent: +m[1], need: +m[2] } : null; },
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
@@ -76,7 +82,7 @@
     autoEverySec: 90,    // auto mode: base interval (randomised +-30%)
     maxPerHour: 10,      // hard cap on accepts per hour
     maxPerDay: 60,       // hard cap on accepts per day
-    deepTop: 4,          // how many top offers get a full "Calculation" read
+    deepTop: 5,          // how many top offers get a full "Calculation" read
   };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
@@ -103,7 +109,7 @@
   // ================================================================== logging / limits
   const logLines = [];
   function log(msg) {
-    logLines.unshift(new Date().toLocaleTimeString() + '  ' + msg); logLines.length = Math.min(logLines.length, 8);
+    logLines.unshift(new Date().toLocaleTimeString() + '  ' + msg); logLines.length = Math.min(logLines.length, 12);
     render();
   }
   const acceptsLog = () => load('accepts', []).filter(t => Date.now() - t < 864e5);
@@ -120,26 +126,32 @@
     const p = panel(); if (!p) return [];
     return [...p.querySelectorAll('li')].filter(li => li.querySelector('button') && /deliver within/i.test(li.innerText) && !/Waiting for a vehicle|Under way/i.test(li.innerText));
   };
-  const findOffer = route => offerItems().find(li => txt(li).includes(route));
+  const rowOfOffer = li => PARSE.offer(txt(li.querySelector('button')));
+  // by key, not by route: the same route can be listed twice, and the list changes all the time
+  const findOffer = o => offerItems().find(li => { const r = rowOfOffer(li); return !!r && r.key === o.key; });
+  const deepCache = new Map(); // key -> last Calculation read, kept 30 s so the passive rescan does not wipe it
 
   // Expand an offer and read the exact "Calculation" block (profit, total km, delivery time, time to spare).
   async function deepRead(o) {
-    let li = findOffer(o.route); if (!li) return false;
+    let li = findOffer(o); if (!li) return false;
     const opened = /CALCULATION/i.test(li.innerText);
-    if (!opened) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(o.route); }
+    if (!opened) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(o); }
     if (!li) return false;
-    if (!/Profit/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Pay\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o.route); } }
-    if (li && !/to spare/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Deadline\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o.route); } }
+    if (!/Profit/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Pay\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o); } }
+    if (li && !/to spare/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Deadline\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o); } }
     if (!li) return false;
     const c = PARSE.calc(txt(li));
-    if (c) { Object.assign(o, c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
-    if (!opened) { const h = findOffer(o.route); if (h) { h.querySelector('button').click(); await human(300, 600); } }
+    o.deep = false;
+    if (c) { Object.assign(o, c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; deepCache.set(o.key, { c, at: Date.now() }); }
+    else deepCache.delete(o.key); // e.g. it would now arrive late
+    if (!opened) { const h = findOffer(o); if (h) { h.querySelector('button').click(); await human(300, 600); } }
     return o.deep;
   }
 
   function passes(o) {
     if (o.cargo.toLowerCase() !== S.cargo.toLowerCase()) return 'cargo';
     if (o.trucks > S.maxTrucks) return 'too many trucks';
+    if (o.expiresMin !== null && o.expiresMin <= 1) return 'expiring';
     const profit = o.deep ? o.profit : o.estProfit;
     if (profit < S.minProfit) return 'profit';
     if (o.score < S.minPerMin) return 'EUR/min';
@@ -148,15 +160,19 @@
   }
 
   function scan() {
-    const items = offerItems(), parsed = items.map(li => PARSE.offer(txt(li.querySelector('button')))).filter(Boolean);
+    const items = offerItems(), parsed = items.map(li => { const o = rowOfOffer(li); if (o && o.expiresMin === null) o.expiresMin = PARSE.expires(txt(li)); return o; }).filter(Boolean);
     stats = { rows: items.length, parsed: parsed.length };
+    for (const o of parsed) {
+      const hit = deepCache.get(o.key);
+      if (hit && Date.now() - hit.at < 30000) { Object.assign(o, hit.c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
+    }
     ranked = parsed.sort((a, b) => b.score - a.score);
     render();
     return ranked;
   }
   async function deepScan() {
     scan();
-    const cands = ranked.filter(o => o.cargo.toLowerCase() === S.cargo.toLowerCase()).slice(0, S.deepTop);
+    const cands = ranked.filter(o => o.cargo.toLowerCase() === S.cargo.toLowerCase() && o.trucks <= S.maxTrucks && !(o.expiresMin !== null && o.expiresMin <= 1)).slice(0, S.deepTop);
     for (const o of cands) { await deepRead(o); await human(400, 900); }
     ranked.sort((a, b) => b.score - a.score); render();
     return ranked;
@@ -171,57 +187,96 @@
   }
 
   // ================================================================== accept + dispatch
+  const jobItems = () => [...(panel() || document).querySelectorAll('li')];
+  const waitingJobs = () => jobItems().filter(l => /Waiting for a vehicle/i.test(l.innerText));
+  const jobItem = (o, re) => jobItems().find(l => re.test(l.innerText) && PARSE.sameJob(txt(l), o));
+  const buttonIn = (el, re) => el && [...el.querySelectorAll('button')].find(b => re.test(txt(b)));
+  const boxes = p => p ? [...p.querySelectorAll('input[type=checkbox]')] : [];
+  const rowOf = cb => { let e = cb; while (!/Condition\s+\d+%/.test(txt(e)) && e.parentElement && e.parentElement.querySelectorAll('input[type=checkbox]').length === 1) e = e.parentElement; return e; };
+  const worn = cb => { const c = PARSE.condition(txt(rowOf(cb))); return c !== null && c < S.minCondition; };
+  function cancel(picker) { const b = buttonIn(picker, /^Cancel$/); if (b) b.click(); }
+  // only one picker may be open, otherwise its ticks go stale
+  const closePickers = () => jobItems().filter(l => /Which vehicles\?/i.test(l.innerText)).forEach(cancel);
+  function alarm(msg) { auto = false; clearTimeout(autoTimer); box.style.borderColor = '#c00'; log('!! ' + msg); }
+
+  // returns true, or the reason it did not work
+  async function dispatchOnce(job) {
+    closePickers(); await human(500, 900);
+    const item = await waitFor(() => jobItem(job, /Waiting for a vehicle/i), 12000);
+    if (!item) return jobItem(job, /Under way/i) ? true : 'job not found under Your contracts';
+    const send = buttonIn(item, /Send vehicles/i); if (!send) return 'no Send vehicles button';
+    send.click();
+    const getPicker = () => jobItem(job, /Which vehicles\?/i);
+    if (!await waitFor(getPicker, 12000)) return 'picker did not open';
+    // the picker ticks the nearest trucks after a delay: wait for "N pallets of N pallets" plus a tick
+    const covered = () => { const p = getPicker(), cv = p && PARSE.cover(txt(p)); return cv && cv.sent === cv.need && boxes(p).some(c => c.checked) ? p : null; };
+    if (!await waitFor(covered, 12000)) return 'ticked trucks do not cover the load';
+    await human(900, 1600);
+    // swap worn trucks for healthy ones
+    for (let n = 0; n < 6; n++) { const cb = boxes(getPicker()).find(c => c.checked && worn(c)); if (!cb) break; cb.click(); await human(500, 900); }
+    for (let n = 0; n < 6 && !covered(); n++) { const cb = boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)); if (!cb) break; cb.click(); await human(600, 1000); }
+    const p = covered();
+    if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
+    const summary = (txt(p).match(/first pickup in ([\dhmins ]+)/i) || [])[1];
+    const go = buttonIn(p, /^Dispatch$/); if (!go || go.disabled) return 'Dispatch button not usable';
+    go.click();
+    if (!await waitFor(() => jobItem(job, /Under way/i), 12000)) return 'dispatch not confirmed';
+    if (summary) log('first pickup in ' + summary.trim());
+    return true;
+  }
+  async function dispatch(job) {
+    for (let i = 1; i <= 3; i++) {
+      const res = await dispatchOnce(job);
+      if (res === true) return true;
+      log('dispatch try ' + i + ': ' + res);
+      closePickers(); await human(1500, 2500);
+    }
+    alarm('ACCEPTED BUT NOT DISPATCHED: ' + job.route + ' - send a truck by hand NOW');
+    return false;
+  }
+
+  // best offer whose numbers are still true right now (offers expire, new ones appear, trucks move)
+  async function pickBest() {
+    for (let i = 0; i < 3; i++) {
+      await deepScan();
+      if (stats.parsed < stats.rows) { alarm((stats.rows - stats.parsed) + ' offer row(s) could not be read - game layout may have changed'); return null; }
+      const best = ranked.find(o => o.deep && !passes(o));
+      if (!best) { log('no offer passes your filters'); return null; }
+      if (await deepRead(best) && !passes(best)) return best;
+      log('best offer changed or expired - looking again');
+      await human();
+    }
+    log('offers keep changing - try again');
+    return null;
+  }
+
   async function runBest(opts = {}) {
     if (busy) return log('busy, ignored');
     if (!onContracts()) return log('open the Contracts tab first');
-    const lim = limitsOk(); if (lim) return log('not now: ' + lim);
+    box.style.borderColor = '#111';
+    if (!opts.dryRun && waitingJobs().length) return alarm('a contract is still waiting for a vehicle - send a truck first');
+    const lim = opts.dryRun ? null : limitsOk(); if (lim) return log('not now: ' + lim);
     busy = true; render();
     try {
-      await deepScan();
-      if (stats.parsed < stats.rows) { auto = false; return log('STOPPED: ' + (stats.rows - stats.parsed) + ' offer row(s) could not be read - game layout may have changed (auto mode turned off)'); }
-      const best = ranked.find(o => o.deep && !passes(o));
-      if (!best) return log('no offer passes your filters');
+      const best = await pickBest(); if (!best) return;
       const free = freeVehicles();
       if (free !== null && free < best.trucks) return log('best offer needs ' + best.trucks + ' truck(s), only ' + free + ' free');
-      log('best: ' + best.units + 'p ' + best.km + 'km ' + best.route + ' = EUR ' + best.profit.toFixed(0) + ' profit, ' + best.score.toFixed(1) + ' EUR/min');
+      log('best: ' + best.units + 'p ' + best.km + 'km ' + best.route + ' = EUR ' + best.profit.toFixed(0) + ' profit, ' + best.score.toFixed(1) + ' EUR/min, ' + best.spare.toFixed(0) + ' min spare');
       if (opts.dryRun) return log('dry run: stopping before Accept');
-      let li = findOffer(best.route); if (!li) return log('offer vanished');
-      if (!/CALCULATION/i.test(li.innerText)) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(best.route); }
-      const acc = li && [...li.querySelectorAll('button')].find(b => txt(b) === 'Accept');
-      if (!acc) return log('Accept button not found');
-      await human(900, 1800); acc.click();
-      const all = acceptsLog(); all.push(Date.now()); save('accepts', all);
-      const mine = () => [...(panel() || document).querySelectorAll('li')].find(l => txt(l).includes(best.route) && /Waiting for a vehicle/i.test(l.innerText));
-      const c = await waitFor(mine, 9000);
-      if (!c) return log('accepted, but could not find it under Your contracts - dispatch by hand');
+      let li = findOffer(best); if (!li) return log('offer vanished just before Accept');
+      if (!/CALCULATION/i.test(li.innerText)) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(best); }
       await human(900, 1800);
-      const send = [...c.querySelectorAll('button')].find(b => /Send vehicles/i.test(txt(b))); if (!send) return log('Send vehicles not found - dispatch by hand');
-      send.click();
-      // The picker re-renders while it computes the nearest trucks: always re-query it and wait until its
-      // summary says "N pallets of N pallets" with at least one truck ticked.
-      const getPicker = () => [...(panel() || document).querySelectorAll('li')].find(l => txt(l).includes(best.route) && /Which vehicles\?/i.test(l.innerText));
-      if (!await waitFor(getPicker, 6000)) return log('picker did not open - dispatch by hand');
-      const covered = await waitFor(() => {
-        const p = getPicker(); if (!p) return null;
-        const cv = PARSE.cover(txt(p));
-        return cv && cv.sent === cv.need && p.querySelector('input[type=checkbox]:checked') ? p : null;
-      }, 8000);
-      if (!covered) { const p = getPicker(); if (p) cancel(p); return log('picker selection does not cover the load - dispatch by hand'); }
-      await human(900, 1600);
-      const picker = getPicker();
-      if (!picker) return log('picker closed unexpectedly - check the contract');
-      for (const cb of picker.querySelectorAll('input[type=checkbox]:checked')) {
-        const row = cb.closest('li, div[class*=flex]') || cb.parentElement;
-        const cond = PARSE.condition(txt(row.parentElement || row));
-        if (cond !== null && cond < S.minCondition) { cancel(picker); return log('a ticked truck is below ' + S.minCondition + '% condition - dispatch by hand'); }
-      }
-      const go = [...picker.querySelectorAll('button')].find(b => txt(b) === 'Dispatch'); if (!go) return log('Dispatch button not found');
-      go.click();
-      const ok = await waitFor(() => [...(panel() || document).querySelectorAll('li')].find(l => txt(l).includes(best.route) && /Under way/i.test(l.innerText)), 8000);
-      log(ok ? 'dispatched: ' + best.route + ' (predicted delivery ' + best.delivery.toFixed(0) + ' min)' : 'dispatch not confirmed - check the contract');
+      li = findOffer(best);
+      const acc = buttonIn(li, /^Accept$/);
+      if (!acc || acc.disabled) return log('offer no longer acceptable');
+      acc.click();
+      const all = acceptsLog(); all.push(Date.now()); save('accepts', all);
+      if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i), 12000)) return alarm('Accept clicked but the job did not show up - check Your contracts');
+      if (await dispatch(best)) log('dispatched: ' + best.route + ' (predicted delivery ' + best.delivery.toFixed(0) + ' min)');
+    } catch (e) {
+      alarm('error: ' + e.message + (waitingJobs().length ? ' - a job is WAITING, send a truck' : ''));
     } finally { busy = false; render(); }
   }
-  function cancel(picker) { const b = [...picker.querySelectorAll('button')].find(b => txt(b) === 'Cancel'); if (b) b.click(); }
 
   // ================================================================== auto mode (OFF by default, slow, capped)
   let autoTimer = null;
@@ -241,6 +296,7 @@
   const btn = (a, t) => '<a href="#" data-a="' + a + '" style="color:#111;border:1px solid #111;padding:1px 5px;margin-right:3px;text-decoration:none;display:inline-block;margin-bottom:2px">' + t + '</a>';
   const cfgHtml = () => '<div style="border-top:1px solid #111;margin-top:4px;padding-top:4px">' + ['minPerMin', 'minProfit', 'minSpare', 'maxTrucks', 'minCondition', 'minGapSec', 'autoEverySec', 'maxPerHour', 'maxPerDay'].map(k => '<label style="display:inline-block;width:48%">' + k + '<br><input data-k="' + k + '" value="' + S[k] + '" style="width:80px"></label>').join('') + '</div>';
   function render() {
+    if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // don't wipe a setting being typed
     const a = acceptsLog(), hour = a.filter(t => Date.now() - t < 36e5).length;
     let h = '<div style="display:flex;justify-content:space-between;font-weight:700"><span>Dispatch Advisor v' + VERSION + '</span><span><a href="#" data-a="mini" style="color:#111">' + (mini ? '+' : '–') + '</a></span></div>';
     if (!mini) {
@@ -258,6 +314,7 @@
   box.addEventListener('click', e => {
     const a = e.target.closest('a[data-a]'); if (!a) return; e.preventDefault();
     const k = a.dataset.a;
+    if (busy && ['scan', 'deep', 'best', 'check'].includes(k)) return; // never two click sequences at once
     if (k === 'mini') { mini = !mini; save('mini', mini); render(); }
     else if (k === 'scan') scan();
     else if (k === 'deep') deepScan();

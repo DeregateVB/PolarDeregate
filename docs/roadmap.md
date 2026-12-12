@@ -5,9 +5,10 @@
 - Parsers isolated in one block with unit tests + fixtures; self-check button; auto mode switches itself off if offer rows can't be read.
 
 ## First thing next session
-- v0.2.0 passes the unit tests but has NOT been run in the live game yet (v0.1.0 was). Paste it into the Contracts page and run `__plaAdvisor.selfCheck()` and `__plaAdvisor.runBest({dryRun:true})` before anything else.
-- Compare predicted vs actual delivery of the three Dec 12 test jobs (Oberhausen->Handelshof 36:48, Gelsenkirchen->Lidl ~38.6 min, Isenbuegel->Aldi 38 min) in /play/fleet/trips?view=list.
+- v0.3.0 verified live on Dec 12 (self-check, dry run, 3 real accept+dispatch runs).
+- Compare predicted vs actual delivery in /play/fleet/trips?view=list: Duisburg->St. Tönis 32 min (accepted 11:16), Essen->Woolworth 32 min (11:17), Duisburg->REWE To Go 27 min (11:17), plus the older Oberhausen->Handelshof 36:48, Gelsenkirchen->Lidl ~38.6, Isenbuegel->Aldi 38.
 - 3 gravel market test listings (10 t each at 12.60 / 14.76 / 18.90) may still be open: check /play/market.
+- Note: get_page_text only returns the project banner on these pages; use document.body.innerText.
 
 ## Next: truck state memory (user requirement)
 Every dispatched truck changes what is available for the next contract: the next-nearest truck may be farther away, in the other

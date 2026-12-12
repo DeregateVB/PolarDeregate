@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-12
+- Offers are matched by pallets, pay, route and km; the best one is re-read right before Accept (offers expire, new ones appear, trucks move). Offers about to expire are skipped.
+- No accepted job is left behind: dispatch retries 3 times, then a red alarm; no new Accept while a job waits for a vehicle.
+- Picker: only one open, worn trucks are swapped for healthy ones.
+- Panel buttons are ignored while a run is in progress; typing in Settings is no longer overwritten.
+
 ## 0.2.1 - 2026-12-12
 - Panel title shows the version from one constant (test checks it equals @version). Loans allowed in CLAUDE.md.
 
