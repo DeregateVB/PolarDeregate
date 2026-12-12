@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Next (Dec 12, 18:05; v0.17.1)
-- Running in the built-in browser with jobs on. The user's own Tampermonkey copy still needs 0.17.1.
+- Running in the built-in browser with jobs on. The user's own Tampermonkey copy still needs 0.17.2 (Advisor only on "check now"; not run live).
 - Tippers: the user bought #20 and #21 at 18:00 (5 now, 4 free for jobs). Check after some hours how often they idle and what they really earn, and compare with the Advisor's estimate (about EUR 267 a load).
 - Watch the next services (#5 first). Not seen live: retry after an error, sending a job that was left waiting.
 - After a purchase the Advisor's tipper count is up to 10 min old (service pass) and its advice up to 30 min.

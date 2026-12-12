@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.17.1.
+Keep it up to date with every change. Current version: 0.17.2.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -53,7 +53,7 @@ Keep it up to date with every change. Current version: 0.17.1.
 
 ## Advisor (own window, no button; v0.13.0, grew out of the route watch of 0.12.0)
 **Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. **Recommends only:** it never buys, builds, repays or changes anything.
-**Runs:** every 30 min while any button is on, right after jobs or recurring is pressed, or "check now" in the window. "hide/show" collapses it. The last result is kept after a reload.
+**Runs:** only on "check now" in the window (user, Dec 12: it must not start with the buttons or interrupt them; 0.17.2). If the script is busy, after the current step. "hide/show" collapses it. The last result is kept after a reload.
 **Window:** Next step; Free to do now; Spend money on? (YES / NO / WAIT with cost, EUR/day, payback days, how sure, reason); Facts used.
 **Reads:** Routes and Buildings tabs, each production building (status, stock, skill points, level-2 table, "Ship <good>" buyers), the route editor price (then Cancel), Finances (profit and loss table), Bank (loans, rate), balance and level in the header, its own idle-truck samples.
 **Logic (`recommend`, pure, tested):**

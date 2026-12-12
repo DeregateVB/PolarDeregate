@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.17.1
+// @version      0.17.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.17.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.17.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1366,7 +1366,7 @@
   }
 
   // ---------------------------------------------------------------- route watch: reads and reports, never changes anything
-  let advice = load('advice', null), watchAt = 0;
+  let advice = load('advice', null), watchAsked = false;   // only "check now" starts the advisor
   async function buildingsList() {
     const listed = () => /Your depots/i.test((panel() || {}).innerText || '') && !panelButton(/^All (depots|buildings)$/), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
@@ -1496,11 +1496,10 @@
       log('Advisor: ' + done.next);
     }
     catch (e) { log('Advisor: check failed, ' + e.message); try { await toContracts(); } catch (e2) {} }
-    watchAt = Date.now() + WATCH.everyMin * 60000;
     render(); renderAdvice();
     return done;
   }
-  async function checkNow() { if (otherTab) return; if (busy) { watchAt = 0; return; } busy = true; try { await watch(); } finally { busy = false; } }
+  async function checkNow() { if (otherTab) return; if (busy) { watchAsked = true; nextLook = 0; log('Advisor: will check after the current step'); return; } busy = true; try { await watch(); } finally { busy = false; } }
 
   // ---------------------------------------------------------------- route manager: goods of our buildings
   let goodsNote = '', goodsWarn = '', goodsAt = 0;
@@ -1734,7 +1733,7 @@
     const open = load('adviceOpen', true), link = (id, name) => '<a href="#" data-a="' + id + '" style="color:#111;text-decoration:underline;margin-left:8px">' + name + '</a>';
     const head = t => '<div style="font-weight:700;border-top:1px solid #ccc;margin-top:5px;padding-top:3px">' + t + '</div>';
     let h = '<div style="font-weight:700">Advisor' + (advice ? ' · ' + esc(advice.at) : '') + link('now', 'check now') + link('toggle', open ? 'hide' : 'show') + '</div>';
-    if (open && !advice) h += '<div>No check yet. Start a button or press "check now".</div>';
+    if (open && !advice) h += '<div>No check yet. Press "check now".</div>';
     if (open && advice) {
       h += head('Next step') + '<div>' + esc(advice.next) + '</div>';
       if (advice.doNow.length) h += head('Free to do now') + advice.doNow.map(x => '<div>• ' + esc(x) + '</div>').join('');
@@ -1770,8 +1769,8 @@
   let pressed = false, lastPaused = '';   // a button was just pressed; the pause already logged
   let jobWarn = '', ownPicker = false, errors = 0, unreadable = 0;
   function say(msg) { status = msg; if (!/^(Running|Stop)|choosing a job/.test(msg)) log('Jobs: ' + msg); render(); }
-  function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) watchAt = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
-  function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; if (v) watchAt = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
+  function setDay(v) { runDay = v; save('running', v); nextLook = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
+  function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   function setGoods(v) { runGoods = v; save('runningGoods', v); nextLook = 0; log('Routes: ' + (v ? 'on' : 'off')); if (v) { pressed = true; goodsAt = 0; goodsWarn = ''; } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
@@ -1796,7 +1795,7 @@
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
     if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
-    if ((runDay || runNight || runBus || runGoods) && Date.now() >= watchAt && onContracts()) await watch();
+    if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
     if (!runDay || !onContracts()) return;
     await showCargo();
     if (await sendWaiting()) return;
@@ -1835,7 +1834,7 @@
     render();
     for (;;) {
       attach();
-      if ((runDay || runNight || runBus || runGoods) && inGame() && !busy && Date.now() >= nextLook) {
+      if ((runDay || runNight || runBus || runGoods || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         let wait = 0;

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.2 - 2026-12-12
+- The Advisor runs only on "check now". It no longer starts when a button is pressed or every 30 minutes, so it does not hold up jobs, recurring, bus or routes. Pressed while the script is busy, it runs after the current step.
+
 ## 0.17.1 - 2026-12-12
 - Service: a truck already in the workshop no longer reads as "wrong page", and one truck's error does not skip the others.
 

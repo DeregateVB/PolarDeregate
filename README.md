@@ -19,7 +19,7 @@ Run it in **one browser only**: two browsers would accept and send everything tw
 
 **Start routes** manages the routes of your production buildings: best buyer, or your own factory first when that pays more.
 
-With any button on, an **Advisor** window (bottom left) is refreshed about every 30 minutes: what to improve on production routes and what to spend money on next, with the facts behind it. It only recommends. What each feature is for: `docs/features.md`.
+An **Advisor** window (bottom left) checks when you click "check now": what to improve on production routes and what to spend money on next, with the facts behind it. It only recommends. What each feature is for: `docs/features.md`.
 
 With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 
