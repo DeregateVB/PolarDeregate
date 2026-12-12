@@ -26,9 +26,13 @@ If something here disagrees with what the live game shows, the live game wins - 
 - Running cost ~EUR 0.45/km (-8 % with depot/HQ skills) + maintenance EUR 0.12/km -> ~EUR 0.55/km.
 
 ## Scoring rule used by the script
-score = profit / (delivery minutes x trucks). Take the best offers while trucks are free; trucks were only ~25 % utilized, so
-anything profitable beats waiting. Avoid short hauls with many pallets (the EUR/km column overvalues them) and >15-pallet jobs
-(2 trucks -> about EUR 11/truck-minute instead of ~17). Best bucket: 11-15 pallets and 40+ km (~EUR 21/truck-minute).
+score = profit / (delivery minutes x trucks). Highest first; any job with profit > 0 and >= 8 min spare is taken while a truck is free
+(user rule: no idle trucks). Short hauls with many pallets and >15-pallet jobs rank lower.
+
+## Script internals
+- The injected copy is stored in `localStorage['plaAdvisor.src']`; Start/Stop state in `plaAdvisor.running`.
+- `window.__plaAdvisor`: `state()`, `start()`, `stop()`, `peek()`. Check `state()` before reloading; never reload while `busy`.
+- To read page text use `document.body.innerText` (get_page_text only returns a project banner).
 
 ## Offer UI (what the script clicks)
 - Offers: `li` with a `button` (row text) inside the panel with heading "CONTRACT OFFERS". Click row -> expands "CALCULATION".

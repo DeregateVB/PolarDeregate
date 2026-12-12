@@ -1,34 +1,20 @@
 # Roadmap
 
-## Done (v0.2.0)
-- Offer ranking by profit per truck-minute from the exact Calculation block, one-click Accept + dispatch, slow optional auto mode with hard caps.
-- Parsers isolated in one block with unit tests + fixtures; self-check button; auto mode switches itself off if offer rows can't be read.
+## Done (v0.5.1, Dec 12)
+- Dispatch Advisor: one Start/Stop button, fills every idle truck, opens offers only when it can change the decision, 2-4.5 s between server clicks. Verified live. History in CHANGELOG.md.
 
-## First thing next session
-- v0.5.0 verified live on Dec 12: Start filled all 3 idle trucks in ~40 s, clicks 2.1-4.5 s apart.
+## Next: extend the script to other parts of the game (user, Dec 12)
+- The user has not said which parts yet: ask first (candidates: routes/standing orders, market/gravel, maintenance, buses, loans).
+- Keep the user's rules in CLAUDE.md: minimal panel, resource-efficient, no extra buttons unless asked.
+- Explore other pages in a NEW browser tab: loading another page in tab "seed" removes the running script.
+
+## Open points from dispatching
 - Not proven: behaviour in a truly hidden tab (the built-in browser always reported it visible). Ask the user whether it kept working.
-- Truck condition drops faster with constant use (#6 was at 48 %, service due): the script skips trucks below 30 %.
+- The script pauses while another in-game view replaces the Contracts list.
+- Constant use wears trucks (#6 was at 48 %, service due); trucks below 30 % are not sent. Service costs money: only when the user asks.
 - Compare predicted vs actual delivery in /play/fleet/trips?view=list.
+- 3 gravel market test listings may still be open: check /play/market.
 
-## Next: truck state memory (user requirement)
-Every dispatched truck changes what is available for the next contract: the next-nearest truck may be farther away, in the other
-depot (slower loading: x0.81 vs x0.6), or on a route departure. So:
-- Track per truck: id, depot, position/last drop-off, busy-until time (from the picker rows: "minutes to pickup", "Loads in", RETURNING, ROUTE n next departure).
-- Never rely on the offer's Calculation after dispatching another truck - it assumes the nearest truck at that moment. Re-read the picker for
-  the next job and recompute delivery/spare time for the ACTUAL ticked trucks before accepting.
-- Reject (or at least warn about) a second offer if its time-to-spare with the truck that would really be used drops below minSpare.
-- Never accept two offers that compete for the same last free truck.
-
-## Next: chaining contracts (user requirement)
-Idea: while a truck is on its way home (RETURNING), it can already be dispatched to the next pickup, cutting downtime.
-Only chain when we are completely sure it works:
-- A truck is eligible only if its minutes-to-pickup from its CURRENT position (picker row) + load + drive + unload fits inside the deadline with margin (minSpare), counted from the moment of accept.
-- Do not pull a truck that is reserved for a route departure (picker shows ROUTE n next departure) unless it is back before that departure.
-- Chain decision per job: after dispatch, read picker rows for the next best offer; accept only if a returning/idle truck passes the check above.
-- Log predicted vs actual delivery time per job (see test plan below) so the margin can be tuned from data.
-
-## Other ideas
-- Prediction log: store predicted delivery minutes per accepted job, compare with the trip log, tune minSpare.
-- Config block for UI strings (German UI?) if the language is ever switched.
-- Bulk (tipper) and refrigerated offers once those vehicles exist.
-- Bus line planner once the first bus runs (needs real revenue data).
+## Later ideas
+- Chain contracts: dispatch a RETURNING truck to the next pickup only if the picker row proves it arrives in time (and it has no route departure first).
+- Prediction log to tune minSpare. Bulk (tipper) and refrigerated offers once a free vehicle can carry them.
