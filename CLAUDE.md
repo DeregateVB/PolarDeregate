@@ -28,15 +28,17 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 
 ## Working on the script (`polarlogix-dispatch-advisor.user.js`)
 - All game-wording-dependent parsing lives in the `PARSE` block at the top. Change it only together with `fixtures/` and `test/parse.test.js`; run `npm test` (Node 22+, no dependencies) before every commit.
-- Test changes in the live game by pasting the script into the page via the browser tool; `await __plaAdvisor.peek()` (jobs) and `await __plaAdvisor.night()` (recurring), `routes()` (goods routes) and `bus()` show what it would do without changing anything. The Start buttons accept, send and save for real.
+- Test changes in the live game by pasting the script into the page via the browser tool; `await __plaAdvisor.peek()` (jobs) and `await __plaAdvisor.night()` (recurring), `routes()` (goods routes) and `bus()` show what it would do without changing anything. The Start buttons accept, send and save for real - test with these (see "No dry runs").
 - Bump `@version` and the version in the panel title and add a line to `CHANGELOG.md` for every change. Commit small, push to `main` (the user wants versions to roll back to); tag working versions. Cloud sessions can only push branches: push `main` alone (a tag in the same push gets the whole push refused with 403); tags must be created by the user on GitHub.
 - Offers expire and new ones appear all the time: never assume a count or an earlier ranking; re-read before acting.
 - New version: update the stored copy as in `docs/dev-notes.md`, reload the game page and load it (`localStorage['plaAdvisor.src']`; after a plain reload `(0,eval)(localStorage.getItem('plaAdvisor.src'))` is enough - check the panel title shows the current VERSION).
 - User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds, never over 5, between clicks that load the server (screen-only clicks need none); keep working while the tab is in the background; the panel stays minimal (four buttons: jobs, recurring, bus, routes; no other buttons or settings); the log under the buttons shows each reaction compactly, within seconds of a press, so silence means a bug.
 - The jobs button covers general cargo (box trucks) and bulk (tippers); all cargo types share one offer limit, so untaken offers block slots.
-- Night routes: the script only edits/deletes routes named `PLA ...`; recurring pallets are delivered at night only (00:00-06:00). Read `docs/failure-cases.md` before changing that logic; dry-run with `await __plaAdvisor.night()`.
+- Night routes: the script only edits/deletes routes named `PLA ...`; recurring pallets are delivered at night only (00:00-06:00). Read `docs/failure-cases.md` before changing that logic; (`await __plaAdvisor.night()` still exists as a dry run, but see "No dry runs").
 - Every button gets itself back to the Contracts list (`goHome`); it waits while the user is using the game. The Advisor runs only on "check now" (user, Dec 12: never with the buttons).
 - Recurring plans by each truck's free night slots (`planNight`); trucks set to "Reserved" (Fleet page) are the user's production trucks and are left out.
+- **No dry runs (user, Dec 12, 21:00):** test functions for real by pressing the buttons and doing the action. The hard rules above still apply (no selling, coins, buying or building unasked).
+- **Decide on live values (user, Dec 12):** skill points, levels and depot limits change production times, costs and capacity. Read them from the game every time; numbers in docs/economy.md are level-1 starting values.
 - Each button is stopped until the user presses it (remembered separately). Caps of 40/h and 500/day are only a runaway backstop.
 
 ## When the user says they want to change chats

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Live test, Dec 12 21:00-21:20 (v0.20.0)
+- Ran for real and worked: jobs (accept, send, waiting job), recurring (check, limit message, delete ended route), routes (resume, keep buyer), bus (tune 15 -> 20 min, resume), advisor, single-tab lock, window move/reset.
+- Not testable then: truck service (none under 40 %), new goods route and factory supply (needs a second building), new bus line / adding stops (needs another stop), retry after an error, shared truck.
+- Open: quarry 1 skill point unspent (user's choice); bus line loses money.
+
 ## Next (handover Dec 12, 19:55; v0.19.0)
 - The user's Tampermonkey copy needs 0.19.0 (not confirmed). The built-in browser has it, all buttons off.
 - Check the night Dec 12/13: all 7 recurring contracts delivered? Above all Steinkirchen -> Greiwing (368 km, 15 pallets, truck #9 at 00:30), the first national one; accepted 19:22 with the real button. Short = about EUR 200 per missing pallet.

@@ -103,6 +103,11 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Shown as RESERVED in the Fleet table and on the truck page. Missing from the "free for a job" list. NOT marked in the route editor or the depot list.
 - Truck page also has Rename (not used: the script reads type and number from the name).
 
+## Paused routes, skills, limits (checked Dec 12, 21:00)
+- A paused route has **no "Paused" text**, only an icon with `aria-label="Paused"` next to its name; its opened row shows `Resume route`. Bus lines show `Resume line`. A route without a vehicle has no Pause button.
+- Quarry 1 after skill points: 10 t every 16 min 48 s (was 20 min), EUR 15 a cycle = 35.7 t/h, EUR 53.6/h. Route 4 (lap 17:08, one tipper) carries 35.0 t/h.
+- A recurring offer's Accept greys out a second or so after opening, with "Your depot “Depot 1” already runs 4 of the 4 recurring contracts its level allows".
+
 ## Recurring contracts (checked Dec 12, game texts + API)
 - N periods of 24 h counted from acceptance. A unit counts for the period it is unloaded in; paid per unit at unloading (loaded km x EUR 1 x size factor; renewals pay more).
 - Short at period end: 0.5 x unit pay per missing unit. Warning at 75 % of the period. Terminating costs one period; several short periods in a row end it with that fee.

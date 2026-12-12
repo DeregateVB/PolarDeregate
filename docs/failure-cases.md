@@ -49,5 +49,6 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 - Renewals are only taken while the game tab is open and Start recurring is on; renewals that appear and expire at night are lost.
 - Editing the game's wording can break reading; the script then stops itself instead of guessing.
 - To stop a `PLA` route, press Stop recurring first, else the script resumes it.
-- `Accept` and `Save route` verified live Dec 12 (3 accepts, 6 routes). `Resume route` and `Delete route` are still unproven: watch the first ones.
+- Verified live Dec 12: `Accept`, `Save route`, `Resume route` (Route 4) and `Delete route` (throwaway `PLA Test`).
+- The game marks paused routes with an icon only (fixed 0.20.0). If the icon label changes, paused routes look active again.
 - A run whose pickup and drop-off have the same name (e.g. two `Warehouse near Dortmund`) is always skipped.

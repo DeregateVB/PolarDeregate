@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 - 2026-12-12
+- Paused routes are seen again: the game shows them with an icon only. Before, the script never resumed a route, never deleted an ended night route and counted a paused one as covering its contract.
+- Recurring and jobs say why an offer is not accepted (e.g. depot already at 4 of 4 recurring contracts). Accept greys out a moment after opening; the script waits for that.
+- Skill points: the Advisor uses each building's live running cost; a new quarry is counted without skills. Amounts with decimals are read.
+- Goods routes report "carries X of Y t/h made". A second tipper must earn more than it would on bulk jobs.
+- Double-click on a window title puts the window back again.
+
 ## 0.19.0 - 2026-12-12
 - Both windows (buttons and Advisor) can be dragged by their title line. The place is remembered; double-click the title to put a window back.
 

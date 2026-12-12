@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.19.0.
+Keep it up to date with every change. Current version: 0.20.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -30,7 +30,7 @@ Keep it up to date with every change. Current version: 0.19.0.
 **Reserved (0.18.1, user):** trucks the user sets to "Reserved" (truck page -> Use) are for production/goods routes: no contracts, no recurring. Only the Fleet table shows it (`PARSE.fleetRow`); the route editor does not.
 **Open:** a shared truck has not been saved or driven live; an auto-service or delay affects both its routes.
 **Limits:** only general cargo; max 6 accepts a day; never touches routes without the `PLA` prefix. All cases: `docs/failure-cases.md`.
-**Open:** `Resume route` / `Delete route` have not run live.
+**Live (Dec 12, 0.20.0):** resume and delete ran; a refused offer is logged with the reason.
 
 ## Bus (button)
 **Intention:** passenger income, but money goes into buses only once a line is shown to be profitable.

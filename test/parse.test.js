@@ -475,3 +475,19 @@ test('fleet table: a reserved truck is recognised', () => {
   assert.deepStrictEqual(PARSE.fleetRow('Stoltra Cityliner #11\n'), { num: 11, reserved: false });
   assert.strictEqual(PARSE.fleetRow('Vehicle'), null);
 });
+
+test('paused route: only an icon says it', () => {
+  const row = icon => ({ querySelector: q => (icon && q === '[aria-label="Paused"]' ? {} : null) });
+  assert.equal(PARSE.pausedRow(row(true)), true);
+  assert.equal(PARSE.pausedRow(row(false)), false);
+});
+test('recipe after skills: shorter cycle, decimal batch', () => {
+  const r = PARSE.recipe('10 t of Gravel every 16 min 48 s for €15.00 a cycle');
+  assert.equal(r.outputs[0].perHour.toFixed(2), '35.71');
+  assert.equal(r.cost.toFixed(2), '53.57');
+  assert.equal(PARSE.recipe('10.5 t of Gravel every 15 min for €15.00 a cycle').outputs[0].perHour, 42);
+});
+test('greyed-out Accept says why', () => {
+  assert.equal(PARSE.blocked('Terms\nYour depot “Depot 1” already runs 4 of the 4 recurring contracts its level allows. Upgrade it.\nAccept'),
+    'Your depot “Depot 1” already runs 4 of the 4 recurring contracts its level allows');
+});
