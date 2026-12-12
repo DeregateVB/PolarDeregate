@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-12
+- Fourth button "Start routes": manages the goods routes of production buildings. Sells to the most profitable buyer (price, distance, real lap from the editor), feeds an own factory first when processing pays more than selling the inputs, creates a route for a building without one, adds a second vehicle when one cannot keep up, resumes a paused route. Edits routes in place, never deletes.
+- First live run: Route 4 moved from EUR 12.43 (0.5 km) to EUR 14.32 (3 km).
+
 ## 0.14.0 - 2026-12-12
 - Advisor knows what limits the offers: offer slots per depot, open offers per kind, new offers per hour (counted by the jobs button, no extra requests) and where more slots come from. It only says "buy a truck" if offers were left over while all trucks were busy.
 - Fixed advice: depot level 4 also adds 2 truck places and 3 offer slots, not only trailers.

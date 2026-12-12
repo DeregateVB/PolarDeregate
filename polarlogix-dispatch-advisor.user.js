@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.14.0
+// @version      0.15.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.14.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.15.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -274,15 +274,14 @@
   PARSE.building = function (text) {
     const L = lines(text), head = L.findIndex(l => / level \d+$/.test(l)), out = L.indexOf('Out');
     if (head < 0 || !L[head + 1]) return null;
-    const recipe = L.map(l => l.match(/^([\d,]+) (t|pallets) of (.+?) every (?:(\d+) h ?)?(?:(\d+) min)?/)).find(Boolean);
-    const minutes = recipe ? (+recipe[4] || 0) * 60 + (+recipe[5] || 0) : 0, stock = [];
+    const recipe = PARSE.recipe(text), stock = [];
     for (let i = out + 1; out >= 0 && i < L.length; i++) {
       const m = L[i].match(/^(.+?): ([\d,]+) of ([\d,]+) (t|pallets)$/);
       if (m) stock.push({ good: m[1], have: +m[2].replace(/,/g, ''), room: +m[3].replace(/,/g, ''), unit: m[4] });
       else if (!/^Ship /.test(L[i])) break;
     }
     const points = String(text).match(/(\d+) skill points? to spend/);
-    return { status: L[head + 1], makes: recipe && minutes ? { good: recipe[3], unit: recipe[2], perHour: +recipe[1].replace(/,/g, '') * 60 / minutes } : null, stock, skillPoints: points ? +points[1] : 0, upgrade: PARSE.upgrade(text) };
+    return { status: L[head + 1], makes: recipe && recipe.outputs[0] || null, recipe, stock, skillPoints: points ? +points[1] : 0, upgrade: PARSE.upgrade(text) };
   };
   // the "Ship ..." panel: name, price, "0.5 km · ... demand today ▼ 98.48%", "396 t of 400 t free"
   PARSE.buyers = function (text) {
@@ -325,6 +324,66 @@
     if (info && info.skillPoints) w.push(building + ': ' + info.skillPoints + ' skill point(s) unspent');
     return w;
   }
+  // the active recipe of a production building: what goes in and comes out per hour, and what a hour of it costs
+  PARSE.recipe = function (text) {
+    const line = lines(text).find(l => /\d (t|pallets) of .+ every .*\d+ (min|h)\b/.test(l));
+    if (!line) return null;
+    const [head, tail] = line.split(/ every /), minutes = dur(tail.split(/ for /)[0]), cost = tail.match(/€([\d,]+(?:\.\d+)?)/);
+    const amounts = s => [...s.matchAll(/([\d,]+) (t|pallets) of ([A-Z][a-z]+(?: [a-z]+)?)/g)].map(m => ({ good: m[3].replace(/ and$/, ''), unit: m[2], perHour: num(m[1]) * 60 / minutes }));
+    const parts = head.split(/ ?(?:→|->) ?/);
+    return minutes ? { inputs: parts.length > 1 ? amounts(parts[0]) : [], outputs: amounts(parts[parts.length - 1]), cost: cost ? num(cost[1]) * 60 / minutes : 0 } : null;
+  };
+  // one entry of the route editor's "Add a stop" list that is a buyer: its name, distance and price per good
+  PARSE.option = function (text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim(), m = t.match(/^(.+?) ?€([\d,.]+) ?for 1 (?:t|pallet)( of .+?)? ?buys (.+?) · ([\d.]+) km/);
+    if (!m) return null;
+    const prices = {};
+    if (m[3]) for (const p of m[4].matchAll(/([A-Z][^,€]*?) €([\d,]+\.\d\d)/g)) prices[p[1].trim()] = num(p[2]); else prices[m[4].trim()] = num(m[2]);
+    return { name: m[1], km: +m[5], prices };
+  };
+  // the stop list of an opened route, with what happens at each stop
+  PARSE.stops = function (text) {
+    const L = lines(text), i = L.findIndex(l => /^stops$/i.test(l)), found = [];
+    for (let k = i + 1; i >= 0 && k < L.length && !/^vehicles$/i.test(L[k]); k++) { const m = L[k].match(/^\d+\. (.+)$/); if (m) found.push({ name: m[1], action: L[k + 1] || '' }); }
+    return found;
+  };
+  // ---------------- route manager (pure, unit-tested): where should each building's goods go?
+  const GOODS = { Gravel: 't', Sand: 't', Limestone: 't', Concrete: 't', Grain: 't', Cement: 't', Flour: 'pallets' };
+  const HAULER = { t: 'Stoltra Kiesel', pallets: 'Stoltra Cityliner' };
+  const ROUTING = { everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 2, tries: 3, holdHours: 6 };
+  // Factories worth feeding: every input comes from our own buildings and the product sells for more than
+  // the inputs and the recipe cost. price(good) = best price a buyer pays today.
+  function chains(buildings, price) {
+    const made = {};
+    for (const b of buildings) for (const o of b.recipe.outputs) made[o.good] = (made[o.good] || 0) + o.perHour;
+    const value = list => list.reduce((n, x) => n + x.perHour * (price(x.good) || 0), 0);
+    return buildings.filter(b => b.recipe.inputs.length).map(b => {
+      const { inputs, outputs, cost } = b.recipe, missing = inputs.filter(i => !made[i.good]).map(i => i.good);
+      if (missing.length) return { name: b.name, feed: false, why: 'no own source for ' + missing.join(', ') };
+      if (!outputs.every(o => price(o.good))) return { name: b.name, feed: false, why: 'no buyer price for what it makes' };
+      const share = Math.min(1, ...inputs.map(i => made[i.good] / i.perHour)), gain = 24 * share * (value(outputs) - cost - value(inputs));
+      return { name: b.name, feed: gain >= ROUTING.minGain, gain, why: gain >= ROUTING.minGain ? 'processing earns about EUR ' + gain.toFixed(0) + '/day more than selling the inputs' : 'selling the inputs directly is as good or better' };
+    });
+  }
+  // what a buyer pays on average for a load of these goods (a good it does not buy counts as nothing)
+  const mixPrice = (prices, goods) => goods.reduce((n, g) => n + g.perHour * (prices[g.good] || 0), 0) / goods.reduce((n, g) => n + g.perHour, 0);
+  const rateOf = goods => goods.reduce((n, g) => n + g.perHour, 0);
+  const valueOf = (buyer, goods, lap, vehicles) => worth({ price: mixPrice(buyer.prices, goods), km: buyer.km }, lap, vehicles, goods[0].unit, rateOf(goods)).eur;
+  const vehiclesFor = (goods, lap) => Math.min(ROUTING.maxVehicles, Math.ceil(rateOf(goods) * lap / (60 * CARGO[goods[0].unit].size) - 0.05));
+  // most promising buyers first, with the lap guessed from the distance (the editor then gives the real one)
+  function shortlist(buyers, goods, from, lap, vehicles) {
+    const est = b => valueOf(b, goods, Math.max(10, lap + 2 * (b.km - from) * ROUTING.minPerKm), vehicles);
+    return buyers.filter(b => mixPrice(b.prices, goods) > 0).map(b => ({ b, v: est(b) })).sort((a, b) => b.v - a.v).slice(0, ROUTING.tries).map(x => x.b);
+  }
+  // change an existing route only for a real gain
+  const worthSwitching = (now, next) => next - now >= Math.max(ROUTING.minGain, now * ROUTING.minShare);
+  // routes this feature may edit: collect at one of our buildings, maybe supply factories, sell at one buyer
+  function manageable(stops, names) {
+    return stops.length >= 2 && names.includes(stops[0].name) && /^Collect\b/.test(stops[0].action) && !/Supply|Sell/.test(stops[0].action)
+      && stops.slice(1, -1).every(s => names.includes(s.name) && /^Supply\b/.test(s.action) && !/Collect|Sell/.test(s.action))
+      && !names.includes(stops[stops.length - 1].name) && /^Sell\b/.test(stops[stops.length - 1].action);
+  }
+
   // ---------------- advisor (pure, unit-tested): where should the money go next? It only recommends.
   const num = s => parseFloat(String(s).replace(/,/g, ''));
   // the level-2 table of a building: cost, batch and upkeep now and after
@@ -450,7 +509,7 @@
     const n = unit => (list || []).filter(x => x[0] >= from && x[1] === unit).length / hours;
     return { pallets: n('pallets'), t: n('t') };
   }
-  const PLAN = { arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -637,6 +696,7 @@
   // Idempotent: every pass compares what the game shows with what should be there and fixes the difference,
   // so a reload, a crash or a route deleted by hand is repaired on the next pass.
   class Abort extends Error {}
+  class Unsafe extends Error {}
   const need = (v, why) => { if (!v) throw new Abort(why); return v; };
   let nightNote = '', nightWarn = '', nightAt = 0, nightSig = '', runSig = '', retryAt = 0, lastError = '', ownForm = false;
   const skipped = new Map(), fails = new Map(), actions = [];
@@ -1280,6 +1340,230 @@
   }
   async function checkNow() { if (otherTab) return; if (busy) { watchAt = 0; return; } busy = true; try { await watch(); } finally { busy = false; } }
 
+  // ---------------------------------------------------------------- route manager: goods of our buildings
+  let goodsNote = '', goodsWarn = '', goodsAt = 0;
+  const stopRows = () => [...form().querySelectorAll('li')].filter(li => [...li.querySelectorAll('button')].some(b => /^Remove stop/.test(b.getAttribute('aria-label') || txt(b))));
+  const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
+  const optionEls = () => [...document.querySelectorAll('[role=option]')];
+  async function openOptions() {
+    if (!optionEls().length) need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
+    need(await waitFor(() => optionEls().length, 8000), 'the stop list did not open');
+    await sleep(500);
+    return optionEls().map(o => PARSE.option(txt(o))).filter(Boolean);
+  }
+  async function pickStop(match, what) {
+    await openOptions();
+    const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
+    need(await waitFor(el, 8000), 'stop not offered: ' + what);
+    need(await click(el), 'cannot add stop ' + what);
+    need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
+    await sleep(900);
+  }
+  const sameBuyer = (a, b) => !!a && !!b && a.name === b.name && a.km === b.km && JSON.stringify(a.prices) === JSON.stringify(b.prices);
+  async function openStop(i) {
+    const row = () => stopRows()[i], head = () => row() && row().querySelector('button[aria-expanded]');
+    need(head(), 'stop missing');
+    if (head().getAttribute('aria-expanded') !== 'true') need(await click(head, false), 'stop did not open');
+    return row;
+  }
+  // tick exactly these of Collect / Supply / Sell on one stop (wanted ones first: a stop may not be left without any)
+  async function setActions(i, want) {
+    const row = await openStop(i), box = name => [...row().querySelectorAll('input[type=checkbox]')].find(x => labelOf(x) === name);
+    need(await waitFor(() => want.every(box), 5000), 'stop has no ' + want.join('/') + ' switch');
+    for (const name of [...want, ...['Collect', 'Supply', 'Sell'].filter(n => !want.includes(n))])
+      if (box(name) && box(name).checked !== want.includes(name)) { box(name).click(); await sleep(500); }
+    need(want.every(n => box(n).checked), 'could not set the stop');
+  }
+  async function cutStops(keep) {
+    for (let i = 0; i < 8 && stopRows().length > keep; i++) {
+      const n = stopRows().length;
+      need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
+      need(await waitFor(() => stopRows().length === n - 1, 5000), 'stop was not removed');
+      await sleep(500);
+    }
+    need(stopRows().length <= keep, 'stops could not be removed');
+  }
+  const haulers = async unit => (await editorTrucks()).filter(t => t.model === HAULER[unit] && !t.others && !t.checked);
+  // best price per good as seen from a route that collects at this building (the editor is cancelled)
+  async function probeBuyers(name) {
+    try {
+      await openEditor(null);
+      await pickStop(t => t === name, name);
+      return await openOptions();
+    } finally { await closeEditor(); }
+  }
+  // the route list, all of it
+  async function toRouteList() {
+    await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
+    if (panelButton(/^Show \d+ more/)) { await click(() => panelButton(/^Show \d+ more/), false); await sleep(800); }
+  }
+  async function stopsOf(number) {
+    await openRoute(number);
+    return need(await waitFor(() => { const s = PARSE.stops(rowByNumber(number).innerText); return s.length ? s : null; }, 8000), 'route ' + number + ' has no readable stops');
+  }
+  // One building's route: create it, or edit it when another destination is clearly better.
+  // job = { name, goods, supply: [factory names], route: row or null, stops, taken: [buyers already served], depots }
+  async function fixRoute(job, dry) {
+    const { name, goods, supply, route } = job, unit = goods[0].unit, label = route ? 'Route ' + route.number : name;
+    const depots = route ? [route.depot] : job.depots;
+    for (const depot of depots) {
+      try {
+        await openEditor(route ? route.number : null);
+        if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
+        const free = await haulers(unit), have = route ? route.vehicles : 0;
+        if (!route && !free.length && !dry) continue;
+        if (!route && free.length) await tick([free[0].id]);   // the lap shown depends on the vehicle
+        let current = null, lapNow = 0;
+        const oldSupply = route ? job.stops.slice(1, -1).map(s => s.name) : [];
+        if (route) {
+          const last = job.stops.length - 1, row = await openStop(last);
+          const prices = {};
+          for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; }
+          need(Object.keys(prices).length, label + ': buyer price not readable');
+          current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
+          await cutStops(1);
+        } else {
+          const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
+          setValue(input, ('Goods ' + name).slice(0, 32)); await sleep(300);
+          await pickStop(t => t === name, name); await setActions(0, ['Collect']);
+        }
+        for (const factory of supply) { await pickStop(t => t === factory, factory); await setActions(stopRows().length - 1, ['Supply']); }
+        const keep = 1 + supply.length, list = await openOptions();
+        // the buyer the route has now is in the list again once its stop is gone
+        const paid = b => b.name === current.name && Object.keys(current.prices).every(g => Math.abs((b.prices[g] || 0) - current.prices[g]) < 0.005);
+        let now = current && list.find(paid);
+        // a buyer that is also a contract or project site stands in the list by name only; its distance is in the Ship panel
+        if (current && !now && optionEls().some(o => txt(o) === current.name)) {
+          const known = job.near.find(b => b.name === current.name && Math.abs(b.price - current.prices[goods[0].good]) < 0.005);
+          now = { name: current.name, km: known ? known.km : 1, prices: current.prices, plain: true };
+        }
+        need(!route || now, label + ': its present buyer is not in the list, left alone');
+        const offered = b => t => b.plain ? t === b.name : sameBuyer(PARSE.option(t), b);
+        const others = list.filter(b => !job.taken.some(t => sameBuyer(t, b)) && !sameBuyer(b, now));
+        const tries = (now ? [now] : []).concat(shortlist(others, goods, now ? now.km : 1, lapNow || 16, Math.max(1, have)));
+        need(tries.length, label + ': no buyer for ' + goods.map(g => g.good).join(', '));
+        const seen = [];
+        for (const b of tries) {
+          await cutStops(keep);
+          await pickStop(offered(b), b.name); await setActions(stopRows().length - 1, ['Sell']);
+          if (b.plain) {
+            const row = await openStop(stopRows().length - 1), shown = PARSE.sellPrice(row().innerText, goods[0].good);
+            need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
+          }
+          const lap = need(editorLap(), 'lap not readable'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap), have + free.length), dry && !route ? 1 : 0);
+          seen.push({ b, lap, vehicles, eur: valueOf(b, goods, lap, vehicles) });
+        }
+        const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
+        const stay = route && oldSupply.join() === supply.join() ? seen[0] : null;   // same factories: compare with today
+        const before = stay ? valueOf(now, goods, lapNow, have) : 0;
+        if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + current.prices[goods[0].good].toFixed(2) + ')'; }
+        if (route && Date.now() - (load('switched', {})[route.number] || 0) < ROUTING.holdHours * 36e5) return label + ': changed recently, waiting';
+        if (!route && (!best.vehicles || best.eur <= 0)) return name + ': no profitable route';
+        job.taken.push(best.b);
+        await cutStops(keep);
+        await pickStop(offered(best.b), best.b.name); await setActions(stopRows().length - 1, ['Sell']);
+        const add = free.slice(0, Math.max(0, best.vehicles - have));
+        await tick(add.map(t => t.id));
+        const to = supply.concat(best.b.name.replace(/^.* near /, '')).join(' → ');
+        const what = (route ? label : 'new route for ' + name) + ' → ' + to + ' (' + best.b.km + ' km, EUR ' + mixPrice(best.b.prices, goods).toFixed(2) + ', lap ' + Math.round(best.lap) + ' min'
+          + (add.length ? ', +' + add.length + ' vehicle' : '') + (stay ? ', about +EUR ' + (best.eur - before).toFixed(0) + '/day' : '') + ')';
+        if (dry) return 'would set ' + what;
+        const expected = [name, ...supply, best.b.name];
+        await saveForm();
+        // the game must show exactly what was meant, or the feature stops
+        const rows = await readRoutes();
+        let saved = null;
+        const chain = r => (r.stops.length > 1 && r.stops[r.stops.length - 1] === r.stops[0] ? r.stops.slice(0, -1) : r.stops).join('|');
+        for (const r of rows.filter(r => route ? r.number === route.number : chain(r) === expected.join('|'))) saved = { r, stops: await stopsOf(r.number) };
+        if (!saved || saved.stops.map(s => s.name).join('|') !== expected.join('|') || !manageable(saved.stops, job.names) || saved.r.vehicles < best.vehicles || saved.r.paused) throw new Unsafe('check ' + label + ' by hand: the saved route differs from the plan');
+        // many buyers share a name: only the price proves it is the chosen one
+        await toRouteList();
+        const paidNow = await readSellPrice(saved.r.number, best.b.name, goods[0].good);
+        if (Math.abs(paidNow.price - best.b.prices[goods[0].good]) >= 0.005) throw new Unsafe('check ' + label + ' by hand: it sells to another buyer than planned');
+        const held = load('switched', {}); held[saved.r.number] = Date.now(); save('switched', held);
+        return 'set ' + what;
+      } finally { await closeEditor(); }
+    }
+    return name + ': no free ' + HAULER[unit] + ' for a route';
+  }
+  async function routesPass(dry, fresh) {
+    const notes = [];
+    try {
+      const routes = (await readRoutes()).filter(r => r && !ours(r));
+      await buildingsList();
+      const text = panel().innerText, made = PARSE.production(text), names = made.map(b => b.name);
+      const depots = [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]);
+      const buildings = [];
+      for (const b of made) {
+        const { info, buyers: near } = await readBuilding(b.name, true);
+        const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
+        if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
+        if (!r.outputs.every(o => GOODS[o.good])) { notes.push(b.name + ': we have no vehicle for ' + r.outputs.map(o => o.good).join(', ')); continue; }
+        buildings.push({ name: b.name, recipe: r, stock: info.stock, near });
+      }
+      // factories: is processing worth more than selling what goes in?
+      let plan = [];
+      if (buildings.some(b => b.recipe.inputs.length)) {
+        const best = {};
+        await toRouteList();
+        for (const b of buildings) for (const buyer of await probeBuyers(b.name)) for (const g in buyer.prices) best[g] = Math.max(best[g] || 0, buyer.prices[g]);
+        plan = chains(buildings, g => best[g]);
+        for (const c of plan) notes.push(c.name + ': ' + c.why);
+      }
+      await toRouteList();
+      const mine = [], foreign = new Set();
+      for (const r of routes.filter(r => r.stops.some(x => names.includes(x)))) {
+        const stops = await stopsOf(r.number);
+        if (manageable(stops, names) && !fresh) mine.push({ r, stops });
+        else if (!fresh) { r.stops.forEach(x => foreign.add(x)); notes.push('Route ' + r.number + ': not a simple goods route, left alone'); }
+      }
+      // factories first: nothing is fed before the factory's own goods have a way out
+      const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length);
+      const fed = [], taken = [];
+      for (const b of ordered) {
+        const own = mine.find(m => m.stops[0].name === b.name), outputs = b.recipe.outputs;
+        const goods = outputs.filter(o => o.unit === outputs[0].unit);
+        if (!own && foreign.has(b.name)) continue;
+        if (own && own.r.paused) {
+          if (!b.stock.some(x => x.have >= CARGO[goods[0].unit].size)) { notes.push('Route ' + own.r.number + ': paused, nothing to carry yet'); continue; }
+          await resumeRoute(own.r, dry);
+          notes.push('Route ' + own.r.number + (dry ? ': would resume' : ': resumed'));
+          if (!dry) own.r.paused = false;
+        }
+        const supply = fed.filter(f => f.recipe.inputs.some(i => goods.some(g => g.good === i.good))).map(f => f.name);
+        const note = await fixRoute({ name: b.name, names, goods, supply, route: own ? own.r : null, stops: own && own.stops, near: b.near, taken, depots }, dry);
+        notes.push(note);
+        const served = !!own || /^(would )?set /.test(note);
+        if (served && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
+        await toRouteList();
+      }
+      if (!made.length) notes.push('no production building yet');
+      return notes;
+    } finally {
+      await closeEditor();
+      if (tab(/^BUILDINGS/i) && tab(/^BUILDINGS/i).getAttribute('aria-selected') === 'true') await buildingsList();
+      await toContracts();
+    }
+  }
+  async function goods(dry, fresh) {
+    let notes = null;
+    try {
+      need(!form() && !lineForm(), 'an editor is open - close it');
+      log('Routes: checking');
+      notes = await routesPass(dry, fresh);
+      for (const n of notes) log('Routes: ' + n);
+      goodsNote = notes.find(n => /^(would )?set |resume/.test(n)) || 'Goods routes checked, ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      goodsWarn = '';
+    } catch (e) {
+      goodsWarn = e.message; log('Routes: ' + e.message);
+      if (e instanceof Unsafe) setGoods(false);
+      try { await toContracts(); } catch (e2) {}
+    }
+    goodsAt = Date.now() + ROUTING.everyMin * 60000;
+    render();
+    return { notes, warn: goodsWarn };
+  }
+
   // the advisor's own window: next step, free actions, every way to spend with its verdict, the facts used
   const win = document.createElement('div');
   win.id = 'pla-advice';
@@ -1310,7 +1594,7 @@
 
   // ---------------------------------------------------------------- running
   // two independent switches: one-off jobs (runDay) and recurring contracts with their routes (runNight)
-  let runDay = load('running', false), runNight = load('runningNight', false), busy = false, status = 'Stopped', paused = '', alarmed = false, nextLook = 0, runBus = load('runningBus', false);
+  let runDay = load('running', false), runNight = load('runningNight', false), busy = false, status = 'Stopped', paused = '', alarmed = false, nextLook = 0, runBus = load('runningBus', false), runGoods = load('runningGoods', false);
   const logLines = [];
   const acceptsLog = () => load('accepts', []).filter(t => Date.now() - t < 864e5);
   // the activity log: one line per thing done; the same line again only gets a new time and a counter
@@ -1326,6 +1610,7 @@
   function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) watchAt = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) alarmed = false; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; if (v) watchAt = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
+  function setGoods(v) { runGoods = v; save('runningGoods', v); nextLook = 0; log('Routes: ' + (v ? 'on' : 'off')); if (v) { pressed = true; goodsAt = 0; goodsWarn = ''; } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
   // one sample a minute at most, a day back: [time, idle box trucks, idle tippers]
@@ -1346,7 +1631,8 @@
     if (paused) return;
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
-    if (Date.now() >= watchAt && onContracts()) await watch();
+    if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
+    if ((runDay || runNight || runBus || runGoods) && Date.now() >= watchAt && onContracts()) await watch();
     if (!runDay || !onContracts()) return;
     await showCargo();
     if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
@@ -1378,11 +1664,11 @@
   async function loop() {
     otherTab = false;
     // a tab that had to wait takes over with the switches as they are now
-    runDay = load('running', false); runNight = load('runningNight', false); runBus = load('runningBus', false);
+    runDay = load('running', false); runNight = load('runningNight', false); runBus = load('runningBus', false); runGoods = load('runningGoods', false);
     render();
     for (;;) {
       attach();
-      if ((runDay || runNight || runBus) && inGame() && !busy && Date.now() >= nextLook) {
+      if ((runDay || runNight || runBus || runGoods) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         try { sent = await step(); } catch (e) { alarm('error: ' + e.message); }
@@ -1404,13 +1690,15 @@
     let h = '<div style="font-weight:700">Dispatch Advisor v' + VERSION + '</div>';
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
-    if (paused && (runDay || runNight || runBus)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
+    if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
     h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
     h += button('night', runNight, 'recurring') + '<div>' + esc(runNight ? nightNote || 'Running' : 'Stopped') + '</div>';
     if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
     h += button('bus', runBus, 'bus') + '<div>' + esc(runBus ? busNote || 'Running' : 'Stopped (a line keeps driving)') + '</div>';
     if (busWarn) h += '<div style="color:#c00;font-weight:700">' + esc(busWarn) + '</div>';
-    box.style.borderColor = alarmed || busWarn || nightWarn ? '#c00' : '#111';
+    h += button('goods', runGoods, 'routes') + '<div>' + esc(runGoods ? goodsNote || 'Running' : 'Stopped (routes keep driving)') + '</div>';
+    if (goodsWarn) h += '<div style="color:#c00;font-weight:700">' + esc(goodsWarn) + '</div>';
+    box.style.borderColor = alarmed || busWarn || nightWarn || goodsWarn ? '#c00' : '#111';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444;font-size:11px">' + logLines.slice(0, 8).map(l => {
       const t = esc(logText(l)).replace(/"/g, '&quot;');
       return '<div title="' + t + '" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div>';
@@ -1421,14 +1709,16 @@
   box.addEventListener('click', e => {
     const a = e.target.closest('a'); if (!a) return;
     e.preventDefault();
-    if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
+    if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
   });
   window.__plaAdvisor = {
     version: VERSION, PARSE,
-    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), stop: () => { setDay(false); setNight(false); setBus(false); },
-    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
+    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { setDay(false); setNight(false); setBus(false); setGoods(false); },
+    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
+    // dry run of the route manager: reads, fills editors and cancels them; {fresh: true} plans as if no route existed
+    routes: async o => { if (busy) return null; busy = true; try { return await goods(true, !!(o && o.fresh)); } finally { busy = false; } },
     // advisor check now (it only reads)
     advise: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
     // dry run of the bus logic: reads, fills the editor and cancels it

@@ -104,6 +104,12 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Offers expire after ~2 h. Per depot at level 3: 2 open recurring offers, 4 running (level 4: 3 and 5). A company-level cap also exists (value not checked).
 - Deliver by hand (`Send vehicles`) or by route. Each lap/truck loads only what the period still needs.
 
+## Routes to buyers and factories (checked Dec 12)
+- Stop actions: Collect (from a building's output), Supply (into its input stock, as far as it fits; the rest stays aboard, written off only if still aboard at the depot), Sell. A factory stop has Collect and Supply (not seen live yet).
+- The editor's "Add a stop" list shows every buyer with today's price per good, km and demand. A buyer that is also a contract/project site is listed by name only (distance then from the "Ship" panel). Many buyers share a name.
+- "A lap takes about ..." in the editor is exact and updates with each stop and vehicle. Route 4: 0.5 km buyer 14:49, 2.1 km 16:41, 3 km 17:08. Load 5 min, unload 8 min.
+- After an edit the vehicle drives back to the depot and starts again.
+
 ## Routes
 - Modes: Loop (even interval, runs on), Daily schedule (ONE vehicle per departure time; skipped = missed), Every N minutes (between two Berlin times, may cross midnight).
 - A route runs server-side and pauses itself when all its contracts have ended. A vehicle out on another job (or in the workshop) misses departures.

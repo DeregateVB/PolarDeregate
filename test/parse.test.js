@@ -355,3 +355,54 @@ test('advisor sees what limits the offers', () => {
   assert.strictEqual(of('Depot level 4').verdict, 'wait');
   assert.match(of('Depot level 4').why, /13 of 17 open offers are bulk/);
 });
+
+test('recipes: a quarry has no inputs, a factory has inputs and outputs', () => {
+  const q = PARSE.recipe('Recipe\n10 t of Gravel every 20 min for €15.00 a cycle');
+  assert.deepStrictEqual(q, { inputs: [], outputs: [{ good: 'Gravel', unit: 't', perHour: 30 }], cost: 45 });
+  const c = PARSE.recipe('6 t of Gravel and 4 t of Sand → 10 t of Concrete every 25 min for €30.00 a cycle');
+  assert.deepStrictEqual(c.inputs.map(x => [x.good, x.perHour]), [['Gravel', 14.4], ['Sand', 9.6]]);
+  assert.deepStrictEqual(c.outputs.map(x => [x.good, x.perHour]), [['Concrete', 24]]);
+  assert.strictEqual(c.cost, 72);
+  assert.strictEqual(PARSE.recipe('Sand: locked.'), null);
+});
+
+test('buyers in the stop list, with every good they take', () => {
+  const b = PARSE.option('Construction site near Mülheim an der Ruhr €14.32for 1 t of Gravel buys Gravel €14.32, Sand €11.58, Limestone €5.37 · 3 km · Nordrhein-Westfalen 105% · demand today: Gravel ▲ 112.34% · 60% buyer share');
+  assert.deepStrictEqual(b, { name: 'Construction site near Mülheim an der Ruhr', km: 3, prices: { Gravel: 14.32, Sand: 11.58, Limestone: 5.37 } });
+  assert.deepStrictEqual(PARSE.option('Neubau XXXL-Lutz €5.20for 1 t buys Limestone · 7.8 km · x').prices, { Limestone: 5.2 });
+  assert.strictEqual(PARSE.option('Quarry 1'), null);
+  assert.strictEqual(PARSE.option('Warehouse near Moers · drop-off'), null);
+});
+
+test('only simple goods routes are edited', () => {
+  const stops = PARSE.stops('Route 4\nSTOPS\n1. Quarry 1\nCollect Gravel\n2. Construction site near X\nSell all goods\nVEHICLES\nStoltra Kiesel #16');
+  assert.deepStrictEqual(stops.map(x => x.name), ['Quarry 1', 'Construction site near X']);
+  assert.ok(PLAN.manageable(stops, ['Quarry 1']));
+  assert.ok(!PLAN.manageable(stops, ['Farm 1']));
+  assert.ok(!PLAN.manageable([stops[0], { name: 'Hall', action: 'Deliver to project' }], ['Quarry 1']));
+});
+
+test('a factory is fed only when all inputs are ours and the product pays more', () => {
+  const r = t => PARSE.recipe(t);
+  const quarry = (n, good) => ({ name: n, recipe: r('10 t of ' + good + ' every 20 min for €15.00 a cycle') });
+  const plant = { name: 'Concrete plant 1', recipe: r('6 t of Gravel and 4 t of Sand → 10 t of Concrete every 25 min for €30.00 a cycle') };
+  const price = p => g => p[g];
+  const all = [quarry('Quarry 1', 'Gravel'), quarry('Quarry 2', 'Sand'), plant];
+  const good = PLAN.chains(all, price({ Gravel: 14.32, Sand: 11.58, Concrete: 26.25 }))[0];
+  assert.strictEqual(good.feed, true);
+  assert.strictEqual(Math.round(good.gain), 5775);
+  assert.strictEqual(PLAN.chains(all, price({ Gravel: 14.32, Sand: 11.58, Concrete: 16 }))[0].feed, false);
+  assert.match(PLAN.chains([quarry('Quarry 1', 'Gravel'), plant], price({ Gravel: 14, Concrete: 26 }))[0].why, /no own source for Sand/);
+});
+
+test('buyer choice: a far buyer that stretches the lap past one truck loses', () => {
+  const goods = [{ good: 'Gravel', unit: 't', perHour: 30 }];
+  const near = { km: 0.5, prices: { Gravel: 12.43 } }, mid = { km: 3, prices: { Gravel: 14.32 } }, far = { km: 7.1, prices: { Gravel: 14.76 } };
+  const now = PLAN.valueOf(near, goods, 14.8, 1), better = PLAN.valueOf(mid, goods, 17.1, 1);
+  assert.ok(PLAN.worthSwitching(now, better));
+  assert.ok(better > PLAN.valueOf(far, goods, 25, 1));
+  assert.ok(!PLAN.worthSwitching(better, better + 100));
+  assert.strictEqual(PLAN.vehiclesFor(goods, 17), 1);
+  assert.strictEqual(PLAN.vehiclesFor(goods, 30), 2);
+  assert.deepStrictEqual(PLAN.shortlist([near, far, mid], goods, 0.5, 14.8, 1)[0], mid);
+});

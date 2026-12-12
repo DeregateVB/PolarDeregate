@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.14.0.
+Keep it up to date with every change. Current version: 0.15.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -28,6 +28,24 @@ Keep it up to date with every change. Current version: 0.14.0.
 **Does:** about every 30 min checks every line: round trip on, adds unserved stops, shortest order, tunes "Every N minutes" on the line's own profit, pauses lines that lose or repeat others, creates `PLA` if there is none. Buys nothing.
 **Limits:** service hours fixed 06-22.
 **Open:** tuning, pausing and adding stops have not run live. On Dec 12 the check showed a small loss after upkeep.
+
+## Goods routes (button "routes"; v0.15.0)
+**Intention (user, Dec 12):** handle the routes from a production building to a buyer or to another production building (not the recurring-contract ones): edit, delete or create them, whatever is best. Today selling gravel is best; once e.g. a concrete plant exists it may pay more to deliver the gravel there and sell concrete.
+
+**Does (every 60 min and on button press):**
+- Reads each production building: recipe (inputs, outputs, cost), stock, buyers with distance.
+- Factory rule: feed it only if every input comes from an own building, `outputs - recipe cost - inputs at today's best price >= EUR 200/day`, and the factory's own output has a route. Factories are handled first.
+- One route per producing building: `Collect at building -> Supply at factories -> Sell at one buyer`. What a factory has no room for stays aboard and is sold at the last stop.
+- Buyer: present one plus the 3 most promising are tried in the editor, each with its real lap time; value = what the vehicles can move per day x price - driving. Changes only for >= EUR 200/day and 5 %, at most once per 6 h per route.
+- Vehicles: bulk needs a tipper, flour a box truck; adds an idle one (max 2) if one cannot keep up. Never removes one.
+- Creates a route ("Goods <building>") for a building without one; resumes a paused route once a load is waiting (also one the user paused: stop the button to keep it paused).
+- After saving it checks stops, vehicles and the sell price; a mismatch turns the button off with a red warning.
+
+**Limits:** only routes of exactly that shape are edited (others are left alone); never deletes; no vehicles for logs, timber, milk, dairy products; projects, market, warehouses and truck running cost on the factory detour are not judged; factory value ignores the detour.
+
+**Open checks (not testable without the building):** adding a factory as a "Supply" stop, reading a factory's recipe text, creating a new route for real (dry run only).
+
+**Dry run:** `await __plaAdvisor.routes()`; `routes({fresh: true})` plans as if no route existed.
 
 ## Advisor (own window, no button; v0.13.0, grew out of the route watch of 0.12.0)
 **Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. **Recommends only:** it never buys, builds, repays or changes anything.

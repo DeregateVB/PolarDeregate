@@ -7,6 +7,7 @@
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 
 ## Next
+- Goods routes (0.15.0): check Route 4 earnings at the new buyer after a day; once a concrete plant (and sand source) exists, run `routes()` dry first and watch the first Supply route.
 - Offers (0.14.0): after a day of the jobs button, read "new offers per hour" in the Advisor and decide: more tippers (bulk clogs the slots) or depot level 4 / offer skills.
 - Advisor (0.13.0, recommend only) ran live on Dec 12: next step another quarry; see whether truck verdicts make sense after some hours of idle samples; later add other chains, projects, market.
 - Route watch (0.12.0, now part of the advisor) ran live on Dec 12: Route 4 has a better buyer 3 km away (about +EUR 1,000/day, estimate). After the user switches, check the real lap against the estimate (~20 min).
