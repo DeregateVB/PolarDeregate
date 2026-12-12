@@ -107,6 +107,9 @@ Bus depot level 3: EUR 12,000, 12 h. Maintenance 0.14/km on top of running cost.
 ## Truck service (read Dec 12, box truck)
 Price = restored points x EUR 12.50 (to 100 %). Time = 15 min + 30 s per point, -7 % (HQ Service network + Regional partners). From 38.8 %: EUR 765.50, 42 min. Wear 1.30 points per 100 km (about EUR 0.16/km on top of running cost and maintenance). Below 50 % "Service due", at or below 30 % may break down (above it never).
 
+## Bulk offers (list read Dec 12 17:52, 10 open)
+9-40 t, EUR 384-3,539; most need 3-4 tippers. Median about EUR 260 profit per tipper load, about 30 min. Tipper maintenance EUR 0.18/km.
+
 ## Contracts, finance
 - One-off general cargo pay = 100 + pallets x loaded km; express x1.4. Recurring: loaded km x EUR 1 x size factor per unit; shortfall 0.5 x unit pay.
 - Truck running ~EUR 0.55/km (Cityliner incl. maintenance 0.12/km, with skills).

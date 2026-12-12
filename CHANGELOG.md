@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.0 - 2026-12-12
+- Advisor, tippers: judged from the bulk offers seen (typical profit per tipper load, loads a day, how many tippers the offers could keep busy) instead of half an average truck and idle time. Counts only tippers free for jobs (goods-route tippers subtracted), says how many loads need more at once, and that taking bulk frees offer slots.
+
 ## 0.16.0 - 2026-12-12
 - Service numbers read from the game: EUR 12.50 per condition point, 15 min + 30 s a point (-7 % HQ skills), wear 1.3 points per 100 km, breakdown risk at 30 %. Confirm button is "Pay EUR x and service"; above EUR 1,500 it is left to the user; a route truck is not booked between 23:30 and 06:00.
 - Jobs button services trucks: about every 10 minutes it reads each depot; a truck below 40 % gets no more jobs, and once it is home the script presses "Service" on its page. An accepted job still uses it (down to 30 %) rather than failing.

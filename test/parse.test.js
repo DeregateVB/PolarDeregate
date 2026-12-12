@@ -436,7 +436,7 @@ test('advisor: more tippers are judged from the bulk offers', () => {
   const tipper = bulk => PLAN.recommend({ ...base, bulk }).options.find(o => o.name === 'Tipper');
   const yes = tipper({ pool: bulkPool, perHour: 12, tippers: 2 });
   assert.strictEqual(yes.verdict, 'yes');
-  assert.match(yes.why, /you have 2 for jobs: buy one.*6 offer\(s\) need more tippers/);
+  assert.match(yes.why, /you have 2 for jobs: buy one.*7 offer\(s\) need more tippers/);
   assert.strictEqual(tipper({ pool: bulkPool, perHour: 12, tippers: 9 }).verdict, 'no');
   assert.match(tipper({ pool: bulkPool.slice(0, 3), perHour: 12, tippers: 2 }).why, /still collecting/);
   assert.match(tipper({ pool: bulkPool, perHour: 12, tippers: null }).why, /not counted/);
