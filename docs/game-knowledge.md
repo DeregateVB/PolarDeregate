@@ -150,11 +150,15 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Service: an opened depot lists every truck with its condition; click a truck row, then "Details" opens its page. The "Service" button is live only when the truck is home and shows no price until pressed (a quote, nothing spent). While in the workshop the page says "In service until ..." and may have no button. A reserved truck came home about 8 min after unloading.
 - Depot vehicle list: each truck has a link `a[aria-label="Open <model> #n"]` to its page. "Service" there opens a quote; "Pay €x and service" books it (price and time: economy.md).
 
+## Page loads and statistics (measured Dec 12, 22:30)
+- Opening a page with many links makes the game (Next.js) prefetch them: one visit to the Fleet page cost about 65 requests (a recurring check was about 73, without it 19). Opening depots for the truck service costs about 5.
+- A bus line's statistics ("Profit = revenue + costs") hold running cost and maintenance only, not stop/depot/bus upkeep.
+- Offers with a single pallet have not been seen yet; the script reads "1 pallet" just in case.
+
 ## Follow-ups and returning trucks (checked Dec 12, 21:55)
 - The picker also lists busy trucks, marked `FOLLOW-UP`, with minutes to pickup (wait + drive from their drop-off) and condition. After Dispatch the job shows "Follow-up, after its current job" with a `Take back` button. Tried live: 12 t = tipper #20 now + #24 as follow-up.
 - Offer view: "Your free vehicles carry X of Y t in one round: not enough vehicles, or only with follow-ups."; time and costs there are for the suggested free truck only.
 - When the page opens an offer it fetches `/api/contracts/:id/vehicles` itself; per truck: `etaSeconds`, `returning`, `followUp.freeInSeconds`, `vehicle.onJob`, `vehicle.conditionBp`, `dispatchable`; `estimate` has load/drive/unload/deadline seconds. Reading that response costs no extra request.
-- Not yet seen: a truck with `returning: true`; whether a follow-up really skips the home leg (check the trip log for #24's two jobs of 21:40 and 21:57).
 - Before this the script never chained: 135 back-to-back jobs, none sent before the truck was home. Trip log Dec 12: 13,003 km, 60 % empty (5,003 to pickup, 2,836 home).
 - Seen live Dec 12 22:05: a job can be all follow-ups (3 of 4 tippers), shown as "Under way" with "Follow-up, after its current job | Stoltra Kiesel #N | Take back" per truck. In the vehicles answer `estimate.driveSeconds` is 0 when no truck is free.
 - Confirmed in the trip log (Dec 12): #24's job before its follow-up has no Home leg; the next trip's "To the pickup" (48.4 km) starts at the drop-off.

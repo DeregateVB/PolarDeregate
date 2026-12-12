@@ -2,6 +2,7 @@
 
 ## Follow-ups (built in v0.22.0, Dec 12)
 - First live one, 22:05: 38 t, EUR 2,524, tippers #18 #19 #21 #23 planned before accept, ticked as planned. Home leg skip is confirmed (#24). Still to check: it was delivered in time (due about 23:31), and the 12 t job (due about 22:57).
+- 22:31: a third live one (EUR 1,678, #23 #19 #21 all after their jobs, only 12 min to spare): check it arrived in time.
 - Watch real ones: delivered on time, no drive home in between (trip log), and the picker still read correctly.
 - Night rule is per truck since 0.23.0; check the Dec 12/13 log that box trucks on no route kept working and no departure was missed.
 - Not yet: box truck follow-ups (possible now the route times are read), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
