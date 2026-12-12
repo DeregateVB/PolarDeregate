@@ -18,3 +18,10 @@
 ## Later ideas
 - Chain contracts: dispatch a RETURNING truck to the next pickup only if the picker row proves it arrives in time (and it has no route departure first).
 - Prediction log to tune minSpare. Bulk (tipper) and refrigerated offers once a free vehicle can carry them.
+
+## Next feature: recurring contracts + night routes (user decisions, Dec 12)
+- Goal: trucks work while the user sleeps (00:00-06:00, PC off) via server-side routes.
+- The script acts fully on its own (accepts offers, sets up routes); contracts of any length are fine.
+- Recurring pallets are delivered at night only; by day trucks stay on one-off jobs.
+- Design points: accept only what the night carries with margin; ceil(pallets/15) departures; route trucks must be home before departure (auto-service below 50 % can break this); no reefer yet.
+- Open check: after a period rolls over, does the delivered counter reset to 0? (User hand-sent only on day one; night runs drove empty.)
