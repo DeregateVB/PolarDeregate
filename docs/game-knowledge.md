@@ -58,7 +58,8 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Market (/play/market): gravel base EUR 12 x 1.05 (NRW) = EUR 12.60, allowed EUR 8.82-18.90, 5 % seller fee, listed units stay reserved, listings expire after 7 days, max 5 open listings, min 10 t.
   Route 4's buyer paid EUR 14.76/t first, later EUR 12.44/t. Test listings at 12.60 / 14.76 / 18.90 had not sold after ~12 min.
 
-## Buses (line 1 running since Dec 12, 13:00)
+## Buses (line 2 "PLA" created by the script Dec 12, 15:29; line 1 was deleted by the user)
+- PLA: Helmholtzstraße - Kasernenstraße, round trip, every 15 min 06-22, Stadtbus #17. Earnings not known yet.
 - **A new line has no bus ticked**: tick it in the line editor or nothing ever leaves. Round trip is unticked by default.
 - Line editor: name input type text; modes Loop / Daily schedule / Every N minutes / Time bands; buttons `Create line` / `Save line`; row buttons Edit, Pause line, Delete, link Statistics (`/play/fleet/routes/<id>`). A lap with 2 stops: ~1-2 min, 2.8 km.
 - Fare about EUR 0.15 per person-km. Stoltra Stadtbus: 92 places, EUR 0.60/km + 0.14 maintenance. Passengers give up if the bus is rare.

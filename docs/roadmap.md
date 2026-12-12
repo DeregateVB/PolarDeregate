@@ -1,6 +1,7 @@
 # Roadmap
 
-## Done (v0.8.1, Dec 12)
+## Done (v0.11.0, Dec 12)
+- Bulk jobs with tippers (0.10.0), activity log and auto-opening Contracts on a button press (0.11.0). Watched live: one-off jobs sent by the script, bus line PLA created. Not yet seen: the script taking a bulk job itself.
 - Third button **bus** (one line `PLA`, buys nothing); jobs count only idle trucks; ready for Tampermonkey in the user's own browser.
 - Two independent buttons: **jobs** (one-off contracts, fills idle trucks) and **recurring** (accepts recurring contracts, keeps night routes). History in CHANGELOG.md.
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
