@@ -533,7 +533,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, waitingSec: 60, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -752,25 +752,35 @@
   }
   const detailsLink = () => [...document.querySelectorAll('a')].find(a => /^Details$/.test(txt(a)) && /^\/play\/fleet\//.test(a.getAttribute('href') || ''));
   const serviceButton = () => [...document.querySelectorAll('main button')].find(b => /^Service\b/.test(txt(b)));
-  // opens the truck's page and presses "Service" if the truck is home
+  // Opens the truck's page. "Service" only shows the price; "Pay € and service" books it (12.50 a point, ~45 min).
+  const payButton = () => [...document.querySelectorAll('main button, [role=dialog] button')].find(x => /^Pay €[\d,.]+ and service$/.test(txt(x)));
+  const booked = new Map();   // trucks just sent to the workshop: left alone for an hour
   async function serviceTruck(t, dry) {
+    const tag = '#' + t.num, has = b => new RegExp(tag + '\\b').test(txt(b)), page = () => (document.querySelector('main') || document.body).innerText;
+    if (Date.now() - (booked.get(t.num) || 0) < 36e5) return tag + ' is in the workshop';
     await buildingsList();
     need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + t.depot + ' ·'))), 'cannot open depot ' + t.depot);
-    need(await waitFor(() => panel() && depotButtons().find(b => new RegExp('#' + t.num + '\\b').test(txt(b)))), '#' + t.num + ' not listed');
-    need(await click(() => depotButtons().find(b => new RegExp('#' + t.num + '\\b').test(txt(b)))), 'cannot open #' + t.num);
-    need(await waitFor(detailsLink), 'no details link for #' + t.num);
-    need(await click(detailsLink), 'cannot open the page of #' + t.num);
-    need(await waitFor(serviceButton), 'no Service button for #' + t.num);
-    await sleep(800);
+    need(await waitFor(() => panel() && depotButtons().find(has)), tag + ' not listed');
+    need(await click(() => depotButtons().find(has)), 'cannot open ' + tag);
+    await sleep(1500);                       // the "Details" link of the truck before may still be there for a moment
+    need(await waitFor(detailsLink), 'no details link for ' + tag);
+    need(await click(detailsLink), 'cannot open the page of ' + tag);
     try {
-      const b = serviceButton(), label = txt(b);
-      if (b.disabled) return '#' + t.num + ' ' + t.condition + ' %: waiting for it to get home';
-      if (dry) return 'would service #' + t.num + ' (' + label + ')';
-      need(await click(serviceButton), 'cannot press Service on #' + t.num);
-      await sleep(2000);
-      const confirm = () => [...document.querySelectorAll('[role=dialog] button, main button')].find(x => /^(Start service|Confirm|Service for .*)$/.test(txt(x)) && !x.disabled);
-      if (confirm()) { await click(confirm); await sleep(2000); }
-      return 'servicing #' + t.num + ' at ' + t.condition + ' % (' + label + ')';
+      need(await waitFor(() => serviceButton() && new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
+      await sleep(800);
+      if (/In service/i.test(page())) return tag + ' is in the workshop';
+      if (serviceButton().disabled) return tag + ' ' + t.condition + ' %: waiting for it to get home';
+      const now = berlinMinutes(new Date());
+      if (/\bOn PLA /.test(page()) && (now >= 23 * 60 + 30 || now < NIGHT.end)) return tag + ': night route first, service after 06:00';
+      if (dry) return 'would service ' + tag + ' at ' + t.condition + ' %';
+      need(await click(serviceButton, false), 'cannot press Service on ' + tag);
+      need(await waitFor(payButton), 'no price shown for ' + tag);
+      const price = money(txt(payButton()));
+      need(price !== null && price <= S.serviceMaxEur, 'service of ' + tag + ' costs more than EUR ' + S.serviceMaxEur + ', left to you');
+      need(await click(payButton), 'cannot pay the service of ' + tag);
+      booked.set(t.num, Date.now());
+      need(await waitFor(() => !payButton()), 'service of ' + tag + ' not confirmed');
+      return 'servicing ' + tag + ' at ' + t.condition + ' % for EUR ' + price.toFixed(0);
     } finally { await toMap(); }
   }
   async function servicePass(dry) {
