@@ -56,7 +56,12 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Market (/play/market): gravel base EUR 12 x 1.05 (NRW) = EUR 12.60, allowed EUR 8.82-18.90, 5 % seller fee, listed units stay reserved, listings expire after 7 days, max 5 open listings, min 10 t.
   Route 4's buyer paid EUR 14.76/t first, later EUR 12.44/t. Test listings at 12.60 / 14.76 / 18.90 had not sold after ~12 min.
 
-## Buses (not running yet)
+## Buses (line 1 running since Dec 12, 13:00)
+- **A new line has no bus ticked**: tick it in the line editor or nothing ever leaves. Round trip is unticked by default.
+- Line editor: name input type text; modes Loop / Daily schedule / Every N minutes / Time bands; buttons `Create line` / `Save line`; row buttons Edit, Pause line, Delete, link Statistics (`/play/fleet/routes/<id>`). A lap with 2 stops: ~1-2 min, 2.8 km.
+- Fare about EUR 0.15 per person-km. Stoltra Stadtbus: 92 places, EUR 0.60/km + 0.14 maintenance. Passengers give up if the bus is rare.
+- Expected demand, 2 stops: ~660 persons 06-22 h (peak 115/h at 16-17, 3/h at night).
+- Estimate (not yet measured over a day): at most ~EUR 200/day revenue against EUR 145 upkeep + ~135 running (every 15 min), so 2 stops do not cover upkeep. A stop for EUR 15,000 on loan costs EUR 225/day interest + 20 upkeep.
 - Bus depot 1 level 2: 7 slots, EUR 70/day; level 3 EUR 12,000, 12 h, +2 slots, unlocks articulated bus at company level 13.
 - Bus stop EUR 15,000 (ready 15 min), EUR 20/day upkeep, catchment 400 m, **stops must be >= 250 m apart**, preview shows HOME/DESTINATION value (home ~ 10 x hectares of homes). Where circles overlap each area goes to the nearest stop.
 - A line needs >= 2 stops, loop or round trip, optional time bands. Satisfaction (72 h mean of trip scores: time vs car incl. walk/parking, full bus, crowded stop, comfort) scales demand.

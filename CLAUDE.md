@@ -13,6 +13,8 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 ## Hard rules for playing
 - Never enter passwords, never sell vehicles or buildings, never spend coins.
 - Loans are allowed (user permission, Dec 12 2026) when they clearly pay off, e.g. to afford something the user asked for. Interest is 1.5 %/day, so keep them modest, repay as soon as cash allows, and tell the user the amount taken.
+- Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Not shown yet.
+- The game Terms ("Fair play") forbid scripts and bots; the user says the developer allows non-hyper-automated ones. Told on Dec 12, asked to get it in writing.
 - Build/buy only when the user explicitly asks (state the cost; bus stops cost EUR 15,000). Previewing a bus stop is free - always cancel the preview.
 - Accepting and dispatching contracts is fine for testing, but never leave an accepted job without a dispatched truck (deadline clock runs). Check the vehicle picker's "N pallets of N pallets" line and condition >= 30 % before dispatching.
 - Don't accept offers the fleet can't serve (bulk without a tipper, refrigerated without a reefer): failing costs reputation.
@@ -25,7 +27,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - Bump `@version` and the version in the panel title and add a line to `CHANGELOG.md` for every change. Commit small, push to `main` (the user wants versions to roll back to); tag working versions. Cloud sessions can only push branches: push `main` alone (a tag in the same push gets the whole push refused with 403); tags must be created by the user on GitHub.
 - Offers expire and new ones appear all the time: never assume a count or an earlier ranking; re-read before acting.
 - New version: reload the game page yourself and inject it (paste once as `boot`, store it in `localStorage['plaAdvisor.src']`; after a plain reload `(0,eval)(localStorage.getItem('plaAdvisor.src'))` is enough - check the panel title shows the current VERSION).
-- User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds, never over 5, between clicks that load the server (screen-only clicks need none); keep working while the tab is in the background; the panel stays minimal (two buttons: jobs and recurring; no other buttons or settings).
+- User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds, never over 5, between clicks that load the server (screen-only clicks need none); keep working while the tab is in the background; the panel stays minimal (three buttons: jobs, recurring, bus; no other buttons or settings).
 - Night routes: the script only edits/deletes routes named `PLA ...`; recurring pallets are delivered at night only (00:00-06:00). Read `docs/failure-cases.md` before changing that logic; dry-run with `await __plaAdvisor.night()`.
 - Each button is stopped until the user presses it (remembered separately). Caps of 40/h and 500/day are only a runaway backstop.
 

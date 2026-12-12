@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-12
+- Third button "Start bus": keeps one bus line `PLA` (Every N minutes, 06:00-22:00), ticks every bus on it, tunes the interval by line profit, pauses it if it loses money even every 60 min, shows profit per day after upkeep. Buys nothing.
+- Dry run: `await __plaAdvisor.bus()`.
+
 ## 0.7.1 - 2026-12-12
 - Reads named routes (name on its own line above "Route N"); 0.7.0 stopped with "route list not readable" after creating them.
 

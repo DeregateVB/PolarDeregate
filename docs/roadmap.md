@@ -5,7 +5,9 @@
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 
 ## Next
-- A new feature the user brings to the next chat: ask what it is before building.
+- Bus button (0.8.0): check after a full day what line `PLA` earns (statistics, All time) and whether tuning behaves. Never ran live: interval change, pause, resume, line creation by the script.
+- Bus step 2, only once profit is shown: the script builds stops and buys buses (needs stop placement on the map, order of stops, loans).
+- Stop candidates (home/destination): Graf-Adolf-Strasse 369/124, Konrad-Adenauer-Platz/Hbf 205/319, "...rstrasse" 317/170 (station + town hall).
 
 ## Check soon
 - First night (Dec 13): did all 6 recurring contracts get delivered? (`/play/ledger?contract=<id>`, open in a new tab; route missed departures.)

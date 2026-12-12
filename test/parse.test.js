@@ -200,3 +200,30 @@ test('dangerous buttons are never clicked, place names are not blocked', () => {
   for (const t of ['Terminate …', 'Sell', 'Buy vehicle', 'Upgrade', 'Re-roll recurring offers', '5 Coins']) assert.strictEqual(PLAN.forbidden(t), true, t);
   for (const t of ['Accept', 'Save route', 'Delete route', '15 pallets · General cargo Sellner → Best Buy', 'Dispatch']) assert.strictEqual(PLAN.forbidden(t), false, t);
 });
+
+test('bus line row, statistics and buildings', () => {
+  const l = PARSE.line('PLA\nLine 1\nKasernenstraße – Helmholtzstraße\nEdit\nStatistics\nPause line\nDelete');
+  assert.deepStrictEqual(l, { name: 'PLA', number: 1, stops: ['Kasernenstraße', 'Helmholtzstraße'], paused: false });
+  assert.strictEqual(PARSE.line('PLA\nLine 1\nA – B\nResume line').paused, true);
+  assert.deepStrictEqual(PARSE.lineStats('Profit -€1.50 = revenue €3.00 + costs -€4.50'), { profit: -1.5, revenue: 3, costs: -4.5 });
+  const b = PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\n2 of 25 bus stops');
+  assert.deepStrictEqual(b, { stops: 2, depots: 1, buses: 1 });
+  assert.strictEqual(PLAN.upkeepPerDay(b), 145);
+});
+
+test('bus service minutes only count 06:00-22:00', () => {
+  assert.strictEqual(PLAN.serviceMinutes(12 * 60, 60), 60);
+  assert.strictEqual(PLAN.serviceMinutes(21 * 60, 120), 60);
+  assert.strictEqual(PLAN.serviceMinutes(0, 1440), 960);
+});
+
+test('bus interval tuning', () => {
+  const t = (interval, prevRate = null, dir = -1) => ({ interval, prevRate, dir });
+  assert.strictEqual(PLAN.tune(t(15), 2, -50).action, 'wait');
+  assert.strictEqual(PLAN.tune(t(15), 3, -30).interval, 20);           // losing: less often
+  assert.strictEqual(PLAN.tune(t(60), 16, -30).action, 'pause');       // losing even at the slowest
+  assert.strictEqual(PLAN.tune(t(15), 8, 80).action, 'wait');          // earning: needs a full day
+  assert.strictEqual(PLAN.tune(t(15), 16, 160).interval, 10);          // first full day: try more often
+  assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 80).interval, 15);   // that was worse: go back
+  assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 320).interval, 5);   // better: carry on
+});
