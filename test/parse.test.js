@@ -75,3 +75,11 @@ test('unparseable text returns null, never throws', () => {
   assert.strictEqual(PARSE.offer('something the game changed'), null);
   assert.strictEqual(PARSE.cover('nothing'), null);
 });
+
+test('panel version constant matches the @version header', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const header = src.match(/@version\s+(\S+)/)[1];
+  const constant = src.match(/const VERSION = '([^']+)'/)[1];
+  assert.strictEqual(constant, header);
+  assert.ok(src.includes("Dispatch Advisor v' + VERSION"), 'panel title must show VERSION');
+});

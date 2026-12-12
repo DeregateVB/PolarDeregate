@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.2.0
+// @version      0.2.1
 // @description  Ranks contract offers by profit per truck-minute and does one-click accept + dispatch at human pace. Auto mode is OFF by default and hard rate-limited.
 // @match        https://polarlogix.de/play*
 // @grant        none
@@ -13,6 +13,7 @@
 
 (function () {
   'use strict';
+  const VERSION = '0.2.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -241,7 +242,7 @@
   const cfgHtml = () => '<div style="border-top:1px solid #111;margin-top:4px;padding-top:4px">' + ['minPerMin', 'minProfit', 'minSpare', 'maxTrucks', 'minCondition', 'minGapSec', 'autoEverySec', 'maxPerHour', 'maxPerDay'].map(k => '<label style="display:inline-block;width:48%">' + k + '<br><input data-k="' + k + '" value="' + S[k] + '" style="width:80px"></label>').join('') + '</div>';
   function render() {
     const a = acceptsLog(), hour = a.filter(t => Date.now() - t < 36e5).length;
-    let h = '<div style="display:flex;justify-content:space-between;font-weight:700"><span>Dispatch Advisor v0.2.0</span><span><a href="#" data-a="mini" style="color:#111">' + (mini ? '+' : '–') + '</a></span></div>';
+    let h = '<div style="display:flex;justify-content:space-between;font-weight:700"><span>Dispatch Advisor v' + VERSION + '</span><span><a href="#" data-a="mini" style="color:#111">' + (mini ? '+' : '–') + '</a></span></div>';
     if (!mini) {
       h += '<div style="margin:4px 0">free trucks: ' + (freeVehicles() ?? '?') + ' · accepts ' + hour + '/' + S.maxPerHour + ' h, ' + a.length + '/' + S.maxPerDay + ' d' + (busy ? ' · <b>working…</b>' : '') + '</div>';
       h += '<div style="margin-bottom:4px">' + btn('scan', 'Rescan') + btn('deep', 'Deep scan') + btn('best', 'Accept best') + btn('auto', 'Auto: ' + (auto ? 'ON' : 'off')) + btn('check', 'Self-check') + btn('cfg', 'Settings') + '</div>';
@@ -269,6 +270,6 @@
 
   // passive refresh: re-read the list rows (no clicking) every 15 s while the Contracts tab is open
   setInterval(() => { if (!busy && onContracts()) scan(); else render(); }, 15000);
-  window.__plaAdvisor = { scan, deepScan, runBest, selfCheck, settings: S, passes, PARSE, get ranked() { return ranked; } };
+  window.__plaAdvisor = { version: VERSION, scan, deepScan, runBest, selfCheck, settings: S, passes, PARSE, get ranked() { return ranked; } };
   setTimeout(() => { if (onContracts()) scan(); else render(); }, 1500);
 })();
