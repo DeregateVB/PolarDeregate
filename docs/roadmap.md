@@ -5,10 +5,10 @@
 - Parsers isolated in one block with unit tests + fixtures; self-check button; auto mode switches itself off if offer rows can't be read.
 
 ## First thing next session
-- v0.4.0 verified live on Dec 12: "Fill idle trucks" dispatched 4 jobs and stopped at the 10/h cap (3 trucks still free). Ask the user whether to raise maxPerHour (e.g. 20).
-- Not yet tested live: Auto mode's triggers (truck came free / new offer).
-- Compare predicted vs actual delivery in /play/fleet/trips?view=list (use document.body.innerText).
-- 3 gravel market test listings may still be open: check /play/market.
+- v0.5.0 verified live on Dec 12: Start filled all 3 idle trucks in ~40 s, clicks 2.1-4.5 s apart.
+- Not proven: behaviour in a truly hidden tab (the built-in browser always reported it visible). Ask the user whether it kept working.
+- Truck condition drops faster with constant use (#6 was at 48 %, service due): the script skips trucks below 30 %.
+- Compare predicted vs actual delivery in /play/fleet/trips?view=list.
 
 ## Next: truck state memory (user requirement)
 Every dispatched truck changes what is available for the next contract: the next-nearest truck may be farther away, in the other

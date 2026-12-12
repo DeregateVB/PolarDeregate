@@ -1,8 +1,8 @@
 # PolarDeregate - Dispatch Advisor for polarlogix.de
 
-A Tampermonkey userscript for the browser game [polarlogix.de](https://polarlogix.de) that ranks contract offers by
-**profit per truck-minute** and does **one-click accept + dispatch** at a human pace. Auto mode exists but is **off by default**
-and hard rate-limited (the game's developer allows scripts as long as they are not hyper-automated).
+A Tampermonkey userscript for the browser game [polarlogix.de](https://polarlogix.de) that keeps your idle trucks busy:
+it accepts the best-paying offer that arrives on time and sends the truck, with a random 2-4.5 s pause between clicks
+(the game's developer allows scripts as long as they are not hyper-automated).
 
 ## Install
 1. Install the Tampermonkey browser extension.
@@ -11,11 +11,9 @@ and hard rate-limited (the game's developer allows scripts as long as they are n
 4. (Optional, only while the repo is public) move the two `@updateURL` / `@downloadURL` lines into the `==UserScript==` header for automatic updates.
 
 ## Use
-- **Rescan** reads the list rows (no clicking). **Deep scan** opens the top 4 offers and reads the exact Calculation block.
-- **Accept best** accepts the best offer that passes your filters, opens the vehicle picker, waits until the nearest trucks cover the load, and dispatches (~18 s).
-- **Self-check** tells you whether the game's text still matches what the script expects.
-- **Settings**: min profit per truck-minute (default 8), min profit (150), min spare time (8 min), max trucks (2), condition floor (30 %), caps (10/hour, 60/day).
-- Start with Deep scan and Accept best by hand before ever switching Auto on.
+Press **Start**. While it runs, every free truck gets a job; **Stop** ends it. Keep the game open on the **Contracts** tab.
+
+The status line says what it is doing. A red frame means something needs you (read the `!!` line).
 
 ## Develop
 `npm test` runs the parser tests against the text fixtures in `fixtures/` (Node 22, no dependencies).

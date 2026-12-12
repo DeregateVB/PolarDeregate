@@ -21,8 +21,9 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 
 ## Working on the script (`polarlogix-dispatch-advisor.user.js`)
 - All game-wording-dependent parsing lives in the `PARSE` block at the top. Change it only together with `fixtures/` and `test/parse.test.js`; run `npm test` (Node 22+, no dependencies) before every commit.
-- Test changes in the live game by pasting the script (minus the `// ==UserScript==` header comments is fine) into the page via the browser tool, using `window.__plaAdvisor.runBest({dryRun:true})` first. A real run accepts and dispatches a real job.
+- Test changes in the live game by pasting the script into the page via the browser tool; `await __plaAdvisor.peek()` shows what it would take without accepting. Start accepts and sends real jobs.
 - Bump `@version` and the version in the panel title and add a line to `CHANGELOG.md` for every change. Commit small, push to `main` (the user wants versions to roll back to); tag working versions. Cloud sessions can only push branches: push `main` alone (a tag in the same push gets the whole push refused with 403); tags must be created by the user on GitHub.
 - Offers expire and new ones appear all the time: never assume a count or an earlier ranking; re-read before acting.
 - New version: reload the game page yourself and inject it (paste once as `boot`, store it in `localStorage['plaAdvisor.src']`; after a plain reload `(0,eval)(localStorage.getItem('plaAdvisor.src'))` is enough - check the panel title shows the current VERSION).
-- Auto mode stays OFF by default; keep the hard caps (per-hour / per-day / min gap) and the jittered, human-like delays.
+- User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds between clicks, never over 5; keep working while the tab is in the background; the panel stays minimal (one Start/Stop button, no extra buttons or settings).
+- Stopped until the user presses Start (the choice is remembered). Caps of 40/h and 500/day are only a runaway backstop.

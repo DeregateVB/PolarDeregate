@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 - 2026-12-12
+- One Start/Stop button and a status line; all other buttons, settings and the offer list are gone.
+- Every free truck gets a job: any offer that makes money and arrives on time (no profit floors or reserve; caps only as backstop).
+- Random 2-4.5 s between clicks. Timers run in a worker so a background tab is not slowed down.
+
 ## 0.4.0 - 2026-12-12
 - Offers are remembered: only the front-runner is opened (two server requests each), and a rejected one only again after a truck came free.
 - "Fill idle trucks" button: one job after the other until no truck is free or nothing is worth taking. Auto mode does the same, but only when a truck comes free or a new offer appears.
