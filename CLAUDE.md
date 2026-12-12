@@ -15,6 +15,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - Loans are allowed (user permission, Dec 12 2026) when they clearly pay off, e.g. to afford something the user asked for. Interest is 1.5 %/day, so keep them modest, repay as soon as cash allows, and tell the user the amount taken.
 - Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Not shown yet.
 - The game Terms ("Fair play") forbid scripts and bots; the user says the developer allows non-hyper-automated ones. Told on Dec 12, asked to get it in writing.
+- Bus lines (user, Dec 12): the bus button checks all existing lines and may edit or replace them to make them efficient. The next bus stops should also raise passenger satisfaction.
 - Build/buy only when the user explicitly asks (state the cost; bus stops cost EUR 15,000). Previewing a bus stop is free - always cancel the preview.
 - Accepting and dispatching contracts is fine for testing, but never leave an accepted job without a dispatched truck (deadline clock runs). Check the vehicle picker's "N pallets of N pallets" line and condition >= 30 % before dispatching.
 - Don't accept offers the fleet can't serve (bulk without a tipper, refrigerated without a reefer): failing costs reputation.

@@ -67,6 +67,9 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Estimate from that one departure (not a full day): every 15 min 06-22 = 65 departures = ~EUR 286 running + 145 upkeep against at most ~EUR 200 revenue. 2 stops likely lose at any interval. A stop for EUR 15,000 on loan costs EUR 225/day interest + 20 upkeep.
 - Bus depot 1 level 2: 7 slots, EUR 70/day; level 3 EUR 12,000, 12 h, +2 slots, unlocks articulated bus at company level 13.
 - Bus stop EUR 15,000 (ready 15 min), EUR 20/day upkeep, catchment 400 m, **stops must be >= 250 m apart**, preview shows HOME/DESTINATION value (home ~ 10 x hectares of homes). Where circles overlap each area goes to the nearest stop.
+- **Round trip off = one direction only**: riders at the far stop see zero demand (line 1 ran like that; user deleted it). Round-trip lap with the first 2 stops 2 min 56 s.
+- Stop page (Buildings tab, click the stop; `All depots` button goes back; stays open across tabs): want to ride/h, waiting now, hourly demand table, satisfaction with penalties (at 15 min: travel time -28, comfort -14, score 58), catchment.
+- Line editor: stop buttons `Move X up/down`, `Remove X`; `A lap takes about ...` updates live. Loop mode can skip the depot between laps; Time bands set buses per band. Statistics show positive amounts with `+`.
 - A line needs >= 2 stops, loop or round trip, optional time bands. Satisfaction (72 h mean of trip scores: time vs car incl. walk/parking, full bus, crowded stop, comfort) scales demand.
 - Stops: Kasernenstraße (212 home / 523 destination, at Depot 1) and Helmholtzstraße (383/142, ~1.4 km SE, built Dec 12, ready 10:53).
 - Candidate ring (all non-overlapping, ~0.8-1.6 km apart): hub -> Graf-Adolf-Straße (369/124) or Philipp-Reis/"…ogstraße" -> Konrad-Adenauer-Platz/Hbf (205/319, 2 stations) -> "…rstraße" (317/170, station + town hall) -> back.

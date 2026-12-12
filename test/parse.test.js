@@ -207,7 +207,7 @@ test('bus line row, statistics and buildings', () => {
   assert.strictEqual(PARSE.line('PLA\nLine 1\nA – B\nResume line').paused, true);
   assert.deepStrictEqual(PARSE.lineStats('Profit -€1.50 = revenue €3.00 + costs -€4.50'), { profit: -1.5, revenue: 3, costs: -4.5 });
   const b = PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\n2 of 25 bus stops');
-  assert.deepStrictEqual(b, { stops: 2, depots: 1, buses: 1 });
+  assert.deepStrictEqual(b, { stops: 2, names: [], depots: 1, buses: 1 });
   assert.strictEqual(PLAN.upkeepPerDay(b), 145);
 });
 
@@ -231,4 +231,26 @@ test('bus interval tuning', () => {
   assert.strictEqual(PLAN.tune(t(15), 16, 160).interval, 10);          // first full day: try more often
   assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 80).interval, 15);   // that was worse: go back
   assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 320).interval, 5);   // better: carry on
+});
+
+test('bus lap time, stop names and satisfaction', () => {
+  assert.strictEqual(PARSE.lap('A lap takes about 2 min 56 s.'), 176);
+  assert.strictEqual(PARSE.lap('nothing'), null);
+  assert.deepStrictEqual(PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\nHelmholtzstraße · home 383 · destination 142\n2 of 25 bus stops').names, ['Helmholtzstraße']);
+  assert.strictEqual(PARSE.lineStats('Profit -€1.00 = revenue +€1.00 + costs -€2.00\nSatisfaction 58 of the trips').satisfaction, 58);
+  assert.strictEqual(PARSE.lineStats('Profit +€3.50 = revenue +€5.50 + costs -€2.00').profit, 3.5);
+});
+
+test('bus line plan: all lines checked, surplus paused, every stop served', () => {
+  const l = (number, stops, o) => Object.assign({ number, name: null, paused: false, stops }, o);
+  assert.deepStrictEqual(PLAN.planLines([], ['A', 'B'], 1), { keep: [], pause: [], create: ['A', 'B'] });
+  assert.strictEqual(PLAN.planLines([], ['A'], 1).create, null);
+  // a stop on no line joins the main line
+  assert.deepStrictEqual(PLAN.planLines([l(1, ['A', 'B'])], ['A', 'B', 'C'], 1).keep, [{ number: 1, stops: ['A', 'B', 'C'] }]);
+  // one bus, two lines: merge into PLA, pause the other
+  const one = PLAN.planLines([l(1, ['A', 'B']), l(2, ['C', 'D'], { name: 'PLA' })], ['A', 'B', 'C', 'D'], 1);
+  assert.deepStrictEqual(one, { keep: [{ number: 2, stops: ['C', 'D', 'A', 'B'] }], pause: [1], create: null });
+  // two buses keep two different lines, a repeat of one is paused
+  const two = PLAN.planLines([l(1, ['A', 'B']), l(2, ['C', 'D']), l(3, ['B', 'A'])], ['A', 'B', 'C', 'D'], 2);
+  assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
 });

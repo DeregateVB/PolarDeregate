@@ -6,7 +6,9 @@
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 
 ## Next
-- Bus button (0.8.0): check after a full day what line `PLA` earns (statistics, All time) and whether tuning behaves. Never ran live: interval change, pause, resume, line creation by the script.
+- Bus button (0.9.0, checks every line): only the dry run of creating a line ran live. Never ran: saving, editing an existing line, adding stops and reordering, pausing, tuning. Check after a full day with both directions.
+- Next bus stops (user, Dec 12): pick them to raise satisfaction too, not only demand (stop page shows the penalties: travel time vs car with walk and parking, full bus, crowded stop, comfort).
+- Bus service hours could follow each stop's hourly demand table (now fixed 06-22).
 - Bus step 2, only once profit is shown: the script builds stops and buys buses (needs stop placement on the map, order of stops, loans).
 - Stop candidates (home/destination): Graf-Adolf-Strasse 369/124, Konrad-Adenauer-Platz/Hbf 205/319, "...rstrasse" 317/170 (station + town hall).
 

@@ -1,6 +1,6 @@
 {
   "name": "polarderegate",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "description": "Tampermonkey helper for the browser game polarlogix.de",
   "scripts": {

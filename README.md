@@ -15,7 +15,7 @@ Update: paste the new file over the old script and save, then reload the game. T
 Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
 ## Use
-**Start jobs**: every idle truck (not buses, not the tipper) gets a one-off job. **Start recurring**: recurring contracts and their night routes. **Start bus**: keeps the bus line `PLA` and tunes how often it runs; it buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
+**Start jobs**: every idle truck (not buses, not the tipper) gets a one-off job. **Start recurring**: recurring contracts and their night routes. **Start bus**: checks every bus line about every 30 minutes (both ways, every stop served, how often it runs); it may edit or pause any line, creates `PLA` if there is none, and buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
 
 With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 

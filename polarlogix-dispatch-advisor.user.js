@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.8.1
+// @version      0.9.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.8.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.9.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -182,7 +182,7 @@
     const last = (Math.max(...route.departures) - now + 1440) % 1440;
     return c.endsMin < last + (route.lap || 60) + 30;
   }
-  // ---------------- bus line (pure, unit-tested). One line named PLA, run "Every N minutes".
+  // ---------------- bus lines (pure, unit-tested). Every line runs "Every N minutes", both ways; new ones are named PLA.
   const BUS = {
     name: 'PLA', from: '06:00', to: '22:00', intervals: [5, 10, 15, 20, 30, 60], start: 15,
     everyMin: 30,                        // how often the line is looked at
@@ -197,13 +197,22 @@
   };
   // statistics page of the line: "Profit €1.00 = revenue €3.00 + costs -€2.00"
   PARSE.lineStats = function (text) {
-    const m = String(text || '').replace(/\s+/g, ' ').match(/Profit (-?€[\d,.]+) = revenue (-?€[\d,.]+) \+ costs (-?€[\d,.]+)/);
-    return m ? { profit: money(m[1]), revenue: money(m[2]), costs: money(m[3]) } : null;
+    const m = String(text || '').replace(/\s+/g, ' ').match(/Profit ([+-]?€[\d,.]+) = revenue ([+-]?€[\d,.]+) \+ costs ([+-]?€[\d,.]+)/);
+    const sat = String(text || '').match(/Satisfaction\s+(\d+)\b/);
+    if (!m) return null;
+    const v = t => money(t.replace('+', ''));
+    return Object.assign({ profit: v(m[1]), revenue: v(m[2]), costs: v(m[3]) }, sat ? { satisfaction: +sat[1] } : {});
+  };
+  // line editor: "A lap takes about 2 min 56 s." -> seconds
+  PARSE.lap = function (text) {
+    const m = String(text || '').match(/A lap takes about (?:(\d+) h )?(?:(\d+) min)? ?(?:(\d+) s)?/);
+    return m && (m[1] || m[2] || m[3]) ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : null;
   };
   // Buildings tab: "Bus depot 1 · level 2 · 1/7" (buses parked) and "2 of 25 bus stops"
   PARSE.busBuildings = function (text) {
     const stops = String(text || '').match(/(\d+) of \d+ bus stops/), depots = [...String(text || '').matchAll(/Bus depot \d+ · level \d+ · (\d+)\/\d+/g)];
-    return stops && depots.length ? { stops: +stops[1], depots: depots.length, buses: depots.reduce((n, d) => n + +d[1], 0) } : null;
+    const names = lines(text).map(l => l.match(/^(.+?) · home [\d,]+ · destination [\d,]+$/)).filter(Boolean).map(m => m[1]);
+    return stops && depots.length ? { stops: +stops[1], names, depots: depots.length, buses: depots.reduce((n, d) => n + +d[1], 0) } : null;
   };
   const upkeepPerDay = b => b.depots * BUS.upkeep.depot + b.stops * BUS.upkeep.stop + b.buses * BUS.upkeep.bus;
   // minutes the line was in service between two times (m0 = Berlin minutes after midnight at the start)
@@ -231,9 +240,28 @@
     return to(i + dir, dir);
   }
 
+  // Which lines run, with which stops. list = [{ number, name, paused, stops }] as read from the line editors,
+  // stops = all own bus stops. A line that only repeats another's stops, or that has no bus to run on, is paused
+  // and its stops move to the main line; stops on no line join the main line. No lines: one new line.
+  function planLines(list, stops, buses) {
+    const order = [...list].sort((a, b) => (b.name === BUS.name) - (a.name === BUS.name) || a.paused - b.paused || b.stops.length - a.stops.length || a.number - b.number);
+    const keep = [], pause = [], covered = new Set(), spare = [];
+    for (const l of order) {
+      const fresh = l.stops.filter(s => !covered.has(s));
+      if (keep.length && !fresh.length) pause.push(l.number);
+      else if (keep.length >= Math.max(1, buses)) { pause.push(l.number); spare.push(...fresh); }
+      else keep.push({ number: l.number, stops: [...l.stops] });
+      for (const s of l.stops) covered.add(s);
+    }
+    const loose = [...spare, ...stops.filter(s => !covered.has(s))];
+    if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
+    for (const s of loose) if (!keep[0].stops.includes(s)) keep[0].stops.push(s);
+    return { keep, pause, create: null };
+  }
+
   // entries of the game's "vehicles free for a job" list that are trucks we can send; buses and tippers are not
   const idleCargoTrucks = names => names.filter(n => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #\d+$/); return !!m && !!NIGHT.capacity[m[1]]; }).length;
-  const PLAN = { idleCargoTrucks, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { planLines, idleCargoTrucks, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -697,7 +725,7 @@
   let busNote = '', busWarn = '', busAt = 0;
   const lineForm = () => { const p = panel(); if (!p) return null; const b = [...p.querySelectorAll('button[type=submit]')].find(x => /^(Save|Create) line$/.test(txt(x))); return b ? b.closest('form') : null; };
   const lineRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => /(^|\n)Line \d+(\n|$)/.test(li.innerText)); };
-  const ourRow = () => lineRows().find(li => { const l = PARSE.line(li.innerText); return l && l.name === BUS.name; });
+  const lineRow = n => lineRows().find(li => { const l = PARSE.line(li.innerText); return l && l.number === n; });
   const inLine = re => { const f = lineForm(); return f && [...f.querySelectorAll('button')].find(b => re.test(txt(b))); };
   const labelOf = i => txt(i.closest('label') || i.parentElement);
   const toRoutes = () => goTab(/^ROUTES/i, () => panelButton(/^New line$/));
@@ -705,14 +733,53 @@
     const back = () => [...document.querySelectorAll('a[href="/play"]')].find(a => /Back to the map/.test(a.textContent));
     if (back()) { await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await sleep(1000); }
   };
-  // every bus of the depot drives our line: without a ticked bus the line exists but nothing ever leaves
-  async function tickBuses() {
+  // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus
+  async function tickBuses(all) {
     const boxes = () => [...lineForm().querySelectorAll('input[type=checkbox]')].filter(i => /#\d+/.test(labelOf(i)));
     need(boxes().length, 'no bus can be picked for the line');
     let ticked = 0;
-    for (let k = 0; k < boxes().length; k++) if (!boxes()[k].checked && !boxes()[k].disabled) { boxes()[k].click(); ticked++; await sleep(400); }
+    for (let k = 0; k < boxes().length; k++) {
+      if (!all && boxes().some(b => b.checked)) break;
+      if (!boxes()[k].checked && !boxes()[k].disabled) { boxes()[k].click(); ticked++; await sleep(400); }
+    }
     need(boxes().some(b => b.checked), 'no bus is ticked');
     return ticked;
+  }
+  async function tickRoundTrip() {
+    const box = () => [...lineForm().querySelectorAll('input[type=checkbox]')].find(i => /^Round trip/.test(labelOf(i)));
+    need(box(), 'line editor changed: no "Round trip"');
+    if (box().checked) return false;
+    box().click(); await sleep(900);
+    need(box().checked, 'round trip not set');
+    return true;
+  }
+  const lineStops = () => [...lineForm().querySelectorAll('button[aria-label]')].map(b => (b.getAttribute('aria-label').match(/^Remove (?!band )(.+)$/) || [])[1]).filter(Boolean);
+  async function addStops(wanted) {
+    const sel = () => [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Add a stop'));
+    let added = 0;
+    for (const name of wanted.filter(n => !lineStops().includes(n))) {
+      const o = need(sel() && [...sel().options].find(x => x.text.trim() === name), 'cannot add the stop ' + name);
+      setValue(sel(), o.value); await sleep(jitter(S.clickMinSec, S.clickMaxSec) * 1000);
+      need(lineStops().includes(name), 'stop not added: ' + name);
+      added++;
+    }
+    return added;
+  }
+  // shorter lap = less travel time (satisfaction) and fewer km: swap neighbouring stops while the lap gets shorter
+  async function shortenOrder() {
+    const lap = () => PARSE.lap(lineForm().innerText);
+    const move = async (name, dir) => click(() => [...lineForm().querySelectorAll('button[aria-label]')].find(b => b.getAttribute('aria-label') === 'Move ' + name + ' ' + dir));
+    let moved = 0;
+    for (let pass = 0, better = true; better && pass < 3 && lineStops().length > 2; pass++) {
+      better = false;
+      for (let k = 1; k < lineStops().length; k++) {
+        const name = lineStops()[k], before = lap();
+        if (!before || !await move(name, 'up')) return moved;
+        await sleep(1500);
+        if (lap() && lap() < before) { better = true; moved++; } else { await move(name, 'down'); await sleep(1500); }
+      }
+    }
+    return moved;
   }
   async function setInterval_(minutes) {
     const r = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
@@ -731,26 +798,29 @@
     need(await waitFor(() => !lineForm(), 15000), 'game refused the line');
     await sleep(1500);
   }
-  async function createLine(interval, dry) {
-    need(await click(() => panelButton(/^New line$/), false), 'cannot start a new line');
+  async function openEditor(find) {
+    need(await click(find, false), 'cannot open the line editor');
     ownForm = true;
     need(await waitFor(lineForm), 'line editor did not open');
     await sleep(1200);
+  }
+  const editLine = n => openEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
+  async function createLine(stops, interval, dry) {
+    await openEditor(() => panelButton(/^New line$/));
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
     setValue(name, BUS.name); await sleep(300);
-    const sel = () => [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Add a stop'));
-    need(sel(), 'no stop list');
-    const stops = [...sel().options].filter(o => o.text.trim() !== 'Add a stop').map(o => o.value);
-    need(stops.length >= 2, 'a line needs two bus stops');
-    for (const v of stops) { setValue(sel(), v); await sleep(1500); }
-    await tickBuses();
+    await addStops(stops);
+    await shortenOrder();
+    await tickRoundTrip();
     await setInterval_(interval);
-    if (dry) return;
+    await tickBuses(true);
+    if (dry) return closeLine();
+    const before = lineRows().length;
     await submitLine();
-    need(ourRow(), 'line saved but not listed');
+    need(lineRows().length > before, 'line saved but not listed');
   }
-  async function readLineStats() {
-    need(await click(() => ourRow() && [...ourRow().querySelectorAll('a')].find(a => /^Statistics$/.test(txt(a)))), 'no line statistics');
+  async function readLineStats(n) {
+    need(await click(() => lineRow(n) && [...lineRow(n).querySelectorAll('a')].find(a => /^Statistics$/.test(txt(a)))), 'no line statistics');
     const main = () => (document.querySelector('main') || document.body).innerText;
     need(await waitFor(() => PARSE.lineStats(main())), 'line statistics not readable');
     const all = () => [...document.querySelectorAll('button,a')].find(b => /^All time$/.test(txt(b)));
@@ -760,56 +830,85 @@
     return s;
   }
   async function busBuildings() {
-    await goTab(/^BUILDINGS/i, () => /bus stops/i.test((panel() || {}).innerText || ''));
-    return need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
+    // a building left open stays open across tabs; its "All depots" button leads back to the list
+    const listed = () => /bus stops/i.test((panel() || {}).innerText || ''), back = () => panelButton(/^All depots$/);
+    await goTab(/^BUILDINGS/i, () => listed() || back());
+    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await sleep(700); }
+    const b = need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
+    need(b.names.length === b.stops, 'bus stop names not readable');
+    return b;
   }
+  const isPaused = n => PARSE.line(need(lineRow(n), 'line ' + n + ' is gone').innerText).paused;
+  async function pauseLine(n) {
+    need(await click(() => lineRow(n) && buttonIn(lineRow(n), /^Pause line$/)), 'cannot pause line ' + n);
+    await sleep(1500);
+  }
+  // one line: both ways, its stops in the shortest order, "Every N minutes" tuned on its own profit, a bus on it
+  async function tuneLine(line, only, trials, dry, done) {
+    const tag = 'line ' + line.number + ': ';
+    let t = trials[line.number];
+    if (isPaused(line.number)) {
+      if (t && t.paused && t.stops === line.stops.length) return { note: tag + 'paused, loses money even every ' + t.interval + ' min', rate: 0 };
+      if (!dry) need(await click(() => lineRow(line.number) && buttonIn(lineRow(line.number), /^Resume line$/)), 'cannot resume line ' + line.number);
+      done.push(tag + 'resume'); await sleep(1500);
+    }
+    const stats = await readLineStats(line.number);
+    await toRoutes();
+    await editLine(line.number);
+    const changes = [];
+    const added = await addStops(line.stops);
+    if (added) { changes.push('add ' + added + ' stop(s)'); if (await shortenOrder()) changes.push('shorter stop order'); }
+    if (await tickRoundTrip()) changes.push('round trip on');
+    const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
+    const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
+    const now = Date.now();
+    // a changed line starts a new comparison: what it earned before says nothing about the new one
+    if (!t || t.paused || t.interval !== current || changes.length) t = { interval: current || BUS.start, at: now, profit: stats.profit, prevRate: null, dir: -1 };
+    const hours = serviceMinutes(berlinMinutes(new Date(t.at)), (now - t.at) / 60000) / 60;
+    const next = tune(t, hours, stats.profit - t.profit);
+    const rate = next.rate !== undefined ? next.rate : hours > 0.5 ? (stats.profit - t.profit) / hours : null;
+    const interval = next.action === 'change' ? next.interval : t.interval;
+    if (!current) changes.push('timetable every ' + interval + ' min');
+    else if (next.action === 'change') changes.push('interval ' + current + ' -> ' + interval + ' min (EUR ' + next.rate.toFixed(0) + '/h)');
+    if (!current || next.action === 'change') await setInterval_(interval);
+    const ticked = await tickBuses(only);
+    if (ticked) changes.push('tick ' + ticked + ' bus(es)');
+    if (next.action === 'change') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
+    else if (next.action === 'keep') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
+    if (!dry && changes.length) await submitLine();
+    else await closeLine();
+    if (next.action === 'pause' && !dry) { await pauseLine(line.number); t.paused = true; changes.push('paused: it loses money even every ' + interval + ' min'); }
+    trials[line.number] = Object.assign(t, { stops: line.stops.length });   // a paused line gets a new try when it gains a stop
+    done.push(...changes.map(c => tag + c));
+    return { note: tag + 'every ' + interval + ' min · total EUR ' + stats.profit.toFixed(0) + (stats.satisfaction === undefined ? '' : ' · satisfaction ' + stats.satisfaction) + (rate === null ? ' · measuring' : ''), rate };
+  }
+  // check every line of the game, then edit, add or pause as planLines says
   async function busPass(dry) {
     need(!lineForm(), 'a line editor is open - close it');
     const done = [];
-    const trial = load('bus', null);
+    const saved = load('bus', null), trials = (saved && saved.trials) || {};
     try {
       const b = await busBuildings();
       await toRoutes();
-      if (!ourRow()) {
-        need(!lineRows().length, 'there is a line that is not mine - name it ' + BUS.name + ' to hand it over');
-        await createLine(BUS.start, dry);
-        done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' every ' + BUS.start + ' min');
-        if (!dry) { log('Bus: ' + done[0]); save('bus', null); }
-        if (dry) return done;
+      const list = [];
+      for (const row of lineRows().map(li => PARSE.line(li.innerText))) {
+        await editLine(row.number);
+        list.push({ number: row.number, name: row.name, paused: row.paused, stops: lineStops() });
+        await closeLine();
       }
-      if (PARSE.line(ourRow().innerText).paused) {
-        if (trial && trial.paused) { busNote = 'Line paused: it loses money even every ' + trial.interval + ' min'; return done; }
-        if (!dry) need(await click(() => ourRow() && buttonIn(ourRow(), /^Resume line$/)), 'cannot resume the line');
-        done.push('resume the line'); await sleep(1500);
+      const todo = planLines(list, b.names, b.buses);
+      for (const n of todo.pause) if (!isPaused(n)) { if (!dry) await pauseLine(n); done.push('line ' + n + ': pause, not needed'); }
+      if (todo.create) {
+        await createLine(todo.create, BUS.start, dry);
+        done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, every ' + BUS.start + ' min');
       }
-      const stats = await readLineStats();
-      await toRoutes();
-      // open the editor: tick missing buses, and read or change the interval
-      need(await click(() => ourRow() && buttonIn(ourRow(), /^Edit$/), false), 'cannot edit the line');
-      ownForm = true;
-      need(await waitFor(lineForm), 'line editor did not open');
-      await sleep(1200);
-      const current = +((lineForm().querySelector('input[type=number]') || {}).value || 0);
-      need(current > 0, 'the line is not set to "Every N minutes"');
-      const now = Date.now();
-      let t = trial && trial.interval === current && !trial.paused ? trial : { interval: current, at: now, profit: stats.profit, prevRate: null, dir: -1 };
-      const hours = serviceMinutes(berlinMinutes(new Date(t.at)), (now - t.at) / 60000) / 60;
-      const next = tune(t, hours, stats.profit - t.profit);
-      if (next.action === 'change') done.push('interval ' + current + ' -> ' + next.interval + ' min (EUR ' + next.rate.toFixed(0) + '/h)');
-      const ticked = await tickBuses();
-      if (ticked) done.push('tick ' + ticked + ' bus(es)');
-      if (next.action === 'change') { await setInterval_(next.interval); t = { interval: next.interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir }; }
-      else if (next.action === 'keep') t = { interval: current, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
-      if (!dry && (ticked || next.action === 'change')) await submitLine();
-      else await closeLine();
-      if (next.action === 'pause' && !dry) {
-        need(await click(() => ourRow() && buttonIn(ourRow(), /^Pause line$/)), 'cannot pause the line');
-        t.paused = true; done.push('paused the line: it loses money even every ' + current + ' min');
-      }
-      if (!dry) { save('bus', t); for (const d of done) log('Bus: ' + d); }
-      const rate = next.rate !== undefined ? next.rate : hours > 0.5 ? (stats.profit - t.profit) / hours : null;
-      const net = rate === null ? null : rate * BUS.dayHours - upkeepPerDay(b);
-      busNote = 'Every ' + t.interval + ' min · total EUR ' + stats.profit.toFixed(0) + (net === null ? ' · measuring' : ' · ' + (net >= 0 ? '+' : '-') + 'EUR ' + Math.abs(net).toFixed(0) + '/day after upkeep');
+      const results = [];
+      for (const line of todo.keep) results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done));
+      if (!dry) { save('bus', { trials }); for (const d of done) log('Bus: ' + d); }
+      const rates = results.map(r => r.rate);
+      const net = !results.length || rates.includes(null) ? null : rates.reduce((a, r) => a + r, 0) * BUS.dayHours - upkeepPerDay(b);
+      busNote = results.map(r => r.note).join(' | ') + (net === null ? '' : ' · ' + (net >= 0 ? '+' : '-') + 'EUR ' + Math.abs(net).toFixed(0) + '/day after upkeep');
+      if (!results.length && !todo.create) busNote = 'A line needs two bus stops';
       return done;
     } finally {
       await closeLine();
@@ -838,7 +937,7 @@
   function say(msg) { status = msg; render(); }
   function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) alarmed = false; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
-  function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.paused) save('bus', null); } render(); }
+  function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
   // one job if possible; true when a truck was sent out

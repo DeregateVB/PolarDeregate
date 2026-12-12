@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-12
+- The bus button now checks every line: it opens each one, turns "Round trip" on, adds stops that no line serves (shortest lap order), sets "Every N minutes" and tunes it on the line's own profit, and pauses lines that only repeat another's stops or have no bus. With no line it creates one. Lines are changed in place, never deleted.
+- Fixed: amounts written "+€17.03" on the statistics page were not readable. Fixed: an open stop page no longer blocks the button.
+
 ## 0.8.1 - 2026-12-12
 - Jobs button counts only idle trucks (Stoltra Cityliner): the game's "free for a job" list includes the bus and the tipper.
 - For use under Tampermonkey: matches the whole site and shows the panel only in the game, re-attaches the panel, runs in one tab at a time.
