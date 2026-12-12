@@ -217,6 +217,11 @@ test('bus service minutes only count 06:00-22:00', () => {
   assert.strictEqual(PLAN.serviceMinutes(0, 1440), 960);
 });
 
+test('only idle cargo trucks count as free', () => {
+  assert.strictEqual(PLAN.idleCargoTrucks(['Stoltra Cityliner #10', 'Stoltra Stadtbus #17', 'Stoltra Kiesel #16', 'Velmar Pendlerbus #18']), 1);
+  assert.strictEqual(PLAN.idleCargoTrucks(['Stoltra Stadtbus #17']), 0);
+});
+
 test('bus interval tuning', () => {
   const t = (interval, prevRate = null, dir = -1) => ({ interval, prevRate, dir });
   assert.strictEqual(PLAN.tune(t(15), 2, -50).action, 'wait');

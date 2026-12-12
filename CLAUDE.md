@@ -8,7 +8,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
    - read pages as text (`document.querySelector('main').innerText` / the visible `[role=tabpanel]`), not with screenshots, unless the layout matters;
    - batch independent tool calls; don't re-read what is in the docs; no long recaps.
-3. The game is played in the Claude desktop built-in browser (tools `mcp__remote-devices__Claude_Browser__*`, tab "seed"). Dismiss toasts that cover the map.
+3. Since Dec 12 the user runs the script in their own browser under Tampermonkey (README "Install"). Claude tests in the desktop built-in browser (tools `mcp__remote-devices__Claude_Browser__*`, tab "seed"). Never leave buttons on in both: everything would be accepted and sent twice; reload the built-in tab after testing. Dismiss toasts that cover the map.
 
 ## Hard rules for playing
 - Never enter passwords, never sell vehicles or buildings, never spend coins.

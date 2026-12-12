@@ -8,6 +8,8 @@ If something here disagrees with what the live game shows, the live game wins - 
 /play/vehicles (catalogue) · /play/company · /play/hq · /play/xp · /play/reputation · /play/pnl · /play/ledger · /play/coins · /play/bank ·
 /play/market · /play/leaderboards (+ /level /contracts /persons) · /play/companies/<uuid> (other players, incl. their building map) · /play/alliance.
 
+- The footer's "N vehicles free for a job" (and its list, a screen-only popover) includes buses, also a bus on a line between departures. Count trucks from the list.
+
 ## General cargo contracts
 - **Pay = 100 + pallets x loaded km** (exact on every offer). Express offers pay x1.4.
 - A truck (Stoltra Cityliner) carries **15 pallets**. More than 15 pallets needs 2 trucks.

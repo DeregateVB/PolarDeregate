@@ -4,14 +4,18 @@ A Tampermonkey userscript for the browser game [polarlogix.de](https://polarlogi
 it accepts the best-paying offer that arrives on time and sends the truck, runs recurring contracts on night routes while you sleep, with a random 2-4.5 s pause between clicks that load its server
 (the game's developer allows scripts as long as they are not hyper-automated).
 
-## Install
-1. Install the Tampermonkey browser extension.
-2. Tampermonkey -> Create a new script -> paste the content of `polarlogix-dispatch-advisor.user.js` -> save.
-3. Open https://polarlogix.de/play, open the **Contracts** tab. A small panel appears top-left on the map.
-4. (Optional, only while the repo is public) move the two `@updateURL` / `@downloadURL` lines into the `==UserScript==` header for automatic updates.
+## Install (your own browser, Chrome or Edge)
+1. Install the **Tampermonkey** extension.
+2. Allow it to run scripts: right-click its icon -> Manage extension -> turn on **Allow User Scripts** (older Chrome: turn on **Developer mode** on `chrome://extensions`).
+3. Tampermonkey icon -> **Create a new script** -> delete the template -> paste all of `polarlogix-dispatch-advisor.user.js` -> Ctrl+S.
+4. Log in at https://polarlogix.de, open the map and the **Contracts** tab. The panel appears top-left (reload once if not).
+
+Update: paste the new file over the old script and save, then reload the game. The panel title shows the version.
+
+Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
 ## Use
-**Start jobs**: every free truck gets a one-off job. **Start recurring**: handles recurring contracts and their routes. The two work independently; each has its own Stop. Keep the game open on the **Contracts** tab.
+**Start jobs**: every idle truck (not buses, not the tipper) gets a one-off job. **Start recurring**: recurring contracts and their night routes. **Start bus**: keeps the bus line `PLA` and tunes how often it runs; it buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
 
 With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 

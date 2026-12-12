@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.8.0
+// @version      0.8.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
-// @match        https://polarlogix.de/play*
+// @match        https://polarlogix.de/*
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.8.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.8.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -231,7 +231,9 @@
     return to(i + dir, dir);
   }
 
-  const PLAN = { BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  // entries of the game's "vehicles free for a job" list that are trucks we can send; buses and tippers are not
+  const idleCargoTrucks = names => names.filter(n => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #\d+$/); return !!m && !!NIGHT.capacity[m[1]]; }).length;
+  const PLAN = { idleCargoTrucks, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -271,7 +273,19 @@
   // ---------------------------------------------------------------- reading the page
   const panel = () => [...document.querySelectorAll('[role=tabpanel]')].find(e => e.offsetParent !== null);
   const onContracts = () => { const p = panel(); return !!p && /CONTRACT OFFERS/i.test(p.innerText); };
-  const freeVehicles = () => { const m = document.body.innerText.match(/(\d+)\s+vehicles?\s+free for a job/i); return m ? +m[1] : 0; };
+  // The footer number includes buses, so open its list (screen only, no server request) and count the trucks.
+  let idle = 0;
+  async function idleTrucks() {
+    const button = () => [...document.querySelectorAll('button')].find(b => /\d+\s+vehicles?\s+free for a job/i.test(txt(b)));
+    const b = button();
+    if (!b || /^0\s/.test(txt(b))) return idle = 0;
+    const names = () => [...button().parentElement.querySelectorAll('li')].map(txt);
+    const opened = b.getAttribute('aria-expanded') !== 'true';
+    if (opened) b.click();
+    const list = await waitFor(() => names().length && names(), 3000);
+    if (opened && button().getAttribute('aria-expanded') === 'true') button().click();
+    return idle = list ? idleCargoTrucks(list) : 0;
+  }
   const offerItems = () => {
     const p = panel(); if (!p) return [];
     return [...p.querySelectorAll('li')].filter(li => li.querySelector('button') && /deliver within/i.test(li.innerText) && !/Waiting for a vehicle|Under way/i.test(li.innerText));
@@ -838,7 +852,7 @@
     if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
     scan();
     if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
-    const free = freeVehicles();
+    const free = await idleTrucks();
     if (free > prevFree) freed++;
     prevFree = free;
     if (!free) return say('All trucks are busy');
@@ -852,13 +866,21 @@
     a.push(lastAccept); save('accepts', a);
     if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) return alarm('Accept clicked but the job did not show up - check Your contracts');
     if (!await dispatch(best)) return;
-    prevFree = freeVehicles();
+    prevFree = await idleTrucks();
     log('Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
     return true;
   }
+  const inGame = () => /^\/play(\/|$)/.test(location.pathname);
+  // the game may redraw the page after the script started, and the site is also matched outside the game
+  function attach() { if (!box.isConnected) document.body.appendChild(box); box.style.display = inGame() ? '' : 'none'; }
   async function loop() {
+    otherTab = false;
+    // a tab that had to wait takes over with the switches as they are now
+    runDay = load('running', false); runNight = load('runningNight', false); runBus = load('runningBus', false);
+    render();
     for (;;) {
-      if ((runDay || runNight || runBus) && !busy && Date.now() >= nextLook) {
+      attach();
+      if ((runDay || runNight || runBus) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         try { sent = await step(); } catch (e) { alarm('error: ' + e.message); }
@@ -874,11 +896,11 @@
   const box = document.createElement('div');
   box.id = 'pla-advisor';
   box.style.cssText = 'position:fixed;left:56px;top:52px;z-index:99999;width:270px;font:12px/1.35 ui-monospace,Consolas,monospace;background:#fff;color:#111;border:2px solid #111;box-shadow:3px 3px 0 #111;padding:6px 8px;';
-  document.body.appendChild(box);
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  let shown = '';
+  let shown = '', otherTab = !!navigator.locks;
   function render() {
     let h = '<div style="font-weight:700">Dispatch Advisor v' + VERSION + '</div>';
+    if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
     h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
@@ -899,13 +921,15 @@
   window.__plaAdvisor = {
     version: VERSION, PARSE,
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), stop: () => { setDay(false); setNight(false); setBus(false); },
-    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, busNote, busWarn, busy, status, free: freeVehicles(), waiting: waitingJobs().length, nightNote, nightWarn, log: logLines.slice(0, 8) }),
+    state: () => ({ jobs: runDay, recurring: runNight, bus: runBus, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, log: logLines.slice(0, 8) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the bus logic: reads, fills the editor and cancels it
     bus: async () => { if (busy) return null; busy = true; try { const done = await bus(true); return { done, note: busNote, warn: busWarn }; } finally { busy = false; } },
-    peek: async () => { if (busy) return null; busy = true; try { const b = await pickBest(freeVehicles()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
+    peek: async () => { if (busy) return null; busy = true; try { const b = await pickBest(await idleTrucks()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
   };
+  attach();
   render();
-  loop();
+  // two tabs running at once would accept and send everything twice
+  if (navigator.locks) navigator.locks.request('plaAdvisor', loop); else loop();
 })();

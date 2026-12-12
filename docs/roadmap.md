@@ -1,6 +1,7 @@
 # Roadmap
 
-## Done (v0.7.1, Dec 12)
+## Done (v0.8.1, Dec 12)
+- Third button **bus** (one line `PLA`, buys nothing); jobs count only idle trucks; ready for Tampermonkey in the user's own browser.
 - Two independent buttons: **jobs** (one-off contracts, fills idle trucks) and **recurring** (accepts recurring contracts, keeps night routes). History in CHANGELOG.md.
 - Verified live: one-off accept/dispatch; recurring Accept and Save route (3 accepts, 6 routes).
 

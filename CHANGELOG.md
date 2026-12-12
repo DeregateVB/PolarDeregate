@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 - 2026-12-12
+- Jobs button counts only idle trucks (Stoltra Cityliner): the game's "free for a job" list includes the bus and the tipper.
+- For use under Tampermonkey: matches the whole site and shows the panel only in the game, re-attaches the panel, runs in one tab at a time.
+
 ## 0.8.0 - 2026-12-12
 - Third button "Start bus": keeps one bus line `PLA` (Every N minutes, 06:00-22:00), ticks every bus on it, tunes the interval by line profit, pauses it if it loses money even every 60 min, shows profit per day after upkeep. Buys nothing.
 - Dry run: `await __plaAdvisor.bus()`.
