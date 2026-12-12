@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.24.0
+// @version      0.24.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.24.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.24.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1050,10 +1050,12 @@
   // an open picker would pause the script for good
   async function closePickers() { if (!ownPicker) return; for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/), false); ownPicker = pickers().length > 0; }
 
+  const planKey = j => [j.route, j.units, j.pay].join('|');
+  function forgetPlan(job) { const all = load('follow', {}); delete all[planKey(job)]; save('follow', all); }
   // a job left without a truck (reload, crash, failed attempt): send it. Waits a minute so a job being sent by hand is left alone.
   const waitingSince = new Map();
   async function sendWaiting() {
-    const jobs = waitingJobs().map(li => PARSE.job(li.innerText)).filter(Boolean), keys = jobs.map(j => [j.route, j.units, j.pay].join('|'));
+    const jobs = waitingJobs().map(li => PARSE.job(li.innerText)).filter(Boolean), keys = jobs.map(planKey);
     for (const k of waitingSince.keys()) if (!keys.includes(k)) waitingSince.delete(k);
     if (!jobs.length) { jobWarn = ''; return false; }
     keys.forEach(k => { if (!waitingSince.has(k)) waitingSince.set(k, Date.now() + S.waitingSec * 1000); });
@@ -1061,7 +1063,7 @@
     if (i < 0) { say('A job is waiting for a truck, sending it shortly'); return true; }
     say('Sending the waiting job to ' + dest(jobs[i].route));
     jobs[i].plan = load('follow', {})[keys[i]];
-    if (await dispatch(jobs[i])) log('Sent the waiting job: ' + jobs[i].route, { pay: jobs[i].pay, follow: !!jobs[i].plan });
+    if (await dispatch(jobs[i])) { forgetPlan(jobs[i]); log('Sent the waiting job: ' + jobs[i].route, { pay: jobs[i].pay, follow: !!jobs[i].plan }); }
     else waitingSince.set(keys[i], Date.now() + 2 * 60000);
     return true;
   }
@@ -1283,14 +1285,18 @@
   // every night truck of every depot with the routes it is on (one look into an empty route editor)
   let nightFree = '';
   // which vehicles the game has "Reserved" (no contracts, no recurring): only the Fleet page says so
+  // the Fleet page makes the game prefetch dozens of pages: not reopened for half an hour (pressing the button reads it again)
+  let reservedSeen = null;
   async function readReserved() {
+    if (reservedSeen && Date.now() - reservedSeen.at < 30 * 60000) return reservedSeen.map;
     const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet');
     const rows = () => [...(document.querySelector('main') || document.body).querySelectorAll('tr')].map(r => r.cells[0] && PARSE.fleetRow(r.cells[0].innerText)).filter(Boolean);
     try {
       need(await click(link), 'no Fleet link');
       need(await waitFor(() => rows().length), 'fleet page not readable');
       await sleep(800);
-      return new Map(rows().map(r => [r.num, r.reserved]));
+      reservedSeen = { at: Date.now(), map: new Map(rows().map(r => [r.num, r.reserved])) };
+      return reservedSeen.map;
     } finally { await toMap(); }
   }
   async function readNightFleet(routes) {
@@ -1646,7 +1652,7 @@
     if (!t || t.paused || t.interval !== current || changes.length) t = { interval: current || BUS.start, at: now, profit: stats.profit, prevRate: null, dir: -1 };
     const hours = serviceMinutes(berlinMinutes(new Date(t.at)), (now - t.at) / 60000) / 60;
     const next = tune(t, hours, stats.profit - t.profit);
-    const rate = next.rate !== undefined ? next.rate : hours > 0.5 ? (stats.profit - t.profit) / hours : null;
+    const rate = next.rate !== undefined ? next.rate : hours >= BUS.lossHours ? (stats.profit - t.profit) / hours : null;
     const interval = next.action === 'change' ? next.interval : t.interval;
     if (!current) changes.push('timetable every ' + interval + ' min');
     else if (next.action === 'change') changes.push('interval ' + current + ' -> ' + interval + ' min (EUR ' + next.rate.toFixed(0) + '/h)');
@@ -2127,7 +2133,7 @@
   let jobWarn = '', ownPicker = false, errors = 0, unreadable = 0, skippedRow = '';
   function say(msg) { status = msg; if (!/^(Running|Stop)|choosing a job/.test(msg)) log('Jobs: ' + msg); render(); }
   function setDay(v) { runDay = v; save('running', v); nextLook = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
-  function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
+  function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   function setGoods(v) { runGoods = v; save('runningGoods', v); nextLook = 0; log('Routes: ' + (v ? 'on' : 'off')); if (v) { pressed = true; goodsAt = 0; goodsWarn = ''; } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
@@ -2218,7 +2224,7 @@
       // kept until the job is sent, so a retry after an error or reload uses the same trucks
       const all = load('follow', {});
       for (const k in all) if (lastAccept - all[k].acceptedAt > 6 * 36e5) delete all[k];
-      all[[best.route, best.units, best.pay].join('|')] = plan;
+      all[planKey(best)] = plan;
       save('follow', all);
     }
     const job = { route: best.route, units: best.units, unit: best.unit, pay: best.pay, km: best.km, plan, info };
@@ -2228,6 +2234,7 @@
       if (plan) { save('followOff', Date.now() + FOLLOW.offMin * 60000); log('!! follow-ups off for ' + FOLLOW.offMin + ' min after a failed send'); }
       return;
     }
+    forgetPlan(job);
     const left = await idleTrucks(); prevFree = left.pallets + left.t;
     log(plan ? 'Sent: ' + best.route + ' (' + plan.trucks.map(t => '#' + t.num + (t.busy ? ' after its job' : '')).join(', ') + ', ' + Math.floor((plan.deadline - plan.finish) / 60) + ' min to spare)'
       : 'Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')', { pay: best.pay, follow: !!plan });

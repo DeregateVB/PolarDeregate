@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.1 - 2026-12-12 (full checkup)
+- Recurring: the Fleet page (Reserved trucks) is read once every 30 minutes, not on every pass - opening it made the game prefetch about 65 pages each time. Pressing "Start recurring" reads it again.
+- A follow-up plan is forgotten once its job is sent, so a later job with the same route, size and pay cannot pick up the old plan.
+- Bus: "EUR x/day after upkeep" is shown only after 3 hours of service at the current setting; before that it says "measuring".
+
 ## 0.24.0 - 2026-12-12
 - An offer that cannot be read no longer switches the jobs button off: it is skipped and logged. The button stops only when most offers are unreadable three looks in a row (the game has changed).
 - "1 pallet" offers and distances of 1,000 km or more are now read.

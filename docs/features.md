@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.24.0.
+Keep it up to date with every change. Current version: 0.24.1.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -35,7 +35,7 @@ Keep it up to date with every change. Current version: 0.24.0.
 **Intention:** earn overnight while the player sleeps, without using trucks by day.
 **Does:** accepts recurring contracts it can serve between 00:30 and 05:45, keeps one route `PLA ...` for each, resumes or deletes its own routes as contracts renew or end. Compares what the game shows with what should be there, so it repairs itself.
 **Truck timetable (0.18.0, user Dec 12):** each pass reads which routes every truck is ticked on (empty route editor) and simulates the night 00:30-05:45; free time per truck is logged ("Night free:") and used to accept and plan contracts, fewest trucks first, sharing a truck between routes when the times fit. Margins: new route lap x1.15 + 10 min, existing lap x1.1 + 5 min.
-**Reserved (0.18.1, user):** trucks the user sets to "Reserved" (truck page -> Use) are for production/goods routes: no contracts, no recurring. Only the Fleet table shows it (`PARSE.fleetRow`); the route editor does not.
+**Reserved (0.18.1, user):** trucks the user sets to "Reserved" (truck page -> Use) are for production/goods routes: no contracts, no recurring. Only the Fleet table shows it (`PARSE.fleetRow`); the route editor does not. Read at most once every 30 minutes (0.24.1, server load); pressing Start recurring reads it again.
 **Open:** a shared truck has not been saved or driven live; an auto-service or delay affects both its routes.
 **Limits:** only general cargo; max 6 accepts a day; never touches routes without the `PLA` prefix. All cases: `docs/failure-cases.md`.
 **Live (Dec 12, 0.20.0):** resume and delete ran; a refused offer is logged with the reason.
