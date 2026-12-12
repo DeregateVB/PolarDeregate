@@ -1,7 +1,7 @@
 # Instructions for Claude in this repo
 
 Project: Tampermonkey helper + game knowledge for the browser game https://polarlogix.de (player "Deregate", company "Calradia Inc.").
-The developer allowed scripts as long as they are not hyper-automated. Keep everything slow and human-paced.
+The developer allowed scripts as long as they are not hyper-automated, meaning above all: no hammering the server (not 100 checks a minute). Keep it slow, smart and resource-efficient.
 
 ## Start of every session
 1. Read `docs/game-knowledge.md` (verified facts and formulas) and `docs/roadmap.md` (what to build next). Don't re-derive them.

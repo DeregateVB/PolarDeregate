@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PARSE, dur } = require('../polarlogix-dispatch-advisor.user.js');
+const { PARSE, LOGIC, dur } = require('../polarlogix-dispatch-advisor.user.js');
 
 const fx = name => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8').replace(/\s+/g, ' ').trim();
 
@@ -99,4 +99,27 @@ test('panel version constant matches the @version header', () => {
   const constant = src.match(/const VERSION = '([^']+)'/)[1];
   assert.strictEqual(constant, header);
   assert.ok(src.includes("Dispatch Advisor v' + VERSION"), 'panel title must show VERSION');
+});
+
+test('floors drop only while enough trucks would stay free', () => {
+  const S = { reserveTrucks: 2, minProfit: 150, minPerMin: 8, idleMinProfit: 80, idleMinPerMin: 4 };
+  assert.strictEqual(LOGIC.floors(S, 7, 1).minProfit, 80);
+  assert.strictEqual(LOGIC.floors(S, 3, 1).minProfit, 80);
+  assert.strictEqual(LOGIC.floors(S, 2, 1).minProfit, 150);
+  assert.strictEqual(LOGIC.floors(S, 3, 2).minPerMin, 8);
+  assert.strictEqual(LOGIC.floors(S, null, 1).minProfit, 150);
+});
+
+test('a read goes stale after 20 s or after an accept', () => {
+  assert.strictEqual(LOGIC.isFresh({ at: 1000 }, 5000, 0), true);
+  assert.strictEqual(LOGIC.isFresh({ at: 1000 }, 30000, 0), false);
+  assert.strictEqual(LOGIC.isFresh({ at: 1000 }, 5000, 2000), false);
+  assert.strictEqual(LOGIC.isFresh(undefined, 5000, 0), false);
+});
+
+test('decide again only on a freed truck or a new offer', () => {
+  assert.strictEqual(LOGIC.triggers(3, 3, 0), false);
+  assert.strictEqual(LOGIC.triggers(3, 4, 0), true);
+  assert.strictEqual(LOGIC.triggers(3, 3, 1), true);
+  assert.strictEqual(LOGIC.triggers(0, 0, 2), false);
 });

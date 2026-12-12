@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+- Offers are remembered: only the front-runner is opened (two server requests each), and a rejected one only again after a truck came free.
+- "Fill idle trucks" button: one job after the other until no truck is free or nothing is worth taking. Auto mode does the same, but only when a truck comes free or a new offer appears.
+- Lower floors (EUR 80, 4 EUR/min) while more than 2 trucks would stay free.
+
 ## 0.3.0 - 2026-12-12
 - Offers are matched by pallets, pay, route and km; the best one is re-read right before Accept (offers expire, new ones appear, trucks move). Offers about to expire are skipped.
 - No accepted job is left behind: dispatch retries 3 times, then a red alarm; no new Accept while a job waits for a vehicle.

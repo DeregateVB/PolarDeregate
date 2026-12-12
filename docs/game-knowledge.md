@@ -63,6 +63,10 @@ anything profitable beats waiting. Avoid short hauls with many pallets (the EUR/
 - Loans (Bank): 1.5 % interest PER DAY (fixed at the day taken), limit = EUR 5,000 + 50 % of company value; repay any part anytime. ~EUR 80,000 open on Dec 12 = ~EUR 1,200/day interest.
 - Coins only from achievements and the advent calendar; rerolling offers costs coins - don't use.
 
+## Server requests (measured Dec 12)
+- The offer list updates by itself; reading it from the page costs no request.
+- Opening an offer costs 2 API requests (`/contracts/:id/vehicles`, `/route`) plus map tiles. So open as few as possible.
+
 ## Capturing fixtures after a game update
 Open /play -> Contracts tab. In the page console (or via the browser tool): take `li` innerText of an offer row, of the same row after
 opening its Pay and Deadline toggles, and of the vehicle picker; save them as text in /fixtures and run `npm test`.

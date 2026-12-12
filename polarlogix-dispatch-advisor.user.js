@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.3.0
+// @version      0.4.0
 // @description  Ranks contract offers by profit per truck-minute and does one-click accept + dispatch at human pace. Auto mode is OFF by default and hard rate-limited.
 // @match        https://polarlogix.de/play*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.3.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.4.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -64,25 +64,39 @@
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
   };
 
+  // decisions without the page (unit-tested)
+  const LOGIC = {
+    floors(S, free, trucks) {
+      return free !== null && free - trucks >= S.reserveTrucks ? { minProfit: S.idleMinProfit, minPerMin: S.idleMinPerMin } : { minProfit: S.minProfit, minPerMin: S.minPerMin };
+    },
+    // a Calculation read is still good only if it is young and nothing was accepted since
+    isFresh(e, now, lastAccept) { return !!e && e.at > lastAccept && now - e.at < 20000; },
+    // is there a reason to decide again? a truck came free or a new offer appeared, and a truck is free
+    triggers(prevFree, free, newOffers) { return free > 0 && (free > prevFree || newOffers > 0); },
+  };
+
   if (typeof document === 'undefined') { // Node (tests)
-    module.exports = { PARSE, dur, money, txt };
+    module.exports = { PARSE, LOGIC, dur, money, txt };
     return;
   }
   if (window.__plaAdvisor) return;
 
   // ================================================================== settings
   const DEFAULTS = {
-    minPerMin: 8,        // minimum profit per truck-minute (EUR)
-    minProfit: 150,      // minimum profit per contract (EUR)
+    minPerMin: 8,        // normal floor: profit per truck-minute (EUR)
+    minProfit: 150,      // normal floor: profit per contract (EUR)
+    reserveTrucks: 2,    // the last free trucks are kept for offers above the normal floors
+    idleMinPerMin: 4,    // lower floors while more than reserveTrucks would stay free
+    idleMinProfit: 80,
     minSpare: 8,         // minimum minutes of slack before the deadline
     maxTrucks: 2,        // never take jobs that need more trucks than this
     cargo: 'General cargo',
     minCondition: 30,    // refuse to dispatch a truck below this condition (%)
     minGapSec: 20,       // minimum seconds between two accepts
-    autoEverySec: 90,    // auto mode: base interval (randomised +-30%)
+    checkEverySec: 20,   // how often the visible list is looked at (no server requests)
+    maxReads: 5,         // most offers opened per decision (each costs two server requests)
     maxPerHour: 10,      // hard cap on accepts per hour
     maxPerDay: 60,       // hard cap on accepts per day
-    deepTop: 5,          // how many top offers get a full "Calculation" read
   };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
@@ -129,53 +143,61 @@
   const rowOfOffer = li => PARSE.offer(txt(li.querySelector('button')));
   // by key, not by route: the same route can be listed twice, and the list changes all the time
   const findOffer = o => offerItems().find(li => { const r = rowOfOffer(li); return !!r && r.key === o.key; });
-  const deepCache = new Map(); // key -> last Calculation read, kept 30 s so the passive rescan does not wipe it
-
-  // Expand an offer and read the exact "Calculation" block (profit, total km, delivery time, time to spare).
+  // What was read from an offer's Calculation is remembered for as long as the offer is listed.
+  const book = new Map(); // key -> { c: calc or null (would be late), at, freed }
+  let freed = 0, lastAccept = 0;
+  const isOpen = li => !!li && /CALCULATION/i.test(li.innerText);
+  async function closeOffer(o) { const li = findOffer(o); if (isOpen(li)) { li.querySelector('button').click(); await human(250, 500); } }
+  // Opens an offer (two server requests), reads the Calculation and leaves it open.
   async function deepRead(o) {
+    await closeOffer(o);
     let li = findOffer(o); if (!li) return false;
-    const opened = /CALCULATION/i.test(li.innerText);
-    if (!opened) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(o); }
-    if (!li) return false;
-    if (!/Profit/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Pay\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o); } }
-    if (li && !/to spare/i.test(li.innerText)) { const b = [...li.querySelectorAll('button')].find(b => /^▸?\s*Deadline\b/.test(txt(b))); if (b) { b.click(); await human(500, 900); li = findOffer(o); } }
-    if (!li) return false;
-    const c = PARSE.calc(txt(li));
-    o.deep = false;
-    if (c) { Object.assign(o, c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; deepCache.set(o.key, { c, at: Date.now() }); }
-    else deepCache.delete(o.key); // e.g. it would now arrive late
-    if (!opened) { const h = findOffer(o); if (h) { h.querySelector('button').click(); await human(300, 600); } }
-    return o.deep;
+    li.querySelector('button').click(); await human(700, 1200);
+    for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
+      li = findOffer(o); if (!li) return false;
+      if (!need.test(li.innerText)) { const b = buttonIn(li, label); if (b) { b.click(); await human(500, 900); } }
+    }
+    li = findOffer(o); if (!li) return false;
+    book.set(o.key, { c: PARSE.calc(txt(li)), at: Date.now(), freed });
+    return true;
   }
 
   function passes(o) {
     if (o.cargo.toLowerCase() !== S.cargo.toLowerCase()) return 'cargo';
     if (o.trucks > S.maxTrucks) return 'too many trucks';
     if (o.expiresMin !== null && o.expiresMin <= 1) return 'expiring';
-    const profit = o.deep ? o.profit : o.estProfit;
-    if (profit < S.minProfit) return 'profit';
-    if (o.score < S.minPerMin) return 'EUR/min';
+    if (o.late) return 'would be late';
+    const f = LOGIC.floors(S, freeVehicles(), o.trucks);
+    if ((o.deep ? o.profit : o.estProfit) < f.minProfit) return 'profit';
+    if (o.score < f.minPerMin) return 'EUR/min';
     if (o.deep && o.spare < S.minSpare) return 'too little spare time';
     return null;
+  }
+  // unread offers are worth opening unless hopeless; rejected ones only again after a truck came free
+  function worthLooking(o) {
+    if (['cargo', 'too many trucks', 'expiring'].includes(passes(o))) return false;
+    const e = book.get(o.key);
+    if (!e) return o.estProfit >= S.idleMinProfit / 2;
+    return !passes(o) || freed > e.freed;
   }
 
   function scan() {
     const items = offerItems(), parsed = items.map(li => { const o = rowOfOffer(li); if (o && o.expiresMin === null) o.expiresMin = PARSE.expires(txt(li)); return o; }).filter(Boolean);
     stats = { rows: items.length, parsed: parsed.length };
+    if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
-      const hit = deepCache.get(o.key);
-      if (hit && Date.now() - hit.at < 30000) { Object.assign(o, hit.c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
+      const e = book.get(o.key); if (!e) continue;
+      if (e.c) { Object.assign(o, e.c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; } else o.late = true;
     }
     ranked = parsed.sort((a, b) => b.score - a.score);
     render();
     return ranked;
   }
+  // manual button: open only offers not read yet
   async function deepScan() {
     scan();
-    const cands = ranked.filter(o => o.cargo.toLowerCase() === S.cargo.toLowerCase() && o.trucks <= S.maxTrucks && !(o.expiresMin !== null && o.expiresMin <= 1)).slice(0, S.deepTop);
-    for (const o of cands) { await deepRead(o); await human(400, 900); }
-    ranked.sort((a, b) => b.score - a.score); render();
-    return ranked;
+    for (const o of ranked.filter(o => !book.has(o.key) && worthLooking(o)).slice(0, S.maxReads)) { if (await deepRead(o)) await closeOffer(o); await human(400, 900); }
+    return scan();
   }
   // Does the page still look the way the parsers expect? Run from the panel or after a game update.
   function selfCheck() {
@@ -197,7 +219,7 @@
   function cancel(picker) { const b = buttonIn(picker, /^Cancel$/); if (b) b.click(); }
   // only one picker may be open, otherwise its ticks go stale
   const closePickers = () => jobItems().filter(l => /Which vehicles\?/i.test(l.innerText)).forEach(cancel);
-  function alarm(msg) { auto = false; clearTimeout(autoTimer); box.style.borderColor = '#c00'; log('!! ' + msg); }
+  function alarm(msg) { auto = false; stopFill = true; box.style.borderColor = '#c00'; log('!! ' + msg); }
 
   // returns true, or the reason it did not work
   async function dispatchOnce(job) {
@@ -235,56 +257,85 @@
     return false;
   }
 
-  // best offer whose numbers are still true right now (offers expire, new ones appear, trucks move)
+  // Lazy search: open only the current front-runner, until the front-runner has fresh numbers.
   async function pickBest() {
-    for (let i = 0; i < 3; i++) {
-      await deepScan();
+    for (let reads = 0; ; reads++) {
+      scan();
       if (stats.parsed < stats.rows) { alarm((stats.rows - stats.parsed) + ' offer row(s) could not be read - game layout may have changed'); return null; }
-      const best = ranked.find(o => o.deep && !passes(o));
-      if (!best) { log('no offer passes your filters'); return null; }
-      if (await deepRead(best) && !passes(best)) return best;
-      log('best offer changed or expired - looking again');
-      await human();
+      const top = ranked.find(worthLooking);
+      if (!top) return null;
+      if (LOGIC.isFresh(book.get(top.key), Date.now(), lastAccept) && !passes(top) && isOpen(findOffer(top))) return top;
+      if (reads >= S.maxReads) return null;
+      await deepRead(top);
+      scan();
+      const now = ranked.find(worthLooking);
+      if (!now || now.key !== top.key || passes(now)) await closeOffer(top);
+      await human(400, 900);
     }
-    log('offers keep changing - try again');
-    return null;
   }
 
+  // returns 'dispatched', 'none' (nothing to take), 'retry' (offer slipped away), 'dry' or 'stopped'
   async function runBest(opts = {}) {
-    if (busy) return log('busy, ignored');
-    if (!onContracts()) return log('open the Contracts tab first');
+    const stop = (msg, res = 'stopped') => { log(msg); return res; };
+    if (busy) return stop('busy, ignored');
+    if (!onContracts()) return stop('open the Contracts tab first');
     box.style.borderColor = '#111';
-    if (!opts.dryRun && waitingJobs().length) return alarm('a contract is still waiting for a vehicle - send a truck first');
-    const lim = opts.dryRun ? null : limitsOk(); if (lim) return log('not now: ' + lim);
+    if (!opts.dryRun && waitingJobs().length) { alarm('a contract is still waiting for a vehicle - send a truck first'); return 'stopped'; }
+    const lim = opts.dryRun ? null : limitsOk(); if (lim) return stop('not now: ' + lim);
     busy = true; render();
     try {
-      const best = await pickBest(); if (!best) return;
+      const best = await pickBest(); if (!best) return stop('nothing worth taking right now', 'none');
       const free = freeVehicles();
-      if (free !== null && free < best.trucks) return log('best offer needs ' + best.trucks + ' truck(s), only ' + free + ' free');
+      if (free !== null && free < best.trucks) { await closeOffer(best); return stop('best offer needs ' + best.trucks + ' truck(s), only ' + free + ' free', 'none'); }
       log('best: ' + best.units + 'p ' + best.km + 'km ' + best.route + ' = EUR ' + best.profit.toFixed(0) + ' profit, ' + best.score.toFixed(1) + ' EUR/min, ' + best.spare.toFixed(0) + ' min spare');
-      if (opts.dryRun) return log('dry run: stopping before Accept');
-      let li = findOffer(best); if (!li) return log('offer vanished just before Accept');
-      if (!/CALCULATION/i.test(li.innerText)) { li.querySelector('button').click(); await human(700, 1200); li = findOffer(best); }
+      if (opts.dryRun) { await closeOffer(best); return stop('dry run: stopping before Accept', 'dry'); }
       await human(900, 1800);
-      li = findOffer(best);
-      const acc = buttonIn(li, /^Accept$/);
-      if (!acc || acc.disabled) return log('offer no longer acceptable');
-      acc.click();
-      const all = acceptsLog(); all.push(Date.now()); save('accepts', all);
-      if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i), 12000)) return alarm('Accept clicked but the job did not show up - check Your contracts');
-      if (await dispatch(best)) log('dispatched: ' + best.route + ' (predicted delivery ' + best.delivery.toFixed(0) + ' min)');
+      const acc = buttonIn(findOffer(best), /^Accept$/);
+      if (!acc || acc.disabled) return stop('offer no longer acceptable', 'retry');
+      acc.click(); lastAccept = Date.now();
+      const all = acceptsLog(); all.push(lastAccept); save('accepts', all);
+      if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i), 12000)) { alarm('Accept clicked but the job did not show up - check Your contracts'); return 'stopped'; }
+      if (!await dispatch(best)) return 'stopped';
+      prevFree = freeVehicles() ?? 0;
+      return stop('dispatched: ' + best.route + ' (predicted delivery ' + best.delivery.toFixed(0) + ' min)', 'dispatched');
     } catch (e) {
       alarm('error: ' + e.message + (waitingJobs().length ? ' - a job is WAITING, send a truck' : ''));
+      return 'stopped';
     } finally { busy = false; render(); }
   }
 
-  // ================================================================== auto mode (OFF by default, slow, capped)
-  let autoTimer = null;
-  function scheduleAuto() {
-    clearTimeout(autoTimer); if (!auto) return;
-    autoTimer = setTimeout(async () => { if (auto && !busy && onContracts()) await runBest(); scheduleAuto(); }, S.autoEverySec * 1000 * jitter(0.7, 1.3));
+  // one accept after the other, at human pace, until no truck is free or nothing is worth taking
+  let filling = false, stopFill = false;
+  async function fill() {
+    if (filling || busy) return;
+    filling = true; stopFill = false; render();
+    try {
+      for (let retries = 0; !stopFill && retries < 3;) {
+        if (!onContracts() || !(freeVehicles() > 0)) break;
+        const wait = S.minGapSec * 1000 - (Date.now() - Math.max(0, ...acceptsLog()));
+        if (wait > 0) await sleep(wait + jitter(500, 4000));
+        if (stopFill) break;
+        const res = await runBest();
+        if (res === 'retry') retries++; else if (res !== 'dispatched') break;
+        await human(2000, 5000);
+      }
+    } finally { filling = false; render(); }
   }
-  function toggleAuto() { auto = !auto; log('auto mode ' + (auto ? 'ON (every ~' + S.autoEverySec + ' s, max ' + S.maxPerHour + '/h)' : 'OFF')); scheduleAuto(); render(); }
+
+  // ================================================================== watching + auto mode (OFF by default, capped)
+  // Looking at the list only reads the page. Offers are opened only when a truck came free or a new offer appeared.
+  let prevFree = 0, seen = new Set();
+  function watch() {
+    if (!onContracts()) return render();
+    if (busy) return;
+    scan();
+    const free = freeVehicles() ?? 0, fresh = ranked.filter(o => !seen.has(o.key)).length;
+    if (free > prevFree) freed++;
+    const go = LOGIC.triggers(prevFree, free, fresh);
+    prevFree = free; seen = new Set(ranked.map(o => o.key));
+    if (auto && go && !filling) fill();
+  }
+  function toggleAuto() { auto = !auto; if (!auto) stopFill = true; log('auto ' + (auto ? 'ON: fills idle trucks when one comes free or a new offer appears' : 'OFF')); render(); if (auto) fill(); }
 
   // ================================================================== UI
   const box = document.createElement('div');
@@ -294,14 +345,14 @@
   let mini = load('mini', false);
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const btn = (a, t) => '<a href="#" data-a="' + a + '" style="color:#111;border:1px solid #111;padding:1px 5px;margin-right:3px;text-decoration:none;display:inline-block;margin-bottom:2px">' + t + '</a>';
-  const cfgHtml = () => '<div style="border-top:1px solid #111;margin-top:4px;padding-top:4px">' + ['minPerMin', 'minProfit', 'minSpare', 'maxTrucks', 'minCondition', 'minGapSec', 'autoEverySec', 'maxPerHour', 'maxPerDay'].map(k => '<label style="display:inline-block;width:48%">' + k + '<br><input data-k="' + k + '" value="' + S[k] + '" style="width:80px"></label>').join('') + '</div>';
+  const cfgHtml = () => '<div style="border-top:1px solid #111;margin-top:4px;padding-top:4px">' + ['minPerMin', 'minProfit', 'reserveTrucks', 'idleMinPerMin', 'idleMinProfit', 'minSpare', 'maxTrucks', 'minCondition', 'minGapSec', 'checkEverySec', 'maxReads', 'maxPerHour', 'maxPerDay'].map(k => '<label style="display:inline-block;width:48%">' + k + '<br><input data-k="' + k + '" value="' + S[k] + '" style="width:80px"></label>').join('') + '</div>';
   function render() {
     if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // don't wipe a setting being typed
     const a = acceptsLog(), hour = a.filter(t => Date.now() - t < 36e5).length;
     let h = '<div style="display:flex;justify-content:space-between;font-weight:700"><span>Dispatch Advisor v' + VERSION + '</span><span><a href="#" data-a="mini" style="color:#111">' + (mini ? '+' : '–') + '</a></span></div>';
     if (!mini) {
-      h += '<div style="margin:4px 0">free trucks: ' + (freeVehicles() ?? '?') + ' · accepts ' + hour + '/' + S.maxPerHour + ' h, ' + a.length + '/' + S.maxPerDay + ' d' + (busy ? ' · <b>working…</b>' : '') + '</div>';
-      h += '<div style="margin-bottom:4px">' + btn('scan', 'Rescan') + btn('deep', 'Deep scan') + btn('best', 'Accept best') + btn('auto', 'Auto: ' + (auto ? 'ON' : 'off')) + btn('check', 'Self-check') + btn('cfg', 'Settings') + '</div>';
+      h += '<div style="margin:4px 0">free trucks: ' + (freeVehicles() ?? '?') + ' · accepts ' + hour + '/' + S.maxPerHour + ' h, ' + a.length + '/' + S.maxPerDay + ' d' + (busy || filling ? ' · <b>working…</b>' : '') + '</div>';
+      h += '<div style="margin-bottom:4px">' + btn('scan', 'Rescan') + btn('deep', 'Deep scan') + btn('best', 'Accept best') + btn('fill', filling ? 'Stop' : 'Fill idle trucks') + btn('auto', 'Auto: ' + (auto ? 'ON' : 'off')) + btn('check', 'Self-check') + btn('cfg', 'Settings') + '</div>';
       h += ranked.slice(0, 6).map((o, i) => {
         const reason = passes(o), ok = !reason;
         return '<div style="border-top:1px solid #ccc;padding:2px 0;' + (ok ? '' : 'color:#777') + '">' + (i + 1) + '. <b>' + o.score.toFixed(1) + '/min</b> ' + (o.deep ? 'EUR ' + o.profit.toFixed(0) + ' · ' + o.spare.toFixed(0) + ' min spare' : '~EUR ' + o.estProfit.toFixed(0) + ' (est.)') + (o.express ? ' · EXPRESS' : '') + '<br>' + o.units + 'p · ' + o.km + ' km · ' + esc(o.route).slice(0, 48) + (ok ? '' : ' <i>[' + reason + ']</i>') + '</div>';
@@ -319,14 +370,14 @@
     else if (k === 'scan') scan();
     else if (k === 'deep') deepScan();
     else if (k === 'best') runBest();
+    else if (k === 'fill') { if (filling) { stopFill = true; log('stopping after this job'); } else fill(); }
     else if (k === 'auto') toggleAuto();
     else if (k === 'check') selfCheck();
     else if (k === 'cfg') { window.__plaCfg = !window.__plaCfg; render(); }
   });
   box.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; const v = parseFloat(e.target.value); if (!isNaN(v)) { S[k] = v; save('settings', S); log('saved ' + k + ' = ' + v); } });
 
-  // passive refresh: re-read the list rows (no clicking) every 15 s while the Contracts tab is open
-  setInterval(() => { if (!busy && onContracts()) scan(); else render(); }, 15000);
-  window.__plaAdvisor = { version: VERSION, scan, deepScan, runBest, selfCheck, settings: S, passes, PARSE, get ranked() { return ranked; } };
+  setInterval(watch, Math.max(10, S.checkEverySec) * 1000); // reads the page only
+  window.__plaAdvisor = { version: VERSION, scan, deepScan, runBest, fill, stop: () => { stopFill = true; }, selfCheck, settings: S, passes, PARSE, get ranked() { return ranked; }, get filling() { return filling; } };
   setTimeout(() => { if (onContracts()) scan(); else render(); }, 1500);
 })();
