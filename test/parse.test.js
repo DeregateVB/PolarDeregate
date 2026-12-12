@@ -82,7 +82,7 @@ test('expiry and offer key', () => {
 
 test('a contract is matched by route, pay and pallets', () => {
   const item = '12 pallets · General cargo €592.35 Warehouse near Gelsenkirchen → Lidl Under way · due in 36 minutes';
-  const o = { route: 'Warehouse near Gelsenkirchen → Lidl', units: 12, pay: 592.35 };
+  const o = { route: 'Warehouse near Gelsenkirchen → Lidl', units: 12, unit: 'pallets', pay: 592.35 };
   assert.strictEqual(PARSE.sameJob(item, o), true);
   assert.strictEqual(PARSE.sameJob(item, { ...o, pay: 600 }), false);
   assert.strictEqual(PARSE.sameJob(item, { ...o, units: 11 }), false);
@@ -217,10 +217,11 @@ test('bus service minutes only count 06:00-22:00', () => {
   assert.strictEqual(PLAN.serviceMinutes(0, 1440), 960);
 });
 
-test('only idle cargo trucks count as free', () => {
-  assert.strictEqual(PLAN.idleCargoTrucks(['Stoltra Cityliner #10', 'Stoltra Stadtbus #17', 'Stoltra Kiesel #16', 'Velmar Pendlerbus #18']), 1);
-  assert.strictEqual(PLAN.idleCargoTrucks(['Stoltra Stadtbus #17']), 0);
+test('idle vehicles are counted by what they carry; buses are not', () => {
+  assert.deepStrictEqual(PLAN.idleByUnit(['Stoltra Cityliner #10', 'Stoltra Stadtbus #17', 'Stoltra Kiesel #16', 'Velmar Pendlerbus #18']), { pallets: 1, t: 1 });
+  assert.deepStrictEqual(PLAN.idleByUnit(['Stoltra Stadtbus #17']), { pallets: 0, t: 0 });
 });
+
 
 test('bus interval tuning', () => {
   const t = (interval, prevRate = null, dir = -1) => ({ interval, prevRate, dir });
@@ -260,4 +261,14 @@ test('no function is declared twice (the later one would silently replace the ea
   const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map(m => m[1]);
   assert.ok(names.length > 20);
   assert.deepStrictEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});
+
+test('bulk offer: tonnes, 10 t tippers, matched in Your contracts and in the picker', () => {
+  const o = PARSE.offer(fx('offer-row-bulk.txt'));
+  assert.deepStrictEqual([o.units, o.unit, o.cargo, o.pay, o.express, o.trucks], [9, 't', 'Bulk', 412.16, true, 1]);
+  assert.strictEqual(PARSE.offer(fx('offer-row-bulk.txt').replace('9 t ·', '31 t ·')).trucks, 4);
+  assert.strictEqual(PARSE.calc(fx('offer-expanded-bulk.txt')).profit, 341.41);
+  assert.deepStrictEqual(PARSE.cover(fx('picker-bulk.txt')), { sent: 9, need: 9 });
+  assert.strictEqual(PARSE.sameJob(fx('picker-bulk.txt'), o), true);
+  assert.strictEqual(PARSE.sameJob(fx('picker-bulk.txt'), { ...o, unit: 'pallets' }), false);
 });

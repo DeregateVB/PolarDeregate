@@ -27,5 +27,5 @@
 ## Later ideas
 - Market/gravel, maintenance, buses, loans.
 - Chain contracts: dispatch a RETURNING truck to the next pickup only if the picker row proves it arrives in time (and it has no route departure first).
-- Bulk (tipper) and refrigerated offers once a free vehicle can carry them.
+- Refrigerated offers once a reefer exists. (Bulk: done in 0.10.0; watch the first bulk job the script takes itself.)
 - Explore other pages in a NEW browser tab: loading another page in tab "seed" removes the running script.

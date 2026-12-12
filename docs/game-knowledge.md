@@ -105,3 +105,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Route list: a named route shows its name on its own line above `Route N`; the edit heading is just `Edit Route N`.
 - Cargo filter chips also hide recurring contracts and offers; headings then read `RECURRING OFFERS 1 / 4`. Departures: set `input[type=time]`, press `Add departure`.
 - PLA routes built by the script on Dec 12: 8 Holz (#5), 9 Moers (#6), 10 Duisburg (#7), 11 Tankport Bottrop (#13 #14), 12 Zons (#8), 13 Netto (#15). Lap times 34-48 min. #9-#12 are on no route.
+
+## Bulk jobs (checked live Dec 12)
+- Offer rows and the Calculation block read like general cargo, in tonnes ("9 t · Bulk"). Picker summary: "1 vehicle · 9 t of 9 t". A Stoltra Kiesel carries 10 t; offers seen: 7-31 t (1-4 tippers).
+- General cargo, bulk and refrigerated offers share one slot limit (19 with depots at 12 + 11 vehicles), so offers we cannot serve block slots until they expire.
+- The footer's free list leaves out a tipper on a route; the picker shows it as "cannot go - on a route".
+- Offer and contract lists have cargo filter chips (`aria-pressed`); none pressed or all pressed shows everything.
+- One bulk job accepted and dispatched by hand (tipper #19); the script's own bulk accept has not run live yet.

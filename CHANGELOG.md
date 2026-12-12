@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.0 - 2026-12-12
+- Jobs button takes bulk jobs too and sends tippers (Stoltra Kiesel, 10 t, up to 4 per job); box trucks and tippers are counted separately. A cargo filter that hides general cargo or bulk is switched back on.
+
 ## 0.9.1 - 2026-12-12
 - Fixed: since 0.9.0 the recurring button could not create or repair night routes or accept recurring offers ("find is not a function"): the bus line editor had the same function name as the route editor and replaced it.
 

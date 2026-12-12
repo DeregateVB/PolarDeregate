@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.9.1
+// @version      0.10.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.9.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.10.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -29,6 +29,9 @@
     if (se) { m += +se[1] / 60; hit = true; }
     return hit ? m : null;
   }
+  // one-off jobs: which cargo each unit is, and which of our vehicles carry it
+  const CARGO = { pallets: { name: 'General cargo', size: 15, maxTrucks: 2 }, t: { name: 'Bulk', size: 10, maxTrucks: 4 } };
+  const VEHICLES = { 'Stoltra Cityliner': 'pallets', 'Stoltra Kiesel': 't' };
   const PARSE = {
     // collapsed offer row, whitespace-collapsed:
     // "13 pallets · General cargo €187.61 STANDARD Industrial site near Schwelm → Aleppo 6.7 km · deliver within 52 min €27.84/km Expires in 12 minutes"
@@ -36,10 +39,11 @@
       const m = t.match(/(\d+)\s+(pallets|t)\b\s*·\s*(.+?)\s+€\s*([\d,]+(?:\.\d+)?)\s+(STANDARD|EXPRESS)\s+(.+?)\s+([\d.]+)\s*km\s*·\s*deliver within\s+(.+?)\s+€[\d.,]+\/km/i);
       if (!m) return null;
       const o = { units: +m[1], unit: m[2], cargo: m[3], pay: parseFloat(m[4].replace(/,/g, '')), express: /express/i.test(m[5]), route: m[6], km: parseFloat(m[7]), deadline: dur(m[8]) };
-      o.trucks = Math.ceil(o.units / 15);
+      const size = CARGO[o.unit].size;
+      o.trucks = Math.ceil(o.units / size);
       // Quick estimate from the row alone: loading+unloading = 2*(5+pallets)*0.6 min (Depot 1), driving ~5 km/min,
       // ~25 km empty approach, running cost ~0.55 EUR/km incl. ~60 km of empty legs.
-      const load = 2 * (5 + Math.min(o.units, 15)) * 0.6, drive = (o.km + 25) / 5;
+      const load = 2 * (5 + Math.min(o.units, size)) * 0.6, drive = (o.km + 25) / 5;
       o.estProfit = o.pay - 0.55 * (o.km + 60) * o.trucks;
       o.estMin = load + drive;
       o.score = o.estProfit / (o.estMin * o.trucks);
@@ -58,9 +62,9 @@
     // "Expires in 56 seconds" / "Expires in 12 minutes" -> minutes
     expires(t) { const m = t.match(/Expires in\s+(\d+)\s*(second|minute|hour)/i); return m ? +m[1] * ({ second: 1 / 60, minute: 1, hour: 60 })[m[2].toLowerCase()] : null; },
     // is this contract list item (waiting / picker / under way) the job made from offer o? Routes repeat, so pay and pallets must match too.
-    sameJob(t, o) { const u = t.match(/(\d+)\s+pallets\b/); return t.includes(o.route) && !!u && +u[1] === o.units && money(t) === o.pay; },
+    sameJob(t, o) { const u = t.match(/(\d+)\s+(pallets|t)\b/); return t.includes(o.route) && !!u && +u[1] === o.units && u[2] === o.unit && money(t) === o.pay; },
     // vehicle picker summary: "1 vehicle · 12 pallets of 12 pallets · first pickup in 4 min 52 s"
-    cover(t) { const m = t.match(/(\d+)\s+pallets of (\d+)\s+pallets/i); return m ? { sent: +m[1], need: +m[2] } : null; },
+    cover(t) { const m = t.match(/(\d+)\s+(pallets|t) of (\d+)\s+\2\b/i); return m ? { sent: +m[1], need: +m[3] } : null; },
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
   };
 
@@ -259,9 +263,9 @@
     return { keep, pause, create: null };
   }
 
-  // entries of the game's "vehicles free for a job" list that are trucks we can send; buses and tippers are not
-  const idleCargoTrucks = names => names.filter(n => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #\d+$/); return !!m && !!NIGHT.capacity[m[1]]; }).length;
-  const PLAN = { planLines, idleCargoTrucks, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  // entries of the game's "vehicles free for a job" list, counted by what they carry; buses are not counted
+  const idleByUnit = names => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #\d+$/), u = m && VEHICLES[m[1]]; if (u) c[u]++; return c; }, { pallets: 0, t: 0 });
+  const PLAN = { planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -269,7 +273,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, maxTrucks: 2, cargo: 'General cargo', minCondition: 30, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -302,17 +306,17 @@
   const panel = () => [...document.querySelectorAll('[role=tabpanel]')].find(e => e.offsetParent !== null);
   const onContracts = () => { const p = panel(); return !!p && /CONTRACT OFFERS/i.test(p.innerText); };
   // The footer number includes buses, so open its list (screen only, no server request) and count the trucks.
-  let idle = 0;
+  let idle = { pallets: 0, t: 0 };
   async function idleTrucks() {
     const button = () => [...document.querySelectorAll('button')].find(b => /\d+\s+vehicles?\s+free for a job/i.test(txt(b)));
     const b = button();
-    if (!b || /^0\s/.test(txt(b))) return idle = 0;
+    if (!b || /^0\s/.test(txt(b))) return idle = idleByUnit([]);
     const names = () => [...button().parentElement.querySelectorAll('li')].map(txt);
     const opened = b.getAttribute('aria-expanded') !== 'true';
     if (opened) b.click();
     const list = await waitFor(() => names().length && names(), 3000);
     if (opened && button().getAttribute('aria-expanded') === 'true') button().click();
-    return idle = list ? idleCargoTrucks(list) : 0;
+    return idle = idleByUnit(list || []);
   }
   const offerItems = () => {
     const p = panel(); if (!p) return [];
@@ -320,6 +324,18 @@
   };
   const rowOfOffer = li => PARSE.offer(txt(li.querySelector('button')));
   const findOffer = o => offerItems().find(li => { const r = rowOfOffer(li); return !!r && r.key === o.key; });
+  // a cargo filter left on would hide jobs: show general cargo and bulk in the offers and in your contracts
+  const cargoChips = title => { const p = panel(); return !p ? [] : [...p.querySelectorAll('button[aria-pressed]')].filter(b => {
+    if (!/^(General cargo|Bulk|Refrigerated)\s*\d+$/.test(txt(b))) return false;
+    let e = b; while (e && !e.querySelector('h2')) e = e.parentElement;
+    return !!e && title.test(txt(e.querySelector('h2')));
+  }); };
+  async function showCargo() {
+    for (const title of [/^CONTRACT OFFERS/i, /^YOUR CONTRACTS/i]) {
+      const hidden = () => { const c = cargoChips(title), on = b => b.getAttribute('aria-pressed') === 'true'; return c.some(on) ? c.find(b => !on(b) && /^(General cargo|Bulk)/.test(txt(b))) : null; };
+      for (let n = 0; n < 2 && hidden(); n++) await click(hidden, false);
+    }
+  }
   const jobItems = () => [...(panel() || document).querySelectorAll('li')];
   const waitingJobs = () => jobItems().filter(l => /Waiting for a vehicle/i.test(l.innerText));
   const pickers = () => jobItems().filter(l => /Which vehicles\?/i.test(l.innerText));
@@ -352,11 +368,14 @@
     return true;
   }
   // any job that makes money and arrives on time is good enough: a parked truck earns nothing
-  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !blockOneOff(berlinMinutes(new Date()), o.delivery, hasNight());
+  // night routes only use box trucks, so a tipper job never collides with them
+  const nightBlocks = (o, delivery) => o.unit === 'pallets' && blockOneOff(berlinMinutes(new Date()), delivery, hasNight());
+  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !nightBlocks(o, o.delivery);
   function worthOpening(o, free) {
-    if (o.cargo.toLowerCase() !== S.cargo.toLowerCase() || o.trucks > S.maxTrucks || o.trucks > free) return false;
+    const kind = CARGO[o.unit];
+    if (o.cargo.toLowerCase() !== kind.name.toLowerCase() || o.trucks > kind.maxTrucks || o.trucks > free[o.unit]) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
-    if (blockOneOff(berlinMinutes(new Date()), o.estMin * 0.7, hasNight())) return false;
+    if (nightBlocks(o, o.estMin * 0.7)) return false;
     const e = book.get(o.key);
     if (!e) return o.estProfit > -60;
     return good(o) || freed > e.freed;
@@ -948,24 +967,25 @@
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
     if (!runDay || !onContracts()) return;
+    await showCargo();
     if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
     scan();
     if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
-    const free = await idleTrucks();
-    if (free > prevFree) freed++;
-    prevFree = free;
-    if (!free) return say('All trucks are busy');
+    const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
+    if (total > prevFree) freed++;
+    prevFree = total;
+    if (!total) return say('All trucks are busy');
     const a = acceptsLog();
     if (a.length >= S.maxPerDay || a.filter(t => Date.now() - t < 36e5).length >= S.maxPerHour) return say('Safety limit reached, waiting');
-    say(free + ' truck(s) free, choosing a job');
+    say(who + ', choosing a job');
     const best = await pickBest(free);
-    if (!best) return say(free + ' truck(s) free, no job right now that pays and arrives on time');
+    if (!best) return say(who + ', no job right now that pays and arrives on time');
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) return;
     lastAccept = Date.now();
     a.push(lastAccept); save('accepts', a);
     if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) return alarm('Accept clicked but the job did not show up - check Your contracts');
     if (!await dispatch(best)) return;
-    prevFree = await idleTrucks();
+    const left = await idleTrucks(); prevFree = left.pallets + left.t;
     log('Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
     return true;
   }
@@ -1025,7 +1045,7 @@
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the bus logic: reads, fills the editor and cancels it
     bus: async () => { if (busy) return null; busy = true; try { const done = await bus(true); return { done, note: busNote, warn: busWarn }; } finally { busy = false; } },
-    peek: async () => { if (busy) return null; busy = true; try { const b = await pickBest(await idleTrucks()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
+    peek: async () => { if (busy) return null; busy = true; try { await showCargo(); const b = await pickBest(await idleTrucks()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
   };
   attach();
   render();
