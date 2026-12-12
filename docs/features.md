@@ -15,7 +15,7 @@ Keep it up to date with every change. Current version: 0.15.0.
 **Does:** counts idle trucks (not buses), opens the best-looking offers to read the real calculation, accepts one that pays and arrives on time, sends trucks, repeats. General cargo with box trucks (15 pallets, max 2), bulk with tippers (10 t, max 4).
 **Choosing:** any profitable on-time job is good enough; ranked by profit per delivery minute and truck. Skips trucks below 30 % condition. Keeps day jobs clear of tonight's departures.
 **Limits:** max 40/h and 500/day (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
-**Open:** taking a bulk job itself has not been watched live.
+**Seen live:** bulk job with two tippers sent Dec 12 17:11.
 
 ## Recurring (button)
 **Intention:** earn overnight while the player sleeps, without using trucks by day.

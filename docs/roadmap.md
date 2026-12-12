@@ -8,6 +8,7 @@ Add:
 4. National recurring is unlocked (reputation 657, needs 500): night logic has no distance cap and ranks long runs first; decide together with service.
 5. Bulk recurring for tippers at night (today general cargo only).
 6. Offer bottleneck: bulk offers clog shared slots (11 of 15), box trucks idle 55 %, tippers 14 %: advisor should count the freed slots when judging a tipper.
+7. Stop only acts in the tab where it is pressed: a waiting tab saves the switch, the running tab never re-reads it (flags are read once when a tab takes over). Seen Dec 12: the previous chat's hidden pane kept running jobs while the new pane showed "Waiting: it already runs in another tab" (state() there says jobs: true).
 Remove / merge:
 - Advisor's own buyer comparison (different drive model than the routes button, can contradict it); share one reading pass between advisor and routes.
 - Routes: check the 6 h hold BEFORE probing buyers in the editor (saves requests).
