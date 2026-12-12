@@ -4,6 +4,11 @@
 - Offer ranking by profit per truck-minute from the exact Calculation block, one-click Accept + dispatch, slow optional auto mode with hard caps.
 - Parsers isolated in one block with unit tests + fixtures; self-check button; auto mode switches itself off if offer rows can't be read.
 
+## First thing next session
+- v0.2.0 passes the unit tests but has NOT been run in the live game yet (v0.1.0 was). Paste it into the Contracts page and run `__plaAdvisor.selfCheck()` and `__plaAdvisor.runBest({dryRun:true})` before anything else.
+- Compare predicted vs actual delivery of the three Dec 12 test jobs (Oberhausen->Handelshof 36:48, Gelsenkirchen->Lidl ~38.6 min, Isenbuegel->Aldi 38 min) in /play/fleet/trips?view=list.
+- 3 gravel market test listings (10 t each at 12.60 / 14.76 / 18.90) may still be open: check /play/market.
+
 ## Next: truck state memory (user requirement)
 Every dispatched truck changes what is available for the next contract: the next-nearest truck may be farther away, in the other
 depot (slower loading: x0.81 vs x0.6), or on a route departure. So:
