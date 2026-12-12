@@ -441,3 +441,24 @@ test('advisor: more tippers are judged from the bulk offers', () => {
   assert.match(tipper({ pool: bulkPool.slice(0, 3), perHour: 12, tippers: 2 }).why, /still collecting/);
   assert.match(tipper({ pool: bulkPool, perHour: 12, tippers: null }).why, /not counted/);
 });
+
+test('night timetable: free slots per truck and sharing a truck between routes', () => {
+  const routes = [{ id: 8, trucks: [5], departures: [30, 115], lap: 44 }];
+  const night = PLAN.simulate(routes);
+  assert.deepStrictEqual(night.missed, []);
+  assert.deepStrictEqual(PLAN.freeSlots(night.busy[5]), [[74, 115], [159, 345]]);
+  // truck 5 is on a route already but free after 02:39: it can take another contract
+  const p = PLAN.planNight(30, 40, [5], routes);
+  assert.ok(p && p.trucks[0] === 5);
+  const both = PLAN.simulate([...routes, { id: 99, trucks: p.trucks, departures: p.departures, lap: 46 }]);
+  assert.deepStrictEqual(both.missed, []);
+  assert.strictEqual(PLAN.planNight(150, 44, [5], routes), null, 'night full');
+  // the lowest-numbered ready truck goes first, so a departure can lose its truck
+  assert.deepStrictEqual(PLAN.simulate([{ id: 1, trucks: [5, 6], departures: [30], lap: 100 }, { id: 2, trucks: [5], departures: [40], lap: 30 }]).missed, ['2@40']);
+});
+test('night timetable: the routes beside a truck in the editor', () => {
+  const routes = [{ number: 8, name: 'PLA Holz' }, { number: 1, name: null }, { number: 11, name: 'PLA Holz Nord' }];
+  assert.deepStrictEqual(PLAN.usage('PLA Holz NordPLA Holz', routes), { on: [11, 8], clean: true });
+  assert.deepStrictEqual(PLAN.usage('', routes), { on: [], clean: true });
+  assert.strictEqual(PLAN.usage('In service', routes).clean, false);
+});

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.0 - 2026-12-12
+- Recurring builds a timetable of every truck's night (route departures, lap times, ticked trucks, "lowest-numbered ready truck goes"). A truck already on a route can take another contract in its free time. A contract is accepted only if no other departure loses its truck; a departure without a truck shows in red and the route is repaired. The log line "Night free:" lists each box truck's free slots.
+
 ## 0.17.3 - 2026-12-12
 - Every button (and "check now") gets to its starting point itself: leaves other game pages, closes route or line editors and vehicle pickers, opens the Contracts list, resets the depot filter. After a press at once; later only when you have not clicked, typed or scrolled for 1 min (5 min with an editor or picker open).
 - New night routes are planned with the lap time the route editor shows, not only the estimate.

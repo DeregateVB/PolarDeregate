@@ -23,6 +23,7 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 | Contract renewed, same pickup and drop-off | Resumes the paused `PLA` route, fixes departures if the amount changed |
 | Route deleted or never saved | Creates it again on the next pass |
 | One departure sends only one truck | One departure per truck load; checks departures x trucks, not just trucks |
+| Truck on two routes | Simulated with the game's rule (lowest-numbered ready truck); a departure left without a truck shows red and blocks new accepts |
 | Not enough free trucks or night too short | Offer is not accepted; an uncovered contract shows in red and blocks new accepts |
 | Route truck busy on a day job at departure | Picker drops trucks marked "back after its next departure"; no day job that is not home by 00:30 |
 | Worn or workshop truck | Day jobs skip trucks below 30 %; see Open for the night |
@@ -41,6 +42,7 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 | Runaway | Max 6 night accepts a day; Terminate, coins, Sell, Buy, Upgrade can never be clicked |
 
 ## Open (not solvable or not yet proven)
+- Sharing a truck between routes is unproven live (0.18.0): check the first night in the ledger.
 - National offers (seen Dec 12: 184 and 368 km, EUR 6,000-15,700 a day): the drive from the depot to the pickup is not known before accepting, and the editor offers contract stops only after accepting, so the real lap cannot be checked first. Short at a period end costs 0.5 x unit pay; terminating costs one period. User asked on Dec 12 whether to limit the distance.
 - A truck below 50 % goes to the workshop when it gets home and may miss a departure; there is no spare truck per route.
 - Game server maintenance or a game update at night can stop the routes.
