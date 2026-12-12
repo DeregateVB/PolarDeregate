@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.20.0.
+Keep it up to date with every change. Current version: 0.21.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -22,6 +22,8 @@ Keep it up to date with every change. Current version: 0.20.0.
 **Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`.
 **Recovery (v0.16.0):** waiting jobs are sent after 60 s; errors are retried, not fatal.
 **Live (Dec 12 17:46):** #6 serviced by the jobs button at 39 % for EUR 765.50 (42 min, page shows "In service until ..."), next pass said "#6 is in the workshop", jobs went on. **Not run live:** the other 0.16.0 recovery paths (waiting job without a truck, retry after an error).
+
+**Offer log (v0.21.0, user Dec 12: research the offer flow):** intention: decide with data between truck slots and offer slots (Express or Heavy haul), depot level 4, more tippers or trailers. Each look at the list updates `localStorage['plaAdvisor.offers']` (3 days, max 2000): cargo, size, pay, km, first and last seen, how it ended (`taken` by the script, `expired`, `gone` = vanished early or accepted by hand, `unseen` = vanished while nobody looked). No requests. Only the list as a whole (not with a depot filter or unreadable rows). Summary in the Advisor's facts; `__plaAdvisor.offers(hours)` returns stats and entries. Only collects while the jobs button or the Advisor looks at the list, per browser. Not for recurring offers.
 
 ## Recurring (button)
 **Intention:** earn overnight while the player sleeps, without using trucks by day.

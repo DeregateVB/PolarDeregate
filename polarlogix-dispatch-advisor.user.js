@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.20.0
+// @version      0.21.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.20.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.21.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -630,7 +630,64 @@
     const n = unit => (list || []).filter(x => x[0] >= from && x[1] === unit).length / hours;
     return { pallets: n('pallets'), t: n('t') };
   }
-  const PLAN = { BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- offer log (pure): what appears on the offer list, what it pays, what becomes of it. Reading the page costs no request.
+  // log: { seen: last look, spans: [[from, to]] watched, list: [{key, cargo, unit, units, pay, km, express, first, last, born, expires, end}] }
+  // end: 'taken' (by us), 'expired', 'gone' (vanished early), 'unseen' (vanished while nobody was looking), null = still open
+  const OFFERS = { gapMs: 120000, keepMs: 3 * 864e5, max: 2000, slackMs: 90000 };
+  function trackOffers(log, offers, now) {
+    const prev = log && log.list ? log : { seen: 0, spans: [], list: [] };
+    const watching = now - prev.seen <= OFFERS.gapMs;
+    const spans = prev.spans.filter(s => now - s[1] < OFFERS.keepMs).map(s => s.slice());
+    if (watching && spans.length) spans[spans.length - 1][1] = now; else spans.push([now, now]);
+    const here = new Map(offers.map(o => [o.key, o]));
+    const list = prev.list.filter(e => now - e.first < OFFERS.keepMs).map(e => Object.assign({}, e));
+    for (const e of list) {
+      if (e.end) continue;
+      if (here.has(e.key)) { e.last = now; here.delete(e.key); }
+      else e.end = !watching ? 'unseen' : e.expires && now >= e.expires - OFFERS.slackMs ? 'expired' : 'gone';
+    }
+    for (const o of here.values()) list.push({ key: o.key, cargo: o.cargo, unit: o.unit, units: o.units, pay: o.pay, km: o.km, express: o.express, first: now, last: now, born: watching,
+      expires: o.expiresMin === null || o.expiresMin === undefined ? null : now + o.expiresMin * 60000, end: null });
+    return { seen: now, spans, list: list.slice(-OFFERS.max) };
+  }
+  function takeOffer(log, key) {
+    for (const e of (log && log.list) || []) if (e.key === key && (!e.end || e.end === 'gone')) e.end = 'taken';
+    return log;
+  }
+  // per kind: new per hour (only offers seen appearing), usual size and pay, and what became of them; loads = by trucks needed 1/2/3/4+
+  function offerStats(log, now, hours = 24) {
+    const from = now - hours * 36e5;
+    const watched = ((log && log.spans) || []).reduce((sum, s) => sum + Math.max(0, s[1] - Math.max(s[0], from)), 0) / 36e5;
+    const groups = {};
+    for (const e of (log && log.list) || []) {
+      if (e.last < from) continue;
+      const kind = /^bulk$/i.test(e.cargo) ? 'bulk' : /^general/i.test(e.cargo) ? 'box' : 'other';
+      (groups[kind] = groups[kind] || []).push(e);
+    }
+    const kinds = {};
+    for (const kind in groups) {
+      const all = groups[kind], size = kind === 'bulk' ? 10 : 15;
+      const count = end => all.filter(e => e.end === end).length;
+      const k = kinds[kind] = {
+        seen: all.length, perHour: watched >= 0.5 ? all.filter(e => e.born && e.first >= from).length / watched : null,
+        units: median(all.map(e => e.units)), pay: median(all.map(e => e.pay)),
+        taken: count('taken'), expired: count('expired'), gone: count('gone'), unseen: count('unseen'), open: all.filter(e => !e.end).length,
+        loads: [0, 0, 0, 0],
+      };
+      k.expiredPay = all.filter(e => e.end === 'expired').reduce((s, e) => s + e.pay, 0);
+      for (const e of all) k.loads[Math.min(4, Math.ceil(e.units / size)) - 1]++;
+    }
+    return { watched, kinds };
+  }
+  function offerLines(stats) {
+    if (stats.watched < 0.5) return ['offer log: still collecting (' + Math.round(stats.watched * 60) + ' min watched)'];
+    return ['offer log, ' + stats.watched.toFixed(1) + ' h watched:'].concat(Object.keys(stats.kinds).sort().map(kind => {
+      const k = stats.kinds[kind], ended = k.taken + k.expired + k.gone;
+      const share = n => ended ? Math.round(n / ended * 100) + ' %' : '?';
+      return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
+    }));
+  }
+  const PLAN = { trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -764,6 +821,8 @@
       const more = parsed.filter(o => o.unit === 't' && /^bulk$/i.test(o.cargo) && !known.has(o.key));
       if (more.length) save('bulk', pool.concat(more.map(o => [o.key, Date.now(), o.units, o.pay, o.km, o.deadline])).filter(x => Date.now() - x[1] < 2 * 864e5).slice(-200));
     }
+    // the offer log wants the whole list: nothing unreadable, no depot filter
+    if (parsed.length && stats.parsed === stats.rows && !filtered()) save('offers', trackOffers(load('offers', null), parsed, Date.now()));
     if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
       const e = book.get(o.key);
@@ -1617,6 +1676,7 @@
         bulk: { pool: bulkPool(), perHour: newPerHour ? newPerHour.t : count('t') * 60 / BULK.lifeMin, tippers: tippers === null ? null : Math.max(0, tippers - check.routeTippers) },
         idle: idleShare(load('idle', []), Date.now()), production: check.production, findings: check.findings,
       });
+      done.facts.push(...offerLines(offerStats(load('offers', null), Date.now())));
       done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       advice = done; save('advice', done);
       log('Advisor: ' + done.next);
@@ -1977,6 +2037,7 @@
     }
     lastAccept = Date.now();
     log('Jobs: accepted ' + dest(best.route) + ', sending');
+    save('offers', takeOffer(load('offers', null), best.key));
     a.push(lastAccept); save('accepted', a);
     if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) { book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); return log('!! Accept clicked but the job did not show up - check Your contracts'); }
     if (!await dispatch(best)) return;
@@ -2071,6 +2132,8 @@
   }
   window.__plaAdvisor = {
     version: VERSION, PARSE,
+    // the offer log of the last hours: summary and raw entries (read only)
+    offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing

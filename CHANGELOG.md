@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.21.0 - 2026-12-12
+- Offer log: while the jobs button runs, every offer is noted with size, pay and what became of it (taken by the script, ran out, vanished). It only reads the page. The Advisor shows a summary; `__plaAdvisor.offers()` gives the raw data.
+
 ## 0.20.0 - 2026-12-12
 - Paused routes are seen again: the game shows them with an icon only. Before, the script never resumed a route, never deleted an ended night route and counted a paused one as covering its contract.
 - Recurring and jobs say why an offer is not accepted (e.g. depot already at 4 of 4 recurring contracts). Accept greys out a moment after opening; the script waits for that.

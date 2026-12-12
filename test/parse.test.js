@@ -491,3 +491,26 @@ test('greyed-out Accept says why', () => {
   assert.equal(PARSE.blocked('Terms\nYour depot “Depot 1” already runs 4 of the 4 recurring contracts its level allows. Upgrade it.\nAccept'),
     'Your depot “Depot 1” already runs 4 of the 4 recurring contracts its level allows');
 });
+
+test('offer log: appears, is taken, runs out, vanishes, gap', () => {
+  const offer = (key, expiresMin, cargo = 'Bulk', units = 25) => ({ key, cargo, unit: cargo === 'Bulk' ? 't' : 'pallets', units, pay: 100, km: 10, express: false, expiresMin });
+  const t0 = 1e12, min = 60000;
+  let log = PLAN.trackOffers(null, [offer('old', 40)], t0);
+  assert.strictEqual(log.list[0].born, false);
+  log = PLAN.trackOffers(log, [offer('old', 39), offer('a', 30), offer('b', 1), offer('c', 30, 'General cargo', 9)], t0 + min);
+  assert.strictEqual(log.list.find(e => e.key === 'a').born, true);
+  log = PLAN.takeOffer(log, 'a');
+  log = PLAN.trackOffers(log, [offer('old', 38)], t0 + 2 * min);
+  const end = k => log.list.find(e => e.key === k).end;
+  assert.deepStrictEqual([end('a'), end('b'), end('c'), end('old')], ['taken', 'expired', 'gone', null]);
+  log = PLAN.trackOffers(log, [offer('d', 20)], t0 + 40 * min);
+  assert.strictEqual(end('old'), 'unseen');
+  assert.strictEqual(log.list.find(e => e.key === 'd').born, false);
+  assert.strictEqual(log.spans.length, 2);
+  const s = PLAN.offerStats(log, t0 + 40 * min);
+  assert.strictEqual(s.kinds.bulk.taken, 1);
+  assert.deepStrictEqual(s.kinds.bulk.loads, [0, 0, 4, 0]);
+  assert.deepStrictEqual(s.kinds.box.loads, [1, 0, 0, 0]);
+  assert.match(PLAN.offerLines(s)[0], /still collecting/);
+  assert.match(PLAN.offerLines({ watched: 2, kinds: s.kinds })[1], /box: |bulk: /);
+});
