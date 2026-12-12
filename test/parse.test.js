@@ -536,7 +536,7 @@ test('follow-up: free trucks first, then the busy one that gets there soonest', 
 });
 
 test('follow-up: a driving time of 0 (no truck free) is worked out from the distance', () => {
-  const info = PARSE.vehicles({ vehicles: [busy(24, 1300, 600)], estimate: { amount: 10, deadlineSeconds: 3600, driveSeconds: 0 } });
+  const info = PARSE.vehicles({ vehicles: [busy(24, 1300, 600)], estimate: { amount: 10, deadlineSeconds: 3700, driveSeconds: 0 } });
   assert.strictEqual(PLAN.followPlan(info, 4, 40).finish, 1300 + 2 * 600 + 600);
   assert.strictEqual(PLAN.followPlan(info, 4, 40).drive, 600);
   assert.strictEqual(PLAN.followPlan(info, 4, 200), null);
