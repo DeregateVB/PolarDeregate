@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.3 - 2026-12-12
+- Every button (and "check now") gets to its starting point itself: leaves other game pages, closes route or line editors and vehicle pickers, opens the Contracts list, resets the depot filter. After a press at once; later only when you have not clicked, typed or scrolled for 1 min (5 min with an editor or picker open).
+- New night routes are planned with the lap time the route editor shows, not only the estimate.
+
 ## 0.17.2 - 2026-12-12
 - The Advisor runs only on "check now". It no longer starts when a button is pressed or every 30 minutes, so it does not hold up jobs, recurring, bus or routes. Pressed while the script is busy, it runs after the current step.
 

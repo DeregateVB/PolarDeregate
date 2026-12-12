@@ -35,11 +35,13 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 | Route list half loaded | Must read the same twice |
 | Two sites with the same name | Offer skipped; editor needs exactly one matching stop |
 | Your own routes (no `PLA` prefix) | Used if they cover the contract; never edited or deleted |
-| You are in a route editor or another tab | Script pauses, does not take over |
+| You are in a route editor or another tab | Right after a button press it closes it and goes to Contracts; otherwise it waits until you have been idle 1 min (editor or picker: 5 min) |
+| Game's lap longer than the estimate | New route planned with the editor's lap; if the night is then too short, red `NO ROUTE` (the contract is already accepted) |
 | Refrigerated / bulk | Skipped (no reefer, tipper not planned) |
 | Runaway | Max 6 night accepts a day; Terminate, coins, Sell, Buy, Upgrade can never be clicked |
 
 ## Open (not solvable or not yet proven)
+- National offers (seen Dec 12: 184 and 368 km, EUR 6,000-15,700 a day): the drive from the depot to the pickup is not known before accepting, and the editor offers contract stops only after accepting, so the real lap cannot be checked first. Short at a period end costs 0.5 x unit pay; terminating costs one period. User asked on Dec 12 whether to limit the distance.
 - A truck below 50 % goes to the workshop when it gets home and may miss a departure; there is no spare truck per route.
 - Game server maintenance or a game update at night can stop the routes.
 - Renewals are only taken while the game tab is open and Start recurring is on; renewals that appear and expire at night are lost.

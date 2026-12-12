@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.17.2
+// @version      0.17.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.17.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.17.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -993,11 +993,16 @@
       try {
         await openEditor(null);
         await scheduleMode(); await setDepot(depot);
-        const free = await freeTrucks(), p = plan(c.units, lap, free.length);
+        const free = await freeTrucks();
+        let p = plan(c.units, lap, free.length);
         if (!p) continue;
         const name = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');   // unnamed = unmanaged
         setValue(name, routeName(c)); await sleep(300);
         await addStop(c.from, 'pickup'); await addStop(c.to, 'drop-off');
+        await tick([free[0].id]); await sleep(900);
+        const real = editorLap();                 // the game's own figure is exact
+        if (real) { p = plan(c.units, real, free.length); if (!p) continue; }
+        if (dry) actions.push('lap ' + c.pair + ': estimated ' + Math.round(lap) + ' min, game says ' + (real ? Math.round(real) + ' min' : 'nothing'));
         await setDepartures(p.departures);
         const chosen = free.slice(0, p.trucks);
         await tick(chosen.map(t => t.id));
@@ -1499,7 +1504,7 @@
     render(); renderAdvice();
     return done;
   }
-  async function checkNow() { if (otherTab) return; if (busy) { watchAsked = true; nextLook = 0; log('Advisor: will check after the current step'); return; } busy = true; try { await watch(); } finally { busy = false; } }
+  function checkNow() { if (otherTab) return; watchAsked = true; pressed = true; nextLook = 0; log(busy ? 'Advisor: will check after the current step' : 'Advisor: check requested'); }
 
   // ---------------------------------------------------------------- route manager: goods of our buildings
   let goodsNote = '', goodsWarn = '', goodsAt = 0;
@@ -1781,13 +1786,41 @@
     if (s.length && Date.now() - s[s.length - 1][0] < 60000) return;
     s.push([Date.now(), pallets, t, offers.filter(o => o.unit === 'pallets').length, offers.filter(o => o.unit === 't').length]); save('idle', s);
   }
+  // ---- the starting point of every button: the map with the Contracts list, nothing open, no filter
+  let touched = Date.now();                       // the last time YOU clicked, typed or scrolled (the script's clicks do not count)
+  const HOME = { idleMs: 60000, editorMs: 5 * 60000 };   // how long it leaves you alone before it takes the screen back
+  for (const type of ['pointerdown', 'keydown', 'wheel'])
+    document.addEventListener(type, e => { if (e.isTrusted && !box.contains(e.target) && !win.contains(e.target)) touched = Date.now(); }, { capture: true, passive: true });
+  const awayPage = () => [...document.querySelectorAll('a[href="/play"]')].some(a => /Back to the map/.test(a.textContent));
+  const openWork = () => !!(form() || lineForm() || pickers().length);
+  const filtered = () => !!(depotSelect() && depotSelect().value !== '');
+  const atHome = () => onContracts() && !awayPage() && !openWork() && !filtered();
+  async function goHome() {
+    for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/), false);
+    if (lineForm()) await click(() => inLine(/^Cancel$/), false);
+    if (form()) await click(() => inForm(/^Cancel$/), false);
+    ownForm = false; ownPicker = false;
+    await sleep(500);
+    if (awayPage()) await toMap();
+    if (!onContracts() && tab(/^CONTRACTS/i)) { await click(() => tab(/^CONTRACTS/i), false); await waitFor(onContracts, 8000); }
+    if (filtered()) { setValue(depotSelect(), ''); await sleep(700); }
+    return atHome();
+  }
   // one job if possible; true when a truck was sent out
   async function step() {
-    // just after a button press, bring up the Contracts list (screen only); later the script never takes over a tab
-    if (pressed && !onContracts() && !pickers().length && !form() && !lineForm() && tab(/^CONTRACTS/i)) { log('Opening the Contracts list'); await click(() => tab(/^CONTRACTS/i), false); await waitFor(onContracts, 5000); }
-    pressed = false;
-    await closePickers();
-    paused = !onContracts() ? 'Paused: open the Contracts list' : pickers().length ? 'Paused: a vehicle picker is open' : form() ? 'Paused: a route editor is open' : lineForm() ? 'Paused: a line editor is open' : '';
+    // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    const now = pressed; pressed = false;
+    paused = '';
+    if (!atHome()) {
+      // after a press it goes at once; otherwise only once you have stopped using the game
+      if (!now && !ownForm && !ownPicker && Date.now() - touched < (openWork() ? HOME.editorMs : HOME.idleMs))
+        paused = openWork() ? 'Paused: you have an editor or picker open' : 'Paused: waiting until you stop using the game';
+      else {
+        log('Going to the Contracts list');
+        if (!await goHome()) paused = 'Paused: cannot reach the Contracts list - open it by hand';
+      }
+    }
     render();
     if (paused && paused !== lastPaused) log(paused);
     lastPaused = paused;
@@ -1841,7 +1874,7 @@
         try { sent = await step(); errors = 0; alarmed = alarmed && !runDay; }
         catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
         busy = false;
-        nextLook = sent ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
+        nextLook = sent || pressed ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
       }
       await sleep(1000);
