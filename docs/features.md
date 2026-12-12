@@ -1,12 +1,13 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.18.1.
+Keep it up to date with every change. Current version: 0.19.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
 - Panel stays minimal: **four buttons** (jobs, recurring, bus, routes), no settings. New functions go under an existing button or run by themselves.
 - Starting point (user, Dec 12, 0.17.3): every button gets to the map with the Contracts list itself (`goHome`): closes editors and pickers, leaves other pages, resets the depot filter. After a press at once; afterwards only when you have been idle 1 min (5 min with an editor or picker open), so it does not fight you.
+- Both windows move by their title line (0.19.0), are kept on screen, and remember their place (`plaAdvisor.boxPos`, `advicePos`); double-click the title to reset.
 - Every action shows in the log within seconds. Silence after a press is a bug.
 - Keeps working in a background tab. Runs in one tab only.
 - Never: terminate, sell, buy, upgrade, demolish, relocate, spend coins, send goods (the `forbidden` check blocks these clicks).

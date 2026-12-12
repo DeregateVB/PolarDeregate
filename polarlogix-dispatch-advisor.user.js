@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.18.2
+// @version      0.19.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.18.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.19.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1847,7 +1847,7 @@
   function renderAdvice() {
     const open = load('adviceOpen', true), link = (id, name) => '<a href="#" data-a="' + id + '" style="color:#111;text-decoration:underline;margin-left:8px">' + name + '</a>';
     const head = t => '<div style="font-weight:700;border-top:1px solid #ccc;margin-top:5px;padding-top:3px">' + t + '</div>';
-    let h = '<div style="font-weight:700">Advisor' + (advice ? ' · ' + esc(advice.at) : '') + link('now', 'check now') + link('toggle', open ? 'hide' : 'show') + '</div>';
+    let h = '<div data-drag style="font-weight:700;cursor:move">Advisor' + (advice ? ' · ' + esc(advice.at) : '') + link('now', 'check now') + link('toggle', open ? 'hide' : 'show') + '</div>';
     if (open && !advice) h += '<div>No check yet. Press "check now".</div>';
     if (open && advice) {
       h += head('Next step') + '<div>' + esc(advice.next) + '</div>';
@@ -1998,7 +1998,7 @@
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   let shown = '', otherTab = !!navigator.locks;
   function render() {
-    let h = '<div style="font-weight:700">Dispatch Advisor v' + VERSION + '</div>';
+    let h = '<div data-drag style="font-weight:700;cursor:move">Dispatch Advisor v' + VERSION + '</div>';
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
@@ -2024,6 +2024,33 @@
     e.preventDefault();
     if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
   });
+  // both windows move by their title line; the place is remembered, a double-click on the title puts them back
+  function movable(el, key) {
+    const home = ['left', 'top', 'bottom', 'maxHeight'].map(k => [k, el.style[k]]);
+    let pos = load(key, null), from = null;
+    const place = () => {
+      if (!pos) return home.forEach(([k, v]) => { el.style[k] = v; });
+      const x = Math.max(0, Math.min(pos[0], innerWidth - el.offsetWidth)), y = Math.max(0, Math.min(pos[1], innerHeight - 30));
+      el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.bottom = 'auto';
+      if (el.style.overflow) el.style.maxHeight = Math.max(120, innerHeight - y - 10) + 'px';
+    };
+    const title = e => e.target.closest('[data-drag]') && !e.target.closest('a');
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !title(e)) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      from = [e.clientX - r.left, e.clientY - r.top, e.clientX, e.clientY];
+      try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    el.addEventListener('pointermove', e => {
+      if (!from || Math.abs(e.clientX - from[2]) + Math.abs(e.clientY - from[3]) < 3) return;
+      pos = [e.clientX - from[0], e.clientY - from[1]]; place();
+    });
+    for (const type of ['pointerup', 'pointercancel']) el.addEventListener(type, () => { if (from && pos) save(key, pos); from = null; });
+    el.addEventListener('dblclick', e => { if (title(e)) { pos = null; save(key, null); place(); } });
+    addEventListener('resize', place);
+    place();
+  }
   window.__plaAdvisor = {
     version: VERSION, PARSE,
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { setDay(false); setNight(false); setBus(false); setGoods(false); },
@@ -2043,6 +2070,8 @@
   attach();
   render();
   renderAdvice();
+  movable(box, 'boxPos');
+  movable(win, 'advicePos');
   // two tabs running at once would accept and send everything twice
   if (navigator.locks) navigator.locks.request('plaAdvisor2', loop); else loop();
 })();

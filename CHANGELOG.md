@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.0 - 2026-12-12
+- Both windows (buttons and Advisor) can be dragged by their title line. The place is remembered; double-click the title to put a window back.
+
 ## 0.18.2 - 2026-12-12
 - "recurring entries not readable": a running contract whose countdown is worded differently (suspected at a period change, wording not yet seen) is still read. The error now names the entry, or how many were expected and found.
 - A one-off Recurring error no longer stays in red for up to 10 minutes: the next check runs in full and clears it.
