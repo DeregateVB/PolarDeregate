@@ -27,3 +27,6 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - New version: reload the game page yourself and inject it (paste once as `boot`, store it in `localStorage['plaAdvisor.src']`; after a plain reload `(0,eval)(localStorage.getItem('plaAdvisor.src'))` is enough - check the panel title shows the current VERSION).
 - User rules (Dec 12): idle trucks must always be used (any job that pays and arrives on time); random pause of a few seconds, never over 5, between clicks that load the server (screen-only clicks need none); keep working while the tab is in the background; the panel stays minimal (one Start/Stop button, no extra buttons or settings).
 - Stopped until the user presses Start (the choice is remembered). Caps of 40/h and 500/day are only a runaway backstop.
+
+## When the user says they want to change chats
+Without being asked: update the overall project context (project doc `claude/START-HERE.md`), `docs/roadmap.md`, `docs/game-knowledge.md` and this file where something changed, push `main`, and say whether the script is running.
