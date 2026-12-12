@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 - 2026-12-12
+- An offer that cannot be read no longer switches the jobs button off: it is skipped and logged. The button stops only when most offers are unreadable three looks in a row (the game has changed).
+- "1 pallet" offers and distances of 1,000 km or more are now read.
+- Journal: sent jobs, warnings and errors are saved in the browser (last 500). "check now" adds jobs sent, follow-up looks and problems of the last 12 h under "Facts used"; console: `__plaAdvisor.journal(hours)`.
+- Follow-ups: offers a busy tipper can still reach are looked at first (short, near, fewer trucks); the log says why one was rejected.
+
 ## 0.23.0 - 2026-12-12
 - Night routes no longer block every box truck. Each truck is judged from the game's own figures: one on no route may work all night; a route truck may take a job if it is home 10 minutes before its route leaves. Before, all box truck jobs stopped by the clock (from 00:00 to 06:00, and earlier for jobs that would run past 00:30).
 - A truck still out when the first departure is due is not put on a route.

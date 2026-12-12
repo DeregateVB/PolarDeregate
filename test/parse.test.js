@@ -626,3 +626,38 @@ test('night planner: a truck still out at 00:30 is not put on a route', () => {
   assert.strictEqual(PLAN.awaySec({ back: 1949 }, {}, 30), 1949);
   assert.strictEqual(PLAN.awaySec({ back: null, eta: 500, handling: 600 }, { drive: 480 }, 40), 500 + 1200 + 480 + 600 + 600);
 });
+
+// ---------------- unattended running
+test('one pallet and four-figure distances are read', () => {
+  const o = PARSE.offer('1 pallet · General cargo €187.61 STANDARD A → B 1,024 km · deliver within 9 h €0.18/km Expires in 1 hour');
+  assert.deepStrictEqual([o.units, o.unit, o.km, o.trucks], [1, 'pallets', 1024, 1]);
+  assert.strictEqual(PARSE.sameJob('1 pallet · General cargo | €187.61 | A → B | Waiting for a vehicle', o), true);
+  assert.deepStrictEqual(PARSE.cover('1 vehicle · 1 pallet of 1 pallet · first pickup in 4 min'), { sent: 1, need: 1 });
+  assert.deepStrictEqual(PARSE.cover('2 vehicles · 12 t of 12 t · first pickup in 4 min'), { sent: 12, need: 12 });
+  assert.strictEqual(PARSE.job('1 pallet · General cargo\n€187.61\nA → B\nWaiting for a vehicle').unit, 'pallets');
+});
+
+test('follow-up order: offers a busy truck can still reach come first', () => {
+  const o = (name, units, km, deadline, pay) => ({ name, units, km, deadline, pay });
+  const list = [o('big far', 25, 48.6, 66, 1416), o('four trucks', 36, 29, 70, 1252), o('two trucks', 17, 29.4, 55, 700), o('one truck', 9, 5, 60, 300), o('one truck, pays more', 9, 5, 60, 400)];
+  assert.deepStrictEqual(PLAN.followOrder(list, 10).map(x => x.name), ['one truck, pays more', 'one truck', 'two trucks', 'big far', 'four trucks']);
+});
+
+test('journal: repeats collapse, size is limited, the summary counts jobs, follow-ups and problems', () => {
+  const now = 1e12;
+  let list = PLAN.addEvent([], now - 13 * 36e5, 'Sent: old', { pay: 999 });
+  list = PLAN.addEvent(list, now - 3000, 'Sent: A', { pay: 100, follow: false });
+  list = PLAN.addEvent(list, now - 2000, 'Sent: A', { pay: 100, follow: true });
+  list = PLAN.addEvent(list, now - 1000, '!! error: x');
+  list = PLAN.addEvent(list, now - 900, '!! error: x');
+  assert.strictEqual(list.length, 4);
+  const s = PLAN.journalSummary(list, [[now - 5000, 'late'], [now - 4000, 'sent'], [now - 13 * 36e5, 'pay']], now);
+  assert.deepStrictEqual([s.jobs, s.pay, s.follow, s.problems.length], [2, 200, 1, 1]);
+  assert.deepStrictEqual(s.looks, { sent: 1, late: 1, pay: 0, unread: 0 });
+  assert.match(PLAN.journalLines(s, () => '02:00')[2], /problems: 1, last 02:00 !! error: x/);
+  let full = [];
+  for (let i = 0; i < 510; i++) full = PLAN.addEvent(full, i, 'line ' + i);
+  assert.strictEqual(full.length, PLAN.JOURNAL.max);
+  for (const quiet of ['Jobs: checking X', 'Jobs: All trucks are busy', 'Jobs: 1 truck(s), 0 tipper(s) free, no job right now', 'Jobs: no follow-up for X']) assert.match(quiet, PLAN.JOURNAL.quiet);
+  for (const kept of ['Sent: A', '!! x', 'Jobs: accepted X, sending', 'Jobs: on']) assert.doesNotMatch(kept, PLAN.JOURNAL.quiet);
+});

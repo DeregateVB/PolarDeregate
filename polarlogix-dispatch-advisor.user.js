@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.23.0
+// @version      0.24.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.23.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.24.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -32,13 +32,15 @@
   // one-off jobs: which cargo each unit is, and which of our vehicles carry it
   const CARGO = { pallets: { name: 'General cargo', size: 15, maxTrucks: 2 }, t: { name: 'Bulk', size: 10, maxTrucks: 4 } };
   const VEHICLES = { 'Stoltra Cityliner': 'pallets', 'Stoltra Kiesel': 't' };
+  const unitOf = u => u === 't' ? 't' : 'pallets';        // the game writes "1 pallet"
+  const kmOf = s => parseFloat(String(s).replace(/,/g, ''));
   const PARSE = {
     // collapsed offer row, whitespace-collapsed:
     // "13 pallets · General cargo €187.61 STANDARD Industrial site near Schwelm → Aleppo 6.7 km · deliver within 52 min €27.84/km Expires in 12 minutes"
     offer(t) {
-      const m = t.match(/(\d+)\s+(pallets|t)\b\s*·\s*(.+?)\s+€\s*([\d,]+(?:\.\d+)?)\s+(STANDARD|EXPRESS)\s+(.+?)\s+([\d.]+)\s*km\s*·\s*deliver within\s+(.+?)\s+€[\d.,]+\/km/i);
+      const m = t.match(/(\d+)\s+(pallets?|t)\b\s*·\s*(.+?)\s+€\s*([\d,]+(?:\.\d+)?)\s+(STANDARD|EXPRESS)\s+(.+?)\s+([\d,.]+)\s*km\s*·\s*deliver within\s+(.+?)\s+€[\d.,]+\/km/i);
       if (!m) return null;
-      const o = { units: +m[1], unit: m[2], cargo: m[3], pay: parseFloat(m[4].replace(/,/g, '')), express: /express/i.test(m[5]), route: m[6], km: parseFloat(m[7]), deadline: dur(m[8]) };
+      const o = { units: +m[1], unit: unitOf(m[2]), cargo: m[3], pay: parseFloat(m[4].replace(/,/g, '')), express: /express/i.test(m[5]), route: m[6], km: kmOf(m[7]), deadline: dur(m[8]) };
       const size = CARGO[o.unit].size;
       o.trucks = Math.ceil(o.units / size);
       // Quick estimate from the row alone: loading+unloading = 2*(5+pallets)*0.6 min (Depot 1), driving ~5 km/min,
@@ -54,17 +56,17 @@
     },
     // expanded "Calculation" block (after opening the Pay and Deadline toggles)
     calc(t) {
-      const km = t.match(/Costs\s*·\s*([\d.]+)\s*km\s*(-?€\s*[\d,.]+)/i), pr = t.match(/Profit\s*(-?€\s*[\d,.]+)/i);
+      const km = t.match(/Costs\s*·\s*([\d,.]+)\s*km\s*(-?€\s*[\d,.]+)/i), pr = t.match(/Profit\s*(-?€\s*[\d,.]+)/i);
       const sp = t.match(/TIME\s*((?:\d+\s*(?:h|min|s)\s*)+)to spare/i), de = t.match(/Delivery\s*((?:\d+\s*(?:h|min|s)\s*)+)/i);
       if (!(km && pr && sp && de)) return null;
-      return { totalKm: +km[1], cost: -money(km[2]), profit: money(pr[1]), spare: dur(sp[1]), delivery: dur(de[1]) };
+      return { totalKm: kmOf(km[1]), cost: -money(km[2]), profit: money(pr[1]), spare: dur(sp[1]), delivery: dur(de[1]) };
     },
     // "Expires in 56 seconds" / "Expires in 12 minutes" -> minutes
     expires(t) { const m = t.match(/Expires in\s+(\d+)\s*(second|minute|hour)/i); return m ? +m[1] * ({ second: 1 / 60, minute: 1, hour: 60 })[m[2].toLowerCase()] : null; },
     // is this contract list item (waiting / picker / under way) the job made from offer o? Routes repeat, so pay and pallets must match too.
-    sameJob(t, o) { const u = t.match(/(\d+)\s+(pallets|t)\b/); return t.includes(o.route) && !!u && +u[1] === o.units && u[2] === o.unit && money(t) === o.pay; },
+    sameJob(t, o) { const u = t.match(/(\d+)\s+(pallets?|t)\b/); return t.includes(o.route) && !!u && +u[1] === o.units && unitOf(u[2]) === o.unit && money(t) === o.pay; },
     // vehicle picker summary: "1 vehicle · 12 pallets of 12 pallets · first pickup in 4 min 52 s"
-    cover(t) { const m = t.match(/(\d+)\s+(pallets|t) of (\d+)\s+\2\b/i); return m ? { sent: +m[1], need: +m[3] } : null; },
+    cover(t) { const m = t.match(/(\d+)\s+(?:pallets?|t) of (\d+)\s+(?:pallets?|t)\b/i); return m ? { sent: +m[1], need: +m[2] } : null; },
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
     // the vehicle list of an opened depot, with line breaks: "Stoltra Cityliner #6 / Box truck ... / Condition 39% / Service due"
     fleet(t) {
@@ -78,8 +80,8 @@
     // a one-off job in "Your contracts" (with line breaks), so that a waiting one can be sent; recurring ones are not ours to send
     job(t) {
       const L = String(t || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join(' ');
-      const u = all.match(/(\d+)\s+(pallets|t)\b/), route = L.find(l => l.includes(' → ')), pay = money(all);
-      return u && route && pay !== null && !/per 24 h/.test(all) ? { units: +u[1], unit: u[2], route, pay } : null;
+      const u = all.match(/(\d+)\s+(pallets?|t)\b/), route = L.find(l => l.includes(' → ')), pay = money(all);
+      return u && route && pay !== null && !/per 24 h/.test(all) ? { units: +u[1], unit: unitOf(u[2]), route, pay } : null;
     },
   };
 
@@ -674,13 +676,48 @@
   const awaySec = (t, info, km) => t.back !== null ? t.back : finishOf(t, driveOf(info, km)) + Math.round(km / FOLLOW.slowKmPerMin * 60) + ROUTE.marginSec;
   // is it still out when tonight's first departure is due (or now, during the night)?
   const outTonight = (until, now, minutes) => until > now + (minutes >= NIGHT.first && minutes < NIGHT.end ? 0 : (NIGHT.first - minutes + 1440) % 1440) * 60000;
+  // trucks that would be there in time: free ones first, then the busy ones that get there soonest
+  function followReady(info, km) {
+    const drive = driveOf(info, km);
+    return info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, drive) + FOLLOW.marginSec <= info.deadline
+      && !missesRoute(t) && !(t.onRoute && t.departIn === null))
+      .sort((a, b) => (a.busy - b.busy) || (a.eta - b.eta));
+  }
+  // which offer is worth a look: minutes left for a busy truck to get there, 12 less for every truck needed
+  const followRoom = (o, size) => o.deadline - 2 * (5 + Math.min(o.units, size)) * 0.6 - o.km / FOLLOW.kmPerMin - FOLLOW.marginSec / 60 - 12 * Math.ceil(o.units / size);
+  // hopeful ones first (by pay per truck), the rest by how little is missing
+  function followOrder(list, size) {
+    const each = o => o.pay / Math.ceil(o.units / size);
+    return [...list].sort((a, b) => {
+      const x = followRoom(a, size), y = followRoom(b, size);
+      return (y > 0) - (x > 0) || (x > 0 ? each(b) - each(a) : y - x);
+    });
+  }
+  // ---------------- journal (pure): what happened while nobody was looking. Kept in the browser, the panel only holds 12 lines
+  const JOURNAL = { max: 500, looks: 1000, quiet: /^(Jobs: (checking|follow-up\?|no follow-up|All trucks|\d+ truck)|Going to|Paused|Recurring: checking|Advisor: checking)/ };
+  function addEvent(list, t, msg, extra) {
+    const last = list[list.length - 1];
+    if (!extra && last && last.msg === msg) return list;
+    return list.concat(Object.assign({ t, msg }, extra)).slice(-JOURNAL.max);
+  }
+  // looks: [time, why no follow-up came of it: 'late', 'pay', 'unread', or 'sent']
+  function journalSummary(list, looks, now, hours = 12) {
+    const from = now - hours * 36e5, mine = list.filter(e => e.t >= from), sent = mine.filter(e => e.pay !== undefined);
+    const tally = { sent: 0, late: 0, pay: 0, unread: 0 };
+    for (const [t, why] of looks) if (t >= from && why in tally) tally[why]++;
+    return { hours, jobs: sent.length, pay: sent.reduce((n, e) => n + e.pay, 0), follow: sent.filter(e => e.follow).length,
+      problems: mine.filter(e => /^(!!|Jobs: skipping|Used a )/.test(e.msg)), looks: tally };
+  }
+  function journalLines(s, clock) {
+    const n = s.looks.sent + s.looks.late + s.looks.pay + s.looks.unread, last = s.problems[s.problems.length - 1];
+    return ['jobs sent, last ' + s.hours + ' h: ' + s.jobs + ' for EUR ' + Math.round(s.pay) + ', ' + s.follow + ' with follow-ups',
+      'follow-up looks: ' + n + ' (sent ' + s.looks.sent + ', not in time ' + s.looks.late + ', paid too little ' + s.looks.pay + ', unreadable ' + s.looks.unread + ')',
+      last ? 'problems: ' + s.problems.length + ', last ' + clock(last.t) + ' ' + last.msg : 'problems: none'];
+  }
   // Who takes the job: free trucks first, then the busy ones that get there soonest. null if the load cannot be
   // covered in time with 10 minutes to spare, or if free trucks alone would do (the normal way handles that).
   function followPlan(info, maxTrucks, km) {
-    const drive = driveOf(info, km);
-    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, drive) + FOLLOW.marginSec <= info.deadline
-      && !missesRoute(t) && !(t.onRoute && t.departIn === null))
-      .sort((a, b) => (a.busy - b.busy) || (a.eta - b.eta));
+    const drive = driveOf(info, km), ready = followReady(info, km);
     const trucks = []; let carried = 0;
     for (const t of ready) { if (carried >= info.amount || trucks.length >= maxTrucks) break; trucks.push(t); carried += t.capacity; }
     if (carried < info.amount || !trucks.some(t => t.busy)) return null;
@@ -753,7 +790,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { followReady, followRoom, followOrder, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -898,7 +935,8 @@
   }
   function scan() {
     const items = offerItems(), parsed = items.map(li => { const o = rowOfOffer(li); if (o && o.expiresMin === null) o.expiresMin = PARSE.expires(txt(li)); return o; }).filter(Boolean);
-    stats = { rows: items.length, parsed: parsed.length };
+    const odd = items.find(li => !rowOfOffer(li));
+    stats = { rows: items.length, parsed: parsed.length, odd: odd ? txt(odd.querySelector('button')).slice(0, 160) : '' };
     if (parsed.length) {
       const fresh = seen ? parsed.filter(o => !seen.has(o.key)) : [];
       if (!seen) { seen = new Set(); if (Date.now() - load('arrivalsAt', 0) > 9e5) save('arrivalsSince', Date.now()); }
@@ -1023,7 +1061,7 @@
     if (i < 0) { say('A job is waiting for a truck, sending it shortly'); return true; }
     say('Sending the waiting job to ' + dest(jobs[i].route));
     jobs[i].plan = load('follow', {})[keys[i]];
-    if (await dispatch(jobs[i])) log('Sent the waiting job: ' + jobs[i].route);
+    if (await dispatch(jobs[i])) log('Sent the waiting job: ' + jobs[i].route, { pay: jobs[i].pay, follow: !!jobs[i].plan });
     else waitingSince.set(keys[i], Date.now() + 2 * 60000);
     return true;
   }
@@ -1779,6 +1817,7 @@
     } finally { await toMap(); }
   }
   const bulkPool = () => load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] }));
+  const journal = hours => journalSummary(load('journal', []), load('followLooks', []), Date.now(), hours);
   async function watch() {
     let done = null;
     try {
@@ -1804,6 +1843,7 @@
         idle: idleShare(load('idle', []), Date.now()), production: check.production, findings: check.findings,
       });
       done.facts.push(...offerLines(offerStats(load('offers', null), Date.now())));
+      done.facts.push(...journalLines(journal(), t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })));
       done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       advice = done; save('advice', done);
       log('Advisor: ' + done.next);
@@ -2075,7 +2115,8 @@
   const logLines = [];
   const acceptsLog = () => load('accepted', []).filter(t => Date.now() - t < 864e5);
   // the activity log: one line per thing done; the same line again only gets a new time and a counter
-  function log(msg) {
+  function log(msg, extra) {
+    if (!JOURNAL.quiet.test(msg)) save('journal', addEvent(load('journal', []), Date.now(), msg, extra));
     const at = new Date().toLocaleTimeString('de-DE'), last = logLines[0];
     if (last && last.msg === msg) { last.at = at; last.n++; } else logLines.unshift({ at, msg, n: 1 });
     logLines.length = Math.min(logLines.length, 12); render();
@@ -2083,7 +2124,7 @@
   const logText = l => l.at + ' ' + l.msg + (l.n > 1 ? ' (x' + l.n + ')' : '');
   const dest = route => String(route).split(' → ').pop();
   let pressed = false, lastPaused = '';   // a button was just pressed; the pause already logged
-  let jobWarn = '', ownPicker = false, errors = 0, unreadable = 0;
+  let jobWarn = '', ownPicker = false, errors = 0, unreadable = 0, skippedRow = '';
   function say(msg) { status = msg; if (!/^(Running|Stop)|choosing a job/.test(msg)) log('Jobs: ' + msg); render(); }
   function setDay(v) { runDay = v; save('running', v); nextLook = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
@@ -2145,9 +2186,12 @@
     if (await sendWaiting()) return;
     if (Date.now() >= serviceAt) { await service(false); if (!runDay || !onContracts()) return; }
     const offers = scan();
-    unreadable = stats.parsed < stats.rows ? unreadable + 1 : 0;
-    if (unreadable >= 3) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
-    if (unreadable) return say('An offer could not be read, looking again');
+    // a single odd row is skipped; only when most rows are unreadable has the game changed
+    const bad = stats.rows - stats.parsed;
+    unreadable = bad >= 3 && bad * 2 > stats.rows ? unreadable + 1 : 0;
+    if (unreadable >= 3) return alarm(bad + ' offers could not be read - the game may have changed: ' + stats.odd);
+    if (unreadable) return say('Most offers could not be read, looking again');
+    if (bad && stats.odd !== skippedRow) { skippedRow = stats.odd; log('Jobs: skipping an offer that cannot be read: ' + stats.odd); }
     const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
     if (total > prevFree) freed++;
     prevFree = total;
@@ -2186,9 +2230,10 @@
     }
     const left = await idleTrucks(); prevFree = left.pallets + left.t;
     log(plan ? 'Sent: ' + best.route + ' (' + plan.trucks.map(t => '#' + t.num + (t.busy ? ' after its job' : '')).join(', ') + ', ' + Math.floor((plan.deadline - plan.finish) / 60) + ' min to spare)'
-      : 'Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
+      : 'Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')', { pay: best.pay, follow: !!plan });
     return true;
   }
+  const noteLook = why => save('followLooks', load('followLooks', []).concat([[Date.now(), why]]).slice(-JOURNAL.looks));
   // nothing for the free trucks: a job they cannot carry alone, with busy trucks following up (one look a minute at most)
   const passed = new Map();
   let followAt = 0;
@@ -2200,7 +2245,7 @@
       return o.unit === 't' && o.cargo.toLowerCase() === kind.name.toLowerCase() && !(o.expiresMin !== null && o.expiresMin <= 1) && Date.now() - (passed.get(o.key) || 0) > FOLLOW.againMin * 60000
         && followWorth(o, kind.size, kind.maxTrucks, free[o.unit]);
     };
-    const o = scan().filter(fits).sort((a, b) => b.pay / Math.ceil(b.units / CARGO[b.unit].size) - a.pay / Math.ceil(a.units / CARGO[a.unit].size))[0];
+    const o = followOrder(scan().filter(fits), CARGO.t.size)[0];
     if (!o) return false;
     followAt = Date.now() + FOLLOW.everySec * 1000;
     passed.set(o.key, Date.now());
@@ -2211,12 +2256,17 @@
     const info = await waitFor(() => answerFor(o, since), 8000);
     const plan = info && followPlan(info, CARGO[o.unit].maxTrucks, o.km);
     if (!plan || followProfit(o.pay, o.km, plan, o.unit) < FOLLOW.minProfit * plan.trucks.length) {
-      log('Jobs: no follow-up for ' + dest(o.route) + (info ? ', not in time or not worth it' : ', truck times not readable'));
+      const why = !info ? 'unread' : plan ? 'pay' : 'late';
+      noteLook(why);
+      log('Jobs: no follow-up for ' + dest(o.route) + (why === 'unread' ? ', truck times not readable' : why === 'pay' ? ', pays too little after driving'
+        : ', ' + followReady(info, o.km).length + ' truck(s) in time, ' + Math.ceil(info.amount / CARGO.t.size) + ' needed'));
       await closeOffer(o);
       return false;
     }
     if (!runDay || !await waitFor(() => isOpen(findOffer(o)), 4000)) return false;
-    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: plan.drive, finish: plan.finish }, info);
+    const sent = await take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: plan.drive, finish: plan.finish }, info);
+    if (sent) noteLook('sent');
+    return sent;
   }
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game
@@ -2307,6 +2357,8 @@
     version: VERSION, PARSE,
     // the offer log of the last hours: summary and raw entries (read only)
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
+    // what happened in the last hours: totals, problems and the saved log (read only)
+    journal: hours => ({ summary: journal(hours), log: load('journal', []) }),
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
