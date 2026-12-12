@@ -19,7 +19,7 @@ Keep it up to date with every change. Current version: 0.16.0.
 
 **Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`.
 **Recovery (v0.16.0):** waiting jobs are sent after 60 s; errors are retried, not fatal.
-**Not run live:** all of 0.16.0. Seen: "Service" opens a quote, "Pay EUR x and service" books it.
+**Live:** dry run Dec 12 17:50 (`service()`: fleet read, truck page opened, "would service #6"). **Not run live:** paying a service and the rest of 0.16.0. Seen: "Service" opens a quote, "Pay EUR x and service" books it.
 
 ## Recurring (button)
 **Intention:** earn overnight while the player sleeps, without using trucks by day.

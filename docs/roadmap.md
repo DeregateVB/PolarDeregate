@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Next step (Dec 12, 17:35)
-- 0.16.0 (truck service + recovery) is written, not run in the game. Auto mode blocked pressing "Service" on #6 (38.8 %, at home, set to "Reserved"): needs the user's approval in chat, or the user presses it. Then deploy, dry run `service()`, start jobs. Undo "Reserved" on #6 after service.
+- 0.16.0 (truck service + recovery): in the built-in browser, dry run ok (Dec 12 17:50). Jobs off until the user approves the first paid service (#6, EUR 765.50). Undo "Reserved" on #6 after service.
 - Jobs are off on the user's request. Old 0.15.0 copies in this browser profile are blocked by their job counter (key `plaAdvisor.accepts`).
 
 ## Feature review (Dec 12, 17:20; nothing changed in the script yet - waiting for the user's pick)
