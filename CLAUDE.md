@@ -8,9 +8,10 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
    - read pages as text (`document.querySelector('main').innerText` / the visible `[role=tabpanel]`), not with screenshots, unless the layout matters;
    - batch independent tool calls; don't re-read what is in the docs; no long recaps.
-3. Since Dec 12 the user runs the script in their own browser under Tampermonkey (README "Install"). Claude tests in the desktop built-in browser (tools `mcp__remote-devices__Claude_Browser__*`, tab "seed"). Never leave buttons on in both: everything would be accepted and sent twice; reload the built-in tab after testing. Dismiss toasts that cover the map.
+3. Since Dec 12 the user runs the script in their own browser under Tampermonkey (README "Install"). Claude tests in the desktop built-in browser (tools `mcp__remote-devices__Claude_Browser__*`, tab "seed"). Never leave buttons on in both: everything would be accepted and sent twice; after testing, stop the other buttons. Dismiss toasts that cover the map.
 
 ## Hard rules for playing
+- **End of every reply (user, Dec 12):** if the browser is not needed, leave tab "seed" on Contracts with only the **jobs** script running, so idle trucks earn while the user writes. Explore in a separate tab so it keeps running. (Skip if the user says the script runs in their own browser.)
 - Never enter passwords, never sell vehicles or buildings, never spend coins.
 - Loans are allowed (user permission, Dec 12 2026) when they clearly pay off, e.g. to afford something the user asked for. Interest is 1.5 %/day, so keep them modest, repay as soon as cash allows, and tell the user the amount taken.
 - Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Not shown yet.
