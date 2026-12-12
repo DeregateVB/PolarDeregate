@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PARSE, dur } = require('../polarlogix-dispatch-advisor.user.js');
+const { PARSE, PLAN, dur } = require('../polarlogix-dispatch-advisor.user.js');
 
 const fx = name => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8').replace(/\s+/g, ' ').trim();
 
@@ -99,4 +99,103 @@ test('panel version constant matches the @version header', () => {
   const constant = src.match(/const VERSION = '([^']+)'/)[1];
   assert.strictEqual(constant, header);
   assert.ok(src.includes("Dispatch Advisor v' + VERSION"), 'panel title must show VERSION');
+});
+
+// ---------------- recurring contracts and night routes
+const raw = name => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf8');
+const running = () => PARSE.recurring(raw('recurring-running.txt'));
+const offer = () => PARSE.recurring(raw('recurring-offer.txt'));
+
+test('running recurring contract', () => {
+  const c = running();
+  assert.strictEqual(c.running, true);
+  assert.deepStrictEqual([c.units, c.unitPay, c.from, c.to], [18, 30.15, 'Warehouse near Wekeln', 'Industrial site near Holz']);
+  assert.deepStrictEqual([c.period, c.periods, c.endsMin, c.delivered, c.onway, c.required], [2, 7, 420, 18, 0, 18]);
+});
+
+test('recurring offer, collapsed and opened', () => {
+  const o = offer();
+  assert.strictEqual(o.running, false);
+  assert.deepStrictEqual([o.units, o.periods, o.km, o.expiresMin], [75, 12, 26, 60]);
+  const open = PARSE.recurring(raw('recurring-offer.txt') + 'PAY FOR 1 PALLET\n26.037 km × €1.00 × 1.25\n€32.55\nTERMS\n12 periods of 24 h, from acceptance\nPer period: 75 pallets = €2,441.25\nAccept');
+  assert.strictEqual(open.key, o.key);
+});
+
+test('broken recurring text is null, never a half result', () => {
+  assert.strictEqual(PARSE.recurring('75 pallets per 24 h · General cargo\nsomething new'), null);
+  assert.deepStrictEqual(PARSE.count('CONTRACT OFFERS 8 / 15'), { shown: 8, total: 15 });
+  assert.deepStrictEqual(PARSE.count('RECURRING OFFERS 4'), { shown: 4, total: 4 });
+});
+
+test('route list entry', () => {
+  const r = PARSE.route(raw('route-row.txt'));
+  assert.deepStrictEqual([r.number, r.name, r.depot, r.vehicles, r.paused], [7, null, 1, 3, false]);
+  assert.deepStrictEqual(r.stops, ['Warehouse near Oberhausen', 'Warehouse near Duisburg']);
+  assert.deepStrictEqual(r.departures, [30, 40, 50]);
+  assert.strictEqual(r.lap, 38 + 27 / 60);
+  assert.strictEqual(PLAN.ours(r), false);
+  const named = PARSE.route(raw('route-row.txt').replace('Route 7', 'PLA Duisburg · Route 7'));
+  assert.strictEqual(PLAN.ours(named), true);
+});
+
+test('one departure sends one truck: the old routes did not cover their contracts', () => {
+  assert.strictEqual(PLAN.covers({ departures: [30], vehicles: 3, lap: 38 }, 38), false);
+  assert.strictEqual(PLAN.covers({ departures: [30, 40, 50], vehicles: 3, lap: 38 }, 38), true);
+  assert.strictEqual(PLAN.covers({ departures: [30, 40, 50], vehicles: 1, lap: 38 }, 38), false);
+  assert.strictEqual(PLAN.covers({ departures: [30, 80], vehicles: 1, lap: 38 }, 30), true);
+});
+
+test('a plan fits the night, skips 02:00-03:00 and never repeats a time', () => {
+  for (let units = 1; units <= 120; units++) for (const km of [5, 26, 60, 120]) for (const trucks of [1, 2, 3, 8]) {
+    const lap = PLAN.lapEstimate(km), p = PLAN.plan(units, lap, trucks);
+    if (!p) continue;
+    assert.ok(p.trucks <= trucks);
+    assert.strictEqual(p.departures.length, Math.ceil(units / 15));
+    assert.strictEqual(new Set(p.departures).size, p.departures.length);
+    assert.ok(p.departures.every(t => t >= 30 && t + lap <= 345 && !(t >= 120 && t < 180)), units + ' ' + km + ' ' + trucks);
+    assert.strictEqual(PLAN.served(p.departures, p.trucks, lap), p.departures.length);
+  }
+  assert.strictEqual(PLAN.plan(600, 60, 3), null);
+  assert.strictEqual(PLAN.plan(15, 60, 0), null);
+});
+
+test('which offers may be accepted', () => {
+  const run = [running()];
+  assert.strictEqual(PLAN.judge(offer(), run, 3).ok, true);
+  assert.strictEqual(PLAN.judge(offer(), run, 0).ok, false);
+  assert.strictEqual(PLAN.judge({ ...offer(), cargo: 'Refrigerated' }, run, 3).ok, false);
+  assert.strictEqual(PLAN.judge({ ...offer(), unit: 't' }, run, 3).ok, false);
+  assert.strictEqual(PLAN.judge({ ...offer(), to: 'Warehouse near Wekeln' }, run, 3).ok, false, 'same place name');
+  assert.strictEqual(PLAN.judge({ ...offer(), pair: run[0].pair }, run, 3).ok, false, 'already running');
+  assert.strictEqual(PLAN.judge({ ...offer(), expiresMin: 1 }, run, 3).ok, false);
+  assert.strictEqual(PLAN.judge({ ...offer(), units: 1, unitPay: 5 }, run, 3).ok, false, 'pays too little');
+});
+
+test('time rules', () => {
+  assert.strictEqual(PLAN.mayAccept(6 * 60), false, 'period would end at night after the clock change');
+  assert.strictEqual(PLAN.mayAccept(12 * 60), true);
+  assert.strictEqual(PLAN.mayAccept(23 * 60), false);
+  assert.strictEqual(PLAN.blockOneOff(12 * 60, 60, true), false);
+  assert.strictEqual(PLAN.blockOneOff(23 * 60, 60, true), true);
+  assert.strictEqual(PLAN.blockOneOff(23 * 60, 20, true), false);
+  assert.strictEqual(PLAN.blockOneOff(3 * 60, 10, true), true);
+  assert.strictEqual(PLAN.blockOneOff(3 * 60, 10, false), false);
+  assert.strictEqual(PLAN.berlinMinutes(new Date('2026-12-12T11:30:00Z')), 12 * 60 + 30);
+  assert.strictEqual(PLAN.berlinMinutes(new Date('2027-06-12T22:05:00Z')), 5);
+});
+
+test('shortfall warning, grouping, names', () => {
+  const c = running(), r = PARSE.route(raw('route-row.txt'));
+  assert.strictEqual(PLAN.atRisk(c, r, 12 * 60), false, 'already delivered');
+  assert.strictEqual(PLAN.atRisk({ ...c, delivered: 3, endsMin: 240 }, r, 12 * 60), true);
+  assert.strictEqual(PLAN.atRisk({ ...c, delivered: 0, endsMin: 1440 }, r, 12 * 60), false);
+  assert.strictEqual(PLAN.atRisk({ ...c, delivered: 0 }, undefined, 12 * 60), true);
+  assert.strictEqual(PLAN.groups([c, c])[0].units, 36);
+  assert.strictEqual(PLAN.routeName(c), 'PLA Holz');
+  assert.ok(PLAN.routeName({ to: 'A very long "name" with * signs and more text here' }).length <= 32);
+});
+
+test('dangerous buttons are never clicked, place names are not blocked', () => {
+  for (const t of ['Terminate …', 'Sell', 'Buy vehicle', 'Upgrade', 'Re-roll recurring offers', '5 Coins']) assert.strictEqual(PLAN.forbidden(t), true, t);
+  for (const t of ['Accept', 'Save route', 'Delete route', '15 pallets · General cargo Sellner → Best Buy', 'Dispatch']) assert.strictEqual(PLAN.forbidden(t), false, t);
 });

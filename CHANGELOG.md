@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-12
+- Recurring contracts: accepts profitable ones it can carry, creates night routes (00:30-05:45), repairs, resumes and removes its own `PLA` routes. See docs/failure-cases.md.
+- Day jobs no longer take a truck that would miss a night departure.
+- Dry run for testing: `await __plaAdvisor.night()`.
+
 ## 0.5.1 - 2026-12-12
 - The 2-4.5 s pause applies only to clicks that load the server; toggles, closing an offer and Cancel are not held back.
 

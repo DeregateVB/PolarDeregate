@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.5.1
-// @description  Keeps idle trucks busy: one Start/Stop button, random 2-4.5 s between clicks that load the server.
+// @version      0.6.0
+// @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. One Start/Stop button.
 // @match        https://polarlogix.de/play*
 // @grant        none
 // @run-at       document-idle
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.5.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.6.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -64,8 +64,128 @@
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
   };
 
+  // ---------------- recurring contracts and night routes (pure, unit-tested). See docs/failure-cases.md.
+  // button texts that must never be pressed (start of the text only: place names may contain these words)
+  const forbidden = t => /^\s*(Terminate|Sell|Buy|Upgrade|Re-?roll)\b|^\s*\d+\s*Coins?\s*$/i.test(String(t || ''));
+  const NIGHT = {
+    first: 30, gap: 5, end: 360, lastHome: 345,        // minutes after midnight, Europe/Berlin
+    hole: [120, 180],                                  // 02:00-03:00 does not exist on the spring DST night
+    acceptFrom: 7 * 60, acceptTo: 22 * 60,             // so a 24 h period never ends during the night
+    capacity: { 'Stoltra Cityliner': 15 },             // trucks the night routes may use
+    cargo: 'General cargo', minProfit: 100, maxPerDay: 6, prefix: 'PLA',
+  };
+  const lines = s => String(s || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const toMin = s => { const m = String(s || '').match(/(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
+  const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const berlinMinutes = d => toMin(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d));
+
+  // a recurring offer or running contract, from the list item's text WITH line breaks
+  PARSE.recurring = function (text) {
+    const L = lines(text), all = L.join(' \n ');
+    const head = L.map(l => l.match(/^(\d+) (pallets?|t) per 24 h · (.+)$/)).find(Boolean);
+    const pay = all.match(/€\s*([\d,]+(?:\.\d+)?) for 1 /);
+    const route = L.find(l => l.includes(' → '));
+    if (!head || !pay || !route || route.split(' → ').length !== 2) return null;
+    const [from, to] = route.split(' → ');
+    const r = { units: +head[1], unit: head[2].startsWith('pallet') ? 'pallets' : 't', cargo: head[3], unitPay: parseFloat(pay[1].replace(/,/g, '')), from, to, pair: from + ' → ' + to };
+    const run = all.match(/Period (\d+) of (\d+) · ends in (\d+) (second|minute|hour|day)/);
+    const got = all.match(/(\d+) delivered · (\d+) on the way · (\d+) assigned · (\d+) required/);
+    const off = all.match(/(\d+) periods? of 24 h · ([\d.,]+) km/);
+    if (run && got) {
+      r.running = true; r.period = +run[1]; r.periods = +run[2];
+      r.endsMin = +run[3] * ({ second: 1 / 60, minute: 1, hour: 60, day: 1440 })[run[4]];
+      [r.delivered, r.onway, r.assigned, r.required] = got.slice(1).map(Number);
+    } else if (off) {
+      r.running = false; r.periods = +off[1]; r.km = parseFloat(off[2].replace(/,/g, '')); r.expiresMin = PARSE.expires(all);
+    } else return null;
+    r.key = [r.units, r.unitPay, r.pair, r.periods].join('|');
+    return r;
+  };
+  // "RECURRING OFFERS 4" or, with a filter on, "CONTRACT OFFERS 8 / 15"
+  PARSE.count = h => { const m = String(h || '').replace(/\s+/g, ' ').trim().match(/(\d+)(?:\s*\/\s*(\d+))?$/); return m ? { shown: +m[1], total: +(m[2] || m[1]) } : null; };
+  // one route in the Routes tab, text with line breaks
+  PARSE.route = function (text) {
+    const L = lines(text), num = L[0] && L[0].match(/Route (\d+)/), chain = L.find(l => /^Depot \d+ → /.test(l));
+    if (!num || !chain) return null;
+    const parts = chain.split(' → '), sum = L.find(l => /daily at|one leaves|\bvehicles?\b/i.test(l) && l !== chain) || '';
+    const v = sum.match(/(\d+) vehicles?/), at = sum.match(/daily at (.+?)(?: · |$)/), lap = sum.match(/lap ((?:\d+ (?:h|min|s)\b ?)+)/);
+    const name = L[0].match(/^(.*?)\s*·\s*Route \d+/);
+    return {
+      number: +num[1], name: name ? name[1] : null, depot: +parts[0].match(/\d+/)[0],
+      stops: /^Depot \d+$/.test(parts[parts.length - 1]) ? parts.slice(1, -1) : parts.slice(1),
+      vehicles: v ? +v[1] : 0, departures: at ? (at[1].match(/\d\d:\d\d/g) || []).map(toMin) : [],
+      lap: lap ? dur(lap[1]) : null, paused: L.some(l => /^Paused\b/.test(l)),
+    };
+  };
+  const serves = (route, c) => route.stops.length === 2 && route.stops[0] === c.from && route.stops[1] === c.to;
+  const ours = route => !!route.name && route.name.startsWith(NIGHT.prefix + ' ');
+  const routeName = c => (NIGHT.prefix + ' ' + c.to.replace(/^.* near /, '').replace(/[^\p{L}\p{N} .,&\-'()_]/gu, '')).slice(0, 32).trim();
+  const loadsFor = units => Math.ceil(units / 15);
+  // full-load lap of one truck in minutes, on the safe side: empty legs ~50 km, 4.4 km/min, slowest depot's handling
+  const lapEstimate = km => (2 * km + 50) / 4.4 + 2 * 20 * 0.81;
+  // how many of these departures can actually leave and finish within the night
+  function served(departures, trucks, lap) {
+    const free = Array(trucks).fill(0);
+    let n = 0;
+    for (const d of [...departures].sort((a, b) => a - b)) {
+      const i = free.findIndex(f => f <= d);
+      if (i < 0 || d + lap > NIGHT.end) continue;
+      free[i] = d + lap + 5; n++;
+    }
+    return n;
+  }
+  const covers = (route, units, lap) => served(route.departures, route.vehicles, route.lap || lap || 60) >= loadsFor(units);
+  // fewest trucks (and their departure times) that move `units` in one night, or null
+  function plan(units, lap, maxTrucks) {
+    const loads = loadsFor(units), slow = lap * 1.15, cycle = Math.ceil((slow + 10) / 5) * 5;
+    for (let trucks = 1; trucks <= Math.min(maxTrucks, loads); trucks++) {
+      const ready = Array(trucks).fill(NIGHT.first), departures = [];
+      let prev = NIGHT.first - NIGHT.gap;
+      while (departures.length < loads) {
+        const i = ready.indexOf(Math.min(...ready));
+        let t = Math.max(ready[i], prev + NIGHT.gap);
+        if (t >= NIGHT.hole[0] && t < NIGHT.hole[1]) t = NIGHT.hole[1];
+        if (t + slow > NIGHT.lastHome) break;
+        departures.push(t); ready[i] = t + cycle; prev = t;
+      }
+      if (departures.length === loads) return { trucks, departures };
+    }
+    return null;
+  }
+  // may this offer be accepted? freeTrucks = 15-pallet trucks of the offer's depot that are on no route
+  function judge(o, running, freeTrucks) {
+    const no = reason => ({ ok: false, reason });
+    if (o.unit !== 'pallets' || o.cargo !== NIGHT.cargo) return no('cargo we cannot carry: ' + o.cargo);
+    if (o.from === o.to) return no('same place twice');
+    if (running.some(c => c.pair === o.pair)) return no('that run is already active');
+    if (running.some(c => [c.from, c.to].some(x => x === o.from || x === o.to))) return no('shares a place name with a running contract');
+    if (o.expiresMin !== null && o.expiresMin <= 2) return no('about to expire');
+    const profit = o.units * o.unitPay - loadsFor(o.units) * (2 * o.km + 50) * 0.55;
+    if (profit < NIGHT.minProfit) return no('pays too little');
+    const p = plan(o.units, lapEstimate(o.km), freeTrucks);
+    if (!p) return no('not enough free trucks or night too short');
+    return { ok: true, profit, ...p };
+  }
+  const mayAccept = now => now >= NIGHT.acceptFrom && now <= NIGHT.acceptTo;
+  // by day: a one-off job must have its truck home before the first night departure
+  const blockOneOff = (now, delivery, hasNight) => !!hasNight && (now < NIGHT.end || now + 2 * delivery + 20 > 1440 + NIGHT.first);
+  // contracts grouped by run: one route serves every contract of the same pickup and drop-off
+  function groups(running) {
+    const g = new Map();
+    for (const c of running) { const e = g.get(c.pair); if (e) { e.units += c.units; e.list.push(c); } else g.set(c.pair, { pair: c.pair, from: c.from, to: c.to, units: c.units, cargo: c.cargo, unit: c.unit, list: [c] }); }
+    return [...g.values()];
+  }
+  // will a period end short before the night routes can help?
+  function atRisk(c, route, now) {
+    if (c.delivered + c.onway >= c.required) return false;
+    if (!route || route.paused || !route.departures.length) return c.endsMin < 1440;
+    const last = (Math.max(...route.departures) - now + 1440) % 1440;
+    return c.endsMin < last + (route.lap || 60) + 30;
+  }
+  const PLAN = { NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+
   if (typeof document === 'undefined') { // Node (tests)
-    module.exports = { PARSE, dur, money, txt };
+    module.exports = { PARSE, PLAN, dur, money, txt };
     return;
   }
 
@@ -92,6 +212,8 @@
   async function click(find, server = true) {
     const wait = nextClick - Date.now(); if (server && wait > 0) await sleep(wait);
     const el = find(); if (!el || el.disabled) return false;
+    // never, whatever went wrong above: ending contracts, spending coins, selling, buying, upgrading
+    if (forbidden(el.textContent)) return false;
     el.click();
     if (server) nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000; else await sleep(300);
     return true;
@@ -115,6 +237,9 @@
   const boxes = p => p ? [...p.querySelectorAll('input[type=checkbox]')] : [];
   const rowOf = cb => { let e = cb; while (!/Condition\s+\d+%/.test(txt(e)) && e.parentElement && e.parentElement.querySelectorAll('input[type=checkbox]').length === 1) e = e.parentElement; return e; };
   const worn = cb => { const c = PARSE.condition(txt(rowOf(cb))); return c !== null && c < S.minCondition; };
+  // the game itself marks a truck that would be back after its route's next departure
+  const late = cb => { const li = cb.closest('li'); return /Back after its next departure/i.test(txt(li && li.querySelectorAll('input[type=checkbox]').length === 1 ? li : rowOf(cb))); };
+  const hasNight = () => load('hasNight', true);
 
   // ---------------------------------------------------------------- choosing
   const book = new Map();
@@ -136,10 +261,11 @@
     return true;
   }
   // any job that makes money and arrives on time is good enough: a parked truck earns nothing
-  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare;
+  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !blockOneOff(berlinMinutes(new Date()), o.delivery, hasNight());
   function worthOpening(o, free) {
     if (o.cargo.toLowerCase() !== S.cargo.toLowerCase() || o.trucks > S.maxTrucks || o.trucks > free) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
+    if (blockOneOff(berlinMinutes(new Date()), o.estMin * 0.7, hasNight())) return false;
     const e = book.get(o.key);
     if (!e) return o.estProfit > -60;
     return good(o) || freed > e.freed;
@@ -179,8 +305,12 @@
     if (!await waitFor(getPicker)) return 'picker did not open';
     const covered = () => { const p = getPicker(), cv = p && PARSE.cover(txt(p)); return cv && cv.sent === cv.need && boxes(p).some(c => c.checked) ? p : null; };
     if (!await waitFor(covered)) return 'ticked trucks do not cover the load';
-    for (let n = 0; n < 6 && boxes(getPicker()).some(c => c.checked && worn(c)); n++) await click(() => boxes(getPicker()).find(c => c.checked && worn(c)));
-    for (let n = 0; n < 6 && !covered(); n++) if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)))) break;
+    const bad = c => worn(c) || late(c);
+    if (boxes(getPicker()).some(c => c.checked && bad(c))) await click(() => buttonIn(getPicker(), /^Show \d+ more/), false);
+    for (let n = 0; n < 6 && boxes(getPicker()).some(c => c.checked && bad(c)); n++) await click(() => boxes(getPicker()).find(c => c.checked && bad(c)));
+    for (let n = 0; n < 6 && !covered(); n++) if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !bad(c)))) break;
+    // a missed night departure is cheaper than a failed contract: fall back to a healthy route truck
+    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)))) break; log('Used a route truck: check tonight\'s departures'); }
     await sleep(800);
     const p = covered();
     if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
@@ -198,19 +328,323 @@
     return false;
   }
 
+
+  // ---------------------------------------------------------------- recurring contracts + night routes
+  // Idempotent: every pass compares what the game shows with what should be there and fixes the difference,
+  // so a reload, a crash or a route deleted by hand is repaired on the next pass.
+  class Abort extends Error {}
+  const need = (v, why) => { if (!v) throw new Abort(why); return v; };
+  let nightNote = '', nightWarn = '', nightAt = 0, nightSig = '', runSig = '', retryAt = 0, lastError = '', ownForm = false;
+  const skipped = new Map(), fails = new Map(), actions = [];
+  const panelButton = re => { const p = panel(); return p && [...p.querySelectorAll('button')].find(b => re.test((b.innerText || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())); };
+  const tab = re => [...document.querySelectorAll('[role=tab]')].find(b => re.test(txt(b)));
+  async function goTab(re, ready) {
+    const t = need(tab(re), 'tab not found');
+    if (t.getAttribute('aria-selected') !== 'true') need(await click(() => tab(re), false), 'tab not clickable');
+    need(await waitFor(ready), 'tab did not load');
+    await sleep(700);
+  }
+  const toContracts = () => goTab(/^CONTRACTS/i, onContracts);
+  const depotSelect = () => [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'All depots'));
+  function setValue(el, v) {
+    const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const recItems = running => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => /per 24 h/.test(li.innerText) && (running ? /delivered ·/ : /periods? of 24 h ·/).test(li.innerText)); };
+  // a list is only trusted when it shows as many entries as its heading says
+  function readList(title, running) {
+    const h = [...panel().querySelectorAll('h2')].find(e => title.test(txt(e)));
+    const items = recItems(running).map(li => PARSE.recurring(li.innerText));
+    if (!h) { need(!items.length, 'recurring list without heading'); return []; }
+    const n = need(PARSE.count(txt(h)), 'count not readable');
+    need(n.shown === n.total, 'a filter hides recurring entries');
+    need(items.length === n.shown && items.every(Boolean), 'recurring entries not readable');
+    return items;
+  }
+  function readContracts() {
+    const sel = depotSelect();
+    need(!sel || sel.value === '', 'set the depot filter to "All depots"');
+    return { running: readList(/^RECURRING CONTRACTS/i, true), offers: readList(/^RECURRING OFFERS/i, false) };
+  }
+  async function offerDepot(o) {
+    const sel = depotSelect(); if (!sel) return 1;          // only one depot: no filter
+    let found = null;
+    try {
+      for (const opt of [...sel.options]) {
+        const m = opt.text.match(/^Depot (\d+)/); if (!m) continue;
+        setValue(depotSelect(), opt.value); await sleep(900);
+        if (recItems(false).some(li => { const r = PARSE.recurring(li.innerText); return r && r.key === o.key; })) { found = +m[1]; break; }
+      }
+    } finally { const x = depotSelect(); if (x) { setValue(x, ''); await sleep(700); } }
+    return found;
+  }
+
+  // ---- route list
+  const routeRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => { const b = li.querySelector('button'); return b && /Route \d+/.test(txt(b)) && /Depot \d+ →/.test(txt(b)); }); };
+  const readRouteRows = () => routeRows().map(li => { const r = PARSE.route(li.innerText); if (r) r.paused = r.paused || /\bPaused\b/.test(txt(li.querySelector('button'))); return r; });
+  async function readRoutes() {
+    await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
+    if (panelButton(/^Show \d+ more/)) await click(() => panelButton(/^Show \d+ more/), false);
+    // never act on a half-loaded list: that would create duplicate routes
+    let a = readRouteRows();
+    for (let i = 0; i < 5; i++) {
+      await sleep(a.length ? 1500 : 3000);
+      const b = readRouteRows();
+      if (b.every(Boolean) && JSON.stringify(a) === JSON.stringify(b)) return b;
+      a = b;
+    }
+    throw new Abort('route list not readable');
+  }
+  const rowByNumber = n => routeRows().find(li => { const r = PARSE.route(li.innerText); return r && r.number === n; });
+  async function openRoute(n) {
+    const head = () => { const li = rowByNumber(n); return li && li.querySelector('button'); };
+    need(head(), 'route ' + n + ' not found');
+    if (head().getAttribute('aria-expanded') !== 'true') need(await click(head), 'cannot open route');
+    need(await waitFor(() => buttonIn(rowByNumber(n), /^Edit$/)), 'route did not open');
+  }
+
+  // ---- route editor
+  const form = () => { const p = panel(); if (!p) return null; const save = [...p.querySelectorAll('button[type=submit]')].find(b => /Save route/.test(b.textContent)); return save ? save.closest('form') : null; };
+  const inForm = re => { const f = form(); return f && [...f.querySelectorAll('button')].find(b => re.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim())); };
+  const field = re => { const f = form(); return f && [...f.querySelectorAll('input')].find(i => re.test(((i.closest('label') || {}).textContent || '').trim())); };
+  async function openEditor(number) {
+    need(!form(), 'a route editor is already open');
+    if (number) { await openRoute(number); need(await click(() => buttonIn(rowByNumber(number), /^Edit$/)), 'cannot edit'); }
+    else need(await click(() => panelButton(/^New route$/)), 'cannot start a new route');
+    ownForm = true;
+    need(await waitFor(form), 'editor did not open');
+    await sleep(1200);
+    if (number) need(new RegExp('Edit [^\\n]*Route ' + number + '\\b').test(panel().innerText), 'wrong route in editor');
+  }
+  async function closeEditor() {
+    if (ownForm && form()) await click(() => inForm(/^Cancel$/), false);
+    ownForm = false;
+  }
+  const radio = re => need(field(re), 'editor changed: ' + re);
+  async function scheduleMode() { if (!radio(/^Daily schedule/).checked) { radio(/^Daily schedule/).click(); await sleep(900); } need(radio(/^Daily schedule/).checked, 'could not choose daily schedule'); }
+  async function setDepot(n) {
+    const sel = form().querySelector('select'), opt = sel && [...sel.options].find(o => new RegExp('^Depot ' + n + '\\b').test(o.text));
+    need(opt, 'depot ' + n + ' not in editor');
+    if (sel.value !== opt.value) { setValue(sel, opt.value); await sleep(1200); }
+  }
+  async function editorTrucks() {
+    if (inForm(/^Show \d+ more/)) { inForm(/^Show \d+ more/).click(); await sleep(800); }
+    return [...form().querySelectorAll('input[type=checkbox]')].filter(i => i.value.length > 20).map(input => {
+      const m = (input.closest('li') || input.closest('label') || input.parentElement).textContent.replace(/\s+/g, ' ').trim().match(/^(.*?)\s*#(\d+)(.*)$/);
+      return m ? { id: input.value, model: m[1], num: +m[2], others: m[3].replace(/·?\s*Out on a job/i, '').trim(), checked: input.checked } : null;
+    }).filter(Boolean);
+  }
+  const freeTrucks = async () => (await editorTrucks()).filter(t => NIGHT.capacity[t.model] === 15 && !t.others && !t.checked);
+  async function addStop(name, kind) {
+    need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
+    const opts = () => [...document.querySelectorAll('[role=option]')].filter(o => o.textContent.replace(/\s+/g, ' ').trim() === name + ' · ' + kind);
+    need(await waitFor(() => opts().length, 8000), 'stop not offered: ' + name);
+    need(opts().length === 1, 'two sites are called ' + name + ' - set this route by hand');
+    need(await click(() => opts()[0]), 'cannot add stop');
+    await sleep(900);
+  }
+  async function setDepartures(times) {
+    for (let i = 0; i < 40 && inForm(/^Remove departure/); i++) { inForm(/^Remove departure/).click(); await sleep(250); }
+    for (const t of times) {
+      const input = need(form().querySelector('input[type=time]'), 'no time field');
+      setValue(input, hhmm(t)); await sleep(300);
+      need(await click(() => inForm(/^Add departure$/), false), 'cannot add departure');
+      need(await waitFor(() => inForm(new RegExp('^Remove departure ' + hhmm(t))), 4000), 'departure not added');
+    }
+  }
+  async function tick(ids) {
+    for (const id of ids) {
+      const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === id);
+      if (!box().checked) { box().click(); await sleep(400); }
+      need(box().checked, 'truck could not be ticked');
+    }
+  }
+  async function saveForm() {
+    need(await click(() => inForm(/^Save route$/)), 'Save is disabled');   // exactly one click, never repeated
+    need(await waitFor(() => !form(), 15000), 'game refused the route: ' + (form() ? form().innerText.slice(-200).replace(/\s+/g, ' ') : ''));
+    ownForm = false;
+    await sleep(1500);
+  }
+
+  // ---- fixing routes
+  async function makeRoute(c, depots, lap, dry) {
+    for (const depot of depots) {
+      try {
+        await openEditor(null);
+        await scheduleMode(); await setDepot(depot);
+        const free = await freeTrucks(), p = plan(c.units, lap, free.length);
+        if (!p) continue;
+        const name = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');   // unnamed = unmanaged
+        setValue(name, routeName(c)); await sleep(300);
+        await addStop(c.from, 'pickup'); await addStop(c.to, 'drop-off');
+        await setDepartures(p.departures);
+        const chosen = free.slice(0, p.trucks);
+        await tick(chosen.map(t => t.id));
+        const what = 'route ' + c.pair + ' (' + chosen.map(t => '#' + t.num).join(' ') + ' at ' + p.departures.map(hhmm).join(' ') + ')';
+        if (dry) { actions.push('would create ' + what); return true; }
+        await saveForm();
+        const made = (await readRoutes()).find(r => serves(r, c));
+        need(made && made.vehicles >= p.trucks && made.departures.length === p.departures.length, 'saved route does not match the plan: ' + c.pair);
+        actions.push('created ' + what); log('Night ' + what);
+        return true;
+      } finally { await closeEditor(); }
+    }
+    return false;
+  }
+  async function repairRoute(c, r, dry) {
+    try {
+      await openEditor(r.number);
+      await scheduleMode();
+      const trucks = await editorTrucks(), mine = trucks.filter(t => t.checked), free = await freeTrucks();
+      const p = plan(c.units, r.lap || 60, mine.length + free.length);
+      if (!p) return false;
+      await setDepartures(p.departures);
+      await tick(free.slice(0, Math.max(0, p.trucks - mine.length)).map(t => t.id));
+      if (dry) { actions.push('would repair route ' + r.number); return true; }
+      await saveForm(); actions.push('repaired route ' + r.number); log('Night route ' + r.number + ' repaired');
+      return true;
+    } finally { await closeEditor(); }
+  }
+  async function resumeRoute(r, dry) {
+    if (dry) return actions.push('would resume route ' + r.number);
+    await openRoute(r.number);
+    need(await click(() => buttonIn(rowByNumber(r.number), /^Resume route$/)), 'cannot resume route ' + r.number);
+    await sleep(1500); actions.push('resumed route ' + r.number);
+  }
+  async function deleteRoute(r, dry) {
+    if (dry) return actions.push('would delete ended route ' + r.number);
+    await openRoute(r.number);
+    need(await click(() => buttonIn(rowByNumber(r.number), /^Delete$/), false), 'no Delete button');
+    need(await click(() => buttonIn(rowByNumber(r.number), /^Delete route$/)), 'delete not confirmed');
+    await sleep(1500); actions.push('deleted ended route ' + r.number); log('Night route ' + r.number + ' removed (contract over)');
+  }
+
+  // ---- accepting
+  async function acceptRecurring(o) {
+    const item = () => recItems(false).find(li => { const r = PARSE.recurring(li.innerText); return r && r.key === o.key; });
+    const head = () => { const li = item(); return li && li.querySelector('button'); };
+    if (!buttonIn(item(), /^Accept$/)) need(await click(head), 'offer gone');
+    need(await waitFor(() => buttonIn(item(), /^Accept$/), 8000), 'offer did not open');
+    if (buttonIn(item(), /^Accept$/).disabled) return false;          // depot already runs its maximum
+    if (!await click(() => running && buttonIn(item(), /^Accept$/))) return false;
+    const a = load('nightAccepts', []).filter(t => Date.now() - t < 864e5); a.push(Date.now()); save('nightAccepts', a);
+    const started = () => recItems(true).some(li => { const r = PARSE.recurring(li.innerText); return r && r.pair === o.pair; });
+    if (!await waitFor(started, 30000)) { skipped.set(o.key, 'accept not confirmed'); log('Accept not confirmed: ' + o.pair + ' - check the Contracts list'); return false; }
+    log('Accepted ' + o.units + '/day ' + o.pair);
+    return true;
+  }
+
+  // ---- one pass
+  async function nightPass(dry) {
+    await toContracts();
+    let data = readContracts();
+    const sig = data.running.map(c => c.key).concat(data.offers.map(o => o.key)).join('#');
+    if (!dry && (Date.now() < retryAt || (sig === nightSig && Date.now() - nightAt < 10 * 60000))) return;
+    const contracts = data.running.map(c => c.key).join('#');
+    if (contracts !== runSig) { runSig = contracts; skipped.clear(); }   // capacity changed: look at rejects again
+    let accepted = false;
+    actions.length = 0; nightWarn = '';
+    try {
+      let routes = await readRoutes();
+      // dry run only: walk through the route editor once (fill, then cancel) to prove it still works
+      if (dry && data.running.length && !await makeRoute(groups(data.running)[0], [1, 2], 45, true)) actions.push('editor self-test: no free truck');
+      const open = [];                                                 // contracts the night does not yet cover
+      for (const c of groups(data.running)) {
+        if (c.unit !== 'pallets' || c.cargo !== NIGHT.cargo) { open.push(c.pair + ': ' + c.cargo + ' cannot be served'); continue; }
+        const r = routes.find(x => serves(x, c)), km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km);
+        const tried = fails.get(c.pair) || { n: 0, at: 0 };
+        if (r && !r.paused && covers(r, c.units, lap)) { fails.delete(c.pair); continue; }
+        if (r && !ours(r)) { open.push(c.pair + ': your route ' + r.number + ' is paused or too small'); continue; }
+        if (tried.n >= 3 && Date.now() - tried.at < 36e5) { open.push(c.pair + ': set up by hand'); continue; }
+        try {
+          let done = true;
+          if (!r) done = await makeRoute(c, [1, 2], lap, dry);
+          else {
+            if (r.paused) await resumeRoute(r, dry);
+            if (!covers(r, c.units, lap)) done = await repairRoute(c, r, dry);
+          }
+          if (!done) open.push(c.pair + ': not enough free trucks');
+          else if (!dry) {
+            const now2 = (await readRoutes()).find(x => serves(x, c));
+            if (!now2 || now2.paused || !covers(now2, c.units, lap)) { fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); open.push(c.pair + ': route still not enough'); }
+          }
+        } catch (e) {
+          if (!(e instanceof Abort)) throw e;
+          fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); open.push(c.pair + ': ' + e.message);
+        }
+      }
+      routes = await readRoutes();
+      // only routes this script named, that the game paused, with no contract or renewal left
+      for (const r of routes.filter(x => ours(x) && x.paused && x.stops.length === 2))
+        if (![...data.running, ...data.offers].some(c => serves(r, c))) await deleteRoute(r, dry);
+      if (!dry) save('hasNight', routes.some(r => !r.paused && r.departures.some(t => t < NIGHT.end)));
+
+      const now = berlinMinutes(new Date());
+      for (const c of data.running) if (atRisk(c, routes.find(x => serves(x, c)), now)) open.push('SHORT ' + c.delivered + '/' + c.required + ' ' + c.to + ': send by hand');
+      nightWarn = open.join(' | ');
+
+      // one new contract per pass, and only while everything already accepted is covered
+      if (!open.length && mayAccept(now) && load('nightAccepts', []).filter(t => Date.now() - t < 864e5).length < NIGHT.maxPerDay) {
+        await toContracts(); data = readContracts();
+        const likely = data.offers.filter(o => !skipped.has(o.key) && judge(o, data.running, 99).ok)
+          .sort((a, b) => judge(b, data.running, 99).profit / loadsFor(b.units) - judge(a, data.running, 99).profit / loadsFor(a.units));
+        for (const o of likely) {
+          await toContracts();
+          const depot = await offerDepot(o); if (!depot) continue;
+          await readRoutes();
+          let free = [];
+          try { await openEditor(null); await scheduleMode(); await setDepot(depot); free = await freeTrucks(); } finally { await closeEditor(); }
+          await toContracts();
+          const fresh = readContracts(), j = judge(o, fresh.running, free.length);
+          if (!j.ok) { if (dry) actions.push('not ' + o.pair + ': ' + j.reason); else skipped.set(o.key, j.reason); continue; }
+          if (dry) { actions.push('would accept ' + o.pair + ' (depot ' + depot + ', ' + j.trucks + ' truck(s), about EUR ' + j.profit.toFixed(0) + '/night)'); continue; }
+          const km = load('km', {}); km[o.pair] = o.km; save('km', km);
+          if (!await acceptRecurring(o)) { skipped.set(o.key, 'not accepted'); continue; }
+          await readRoutes();
+          if (!await makeRoute(o, [depot, depot === 1 ? 2 : 1], lapEstimate(o.km), false)) throw new Abort('NO ROUTE for ' + o.pair + ': set it up before midnight');
+          accepted = true; break;
+        }
+      }
+      await toContracts();
+      const after = readContracts();
+      nightNote = 'Night: ' + after.running.length + ' recurring contract(s)' + (nightWarn ? '' : ', covered');
+      if (!dry) { nightSig = accepted ? '' : sig; nightAt = Date.now(); lastError = ''; }
+    } finally {
+      await closeEditor();
+      if (!onContracts() && tab(/^CONTRACTS/i)) await click(() => tab(/^CONTRACTS/i), false);
+    }
+  }
+  async function night(dry) {
+    try { await nightPass(dry); }
+    catch (e) {
+      // a night problem never stops the day jobs; it is shown in red and tried again later
+      nightWarn = e.message;
+      // cheap read errors happen before any click and may retry at once; anything later waits 5 minutes
+      if (actions.length || ownForm || !onContracts() || !/filter|readable|heading/.test(e.message)) retryAt = Date.now() + 5 * 60000;
+      if (e.message !== lastError) log('Night: ' + e.message);
+      lastError = e.message;
+    }
+    box.style.borderColor = nightWarn ? '#c00' : '#111';
+    render();
+  }
+
   // ---------------------------------------------------------------- running
   let running = load('running', false), busy = false, status = 'Stopped', nextLook = 0;
   const logLines = [];
   const acceptsLog = () => load('accepts', []).filter(t => Date.now() - t < 864e5);
   function log(msg) { logLines.unshift(new Date().toLocaleTimeString() + '  ' + msg); logLines.length = Math.min(logLines.length, 12); render(); }
   function say(msg) { status = msg; render(); }
-  function setRunning(v) { running = v; save('running', v); nextLook = 0; if (v) box.style.borderColor = '#111'; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
+  function setRunning(v) { running = v; save('running', v); nextLook = 0; if (v) { nightSig = ''; retryAt = 0; skipped.clear(); fails.clear(); } if (v) box.style.borderColor = '#111'; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function alarm(msg) { setRunning(false); box.style.borderColor = '#c00'; log('!! ' + msg); }
 
   // one job if possible; true when a truck was sent out
   async function step() {
     if (!onContracts()) return say('Paused: open the Contracts list');
     if (waitingJobs().length || pickers().length) return say('Paused: a job is waiting for a truck');
+    if (form()) return say('Paused: a route editor is open');
+    await night(false);
+    if (!running || !onContracts()) return;
     scan();
     if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
     const free = freeVehicles();
@@ -256,6 +690,8 @@
     let h = '<div style="font-weight:700">Dispatch Advisor v' + VERSION + '</div>';
     h += '<a href="#" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0;font-weight:700;text-decoration:none;color:' + (running ? '#111;background:#fff' : '#fff;background:#111') + '">' + (running ? 'Stop' : 'Start') + '</a>';
     h += '<div>' + esc(status) + '</div>';
+    if (nightNote) h += '<div>' + esc(nightNote) + '</div>';
+    if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444">' + logLines.slice(0, 4).map(esc).join('<br>') + '</div>';
     // only redraw on change, so a click on the button is never lost
     if (h !== shown) box.innerHTML = shown = h;
@@ -264,7 +700,9 @@
   window.__plaAdvisor = {
     version: VERSION, PARSE,
     start: () => setRunning(true), stop: () => setRunning(false),
-    state: () => ({ running, busy, status, free: freeVehicles(), waiting: waitingJobs().length, log: logLines.slice(0, 8) }),
+    state: () => ({ running, busy, status, free: freeVehicles(), waiting: waitingJobs().length, nightNote, nightWarn, log: logLines.slice(0, 8) }),
+    // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
+    night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     peek: async () => { if (busy) return null; busy = true; try { const b = await pickBest(freeVehicles()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
   };
   render();

@@ -1,0 +1,35 @@
+# Recurring contracts + night routes: what can go wrong (v0.6.0)
+
+Design: every pass compares what the game shows with what should be there and fixes the difference, so a reload,
+a crash or a deleted route is repaired next time. Anything it cannot read or does not understand: do nothing, show it in red.
+
+## Handled
+| Case | What the script does |
+|---|---|
+| Contract ends (limited number of days) | Game pauses its route; the script deletes its own `PLA` route once no contract or renewal offer uses it |
+| Contract renewed, same pickup and drop-off | Resumes the paused `PLA` route, fixes departures if the amount changed |
+| Route deleted or never saved | Creates it again on the next pass |
+| One departure sends only one truck | One departure per truck load; checks departures x trucks, not just trucks |
+| Not enough free trucks or night too short | Offer is not accepted; an uncovered contract shows in red and blocks new accepts |
+| Route truck busy on a day job at departure | Picker drops trucks marked "back after its next departure"; no day job that is not home by 00:30 |
+| Worn or workshop truck | Day jobs skip trucks below 30 %; see Open for the night |
+| Night already too late / clock change | All trucks home by 05:45, no departure 02:00-03:00, offers accepted only 07:00-22:00 Berlin time |
+| Period would end short | Red `SHORT x/y ... send by hand` |
+| Depot already at its contract limit | Accept is disabled: offer skipped |
+| Offer expires while working | Skipped; "accept not confirmed" is logged; Accept is pressed once, never repeated |
+| Accepted but route fails | Red `NO ROUTE`; retried 3 times, then "set up by hand"; no further accepts |
+| Depot or cargo filter hides entries | Heading count must match the list, else nothing is done |
+| Route list half loaded | Must read the same twice |
+| Two sites with the same name | Offer skipped; editor needs exactly one matching stop |
+| Your own routes (no `PLA` prefix) | Used if they cover the contract; never edited or deleted |
+| You are in a route editor or another tab | Script pauses, does not take over |
+| Refrigerated / bulk | Skipped (no reefer, tipper not planned) |
+| Runaway | Max 6 night accepts a day; Terminate, coins, Sell, Buy, Upgrade can never be clicked |
+
+## Open (not solvable or not yet proven)
+- A truck below 50 % goes to the workshop when it gets home and may miss a departure; there is no spare truck per route.
+- Game server maintenance or a game update at night can stop the routes.
+- The script only runs while the game tab is open and Start is on; renewals that appear and expire at night are lost.
+- Editing the game's wording can break reading; the script then stops itself instead of guessing.
+- To stop a `PLA` route, press Stop first, else the script resumes it.
+- Verified by dry run only: the real `Accept`, `Save route`, `Resume route` and `Delete route` clicks. Watch the first ones.
