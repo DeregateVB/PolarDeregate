@@ -67,5 +67,5 @@ Keep it up to date with every change. Current version: 0.17.1.
 - Bus stop / bus: NO unless yesterday's fares were over twice the bus upkeep, then WAIT. Bus depot: NO while places are free.
 **Route checks:** paused or empty route; building not "Running"; stock at 90 %; unspent skill points; building without a route; routes carrying less than it makes; better buyer (nearest ~10 buyers; drive estimate 0.5 min + 1 min per straight km, road km x 1.3; named from EUR 200/day and 5 %). `PLA` routes are left out (tied to contracts).
 **Limits:** list prices are constants (`PRICE`, from docs/economy.md); land for a quarry assumed EUR 3,500; no other production chains yet (buyers unverified or cannot be hauled); warehouses, projects, market, skills of depots/HQ and truck wear not judged; only loops with one building and one buyer are compared.
-**Open:** truck verdicts need about an hour of samples; compare estimates with real results after a purchase.
+**Open:** the tipper count comes from the service pass, so right after a purchase the advice is up to 30 min old. Truck verdicts need about an hour of samples; compare estimates with real results after a purchase.
 **Ideas, not asked yet:** other chains (farm, concrete, forestry), projects and market, payback with measured building profit, acting on advice (needs user permission).

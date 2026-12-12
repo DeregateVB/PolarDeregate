@@ -15,7 +15,7 @@ Update: paste the new file over the old script and save, then reload the game. T
 Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
 ## Use
-**Start jobs**: every idle truck gets a one-off job: general cargo for box trucks, bulk for tippers (not buses). Tippers on a route stay there. **Start recurring**: recurring contracts and their night routes. **Start bus**: checks every bus line about every 30 minutes (both ways, every stop served, how often it runs); it may edit or pause any line, creates `PLA` if there is none, and buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
+**Start jobs**: every idle truck gets a one-off job: general cargo for box trucks, bulk for tippers (not buses). Tippers on a route stay there. It also **services trucks by itself** below 40 % condition (costs money, about EUR 750 a truck). **Start recurring**: recurring contracts and their night routes. **Start bus**: checks every bus line about every 30 minutes (both ways, every stop served, how often it runs); it may edit or pause any line, creates `PLA` if there is none, and buys nothing. Each has its own Stop. Stop does not remove night routes or the bus line: they keep running in the game. Keep the game on the **Contracts** tab.
 
 **Start routes** manages the routes of your production buildings: best buyer, or your own factory first when that pays more.
 

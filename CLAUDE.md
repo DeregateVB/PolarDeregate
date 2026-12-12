@@ -13,6 +13,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 ## Hard rules for playing
 - **End of every reply (user, Dec 12):** if the browser is not needed, leave tab "seed" on Contracts with only the **jobs** script running, so idle trucks earn while the user writes. Explore in a separate tab so it keeps running. (Skip if the user says the script runs in their own browser.)
 - Never enter passwords, never sell vehicles or buildings, never spend coins.
+- Truck service (user, Dec 12): the jobs button pays for service of any truck below 40 % by itself (12.50 per point, at most EUR 1,500 each). Approved; no need to ask per truck. Buying and building still only when asked.
 - Loans are allowed (user permission, Dec 12 2026) when they clearly pay off, e.g. to afford something the user asked for. Interest is 1.5 %/day, so keep them modest, repay as soon as cash allows, and tell the user the amount taken.
 - Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Not shown yet.
 - The game Terms ("Fair play") forbid scripts and bots; the user says the developer allows non-hyper-automated ones. Told on Dec 12, asked to get it in writing.
