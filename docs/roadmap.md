@@ -6,6 +6,9 @@
 - Night rule is per truck since 0.23.0; check the Dec 12/13 log that box trucks on no route kept working and no departure was missed.
 - Not yet: box truck follow-ups (possible now the route times are read), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
+## Next: read the journal (0.24.0)
+- After a night: `__plaAdvisor.journal(12)` -> jobs sent, pay, follow-up looks by outcome, problems. If "not in time" dominates, more or faster tippers matter more than the follow-up rules.
+
 ## Next: read the offer log (v0.21.0, running in the built-in browser since Dec 12 21:47)
 - After several busy hours: `__plaAdvisor.offers()` -> new offers per hour, share taken / ran out / vanished, bulk sizes. Decides Express vs Heavy haul, depot level 4, more tippers or trailers.
 - Before a semi is bought: teach the jobs button trailers (it only knows box trucks and tippers).
