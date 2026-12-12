@@ -1,0 +1,26 @@
+9 t · Bulk
+€412.16
+Farm near Waltrop → Construction site near Castrop-Rauxel
+Waiting for a vehicle · due in 38 minutes
+Which vehicles? 9 t to dispatch
+All depots
+Depot 1
+Depot 2
+
+Ticked: the nearest vehicles that suit this load. Change the ticks if you like.
+
+Stoltra Kiesel #19
+5 min 6 s
+Condition 100%
+Loads in 8 min 27 s
+Stoltra Kiesel #18
+RETURNING
+5 min 37 s
+Condition 99%
+1 vehicle cannot go
+1 on a route
+
+1 vehicle · 9 t of 9 t · first pickup in 5 min 6 s
+
+Dispatch
+Cancel
