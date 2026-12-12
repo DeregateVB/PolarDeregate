@@ -90,5 +90,6 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Each recurring contract/offer belongs to a depot (panel depot `<select>` filters); slots count per depot, but a route from the other depot can serve it.
 - `/play/ledger?contract=<id>` lists every delivery of one recurring contract. Checked: counters are real; periods had been hand-filled right after rollover, so night laps drove empty.
 - Route editor: in Loop mode only idle trucks can be ticked; choose `Daily schedule` first, then busy ones too (checkbox value = vehicle id, busy rows have no innerText). Edit view has no depot select; the name input has no type attribute.
+- Route list: a named route shows its name on its own line above `Route N`; the edit heading is just `Edit Route N`.
 - Cargo filter chips also hide recurring contracts and offers; headings then read `RECURRING OFFERS 1 / 4`. Departures: set `input[type=time]`, press `Add departure`.
 - Night routes set Dec 12 by Claude: R5 Wekeln (#7,#12; 00:30/00:40), R6 Düsseldorf-Moers (#5,#10; 00:30/00:40), R7 Oberhausen (#8,#9,#11; 00:30/00:40/00:50).

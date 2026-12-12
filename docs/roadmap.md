@@ -4,8 +4,8 @@
 - Dispatch Advisor: one Start/Stop button, fills every idle truck, opens offers only when it can change the decision, 2-4.5 s between server clicks. Verified live. History in CHANGELOG.md.
 
 ## Done (v0.6.0, Dec 12)
-- Recurring contracts + night routes, verified by dry run only. Next: watch the first real Accept / Save route, then a first night (ledger?contract=).
-- Routes 5-7 are unnamed, so the script uses them but will not repair them (rename to `PLA ...` if the user agrees).
+- Recurring contracts + night routes, Accept / Save route verified live (v0.7.1). Next: check the first night (Dec 13, ledger?contract=), then the first Resume / Delete route.
+- Old routes 5-7 were deleted by the user; the script rebuilt them as PLA routes 8-10 (11-13 for the new contracts).
 
 ## Next: extend the script to other parts of the game (user, Dec 12)
 - The user has not said which parts yet: ask first (candidates: routes/standing orders, market/gravel, maintenance, buses, loans).

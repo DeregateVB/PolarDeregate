@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1 - 2026-12-12
+- Reads named routes (name on its own line above "Route N"); 0.7.0 stopped with "route list not readable" after creating them.
+
 ## 0.7.0 - 2026-12-12
 - Two buttons: "Start jobs" (one-off contracts) and "Start recurring" (recurring contracts and their routes), each remembered on its own.
 

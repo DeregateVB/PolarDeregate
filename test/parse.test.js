@@ -134,8 +134,9 @@ test('route list entry', () => {
   assert.deepStrictEqual(r.departures, [30, 40, 50]);
   assert.strictEqual(r.lap, 38 + 27 / 60);
   assert.strictEqual(PLAN.ours(r), false);
-  const named = PARSE.route(raw('route-row.txt').replace('Route 7', 'PLA Duisburg · Route 7'));
+  const named = PARSE.route('PLA Duisburg\n' + raw('route-row.txt'));
   assert.strictEqual(PLAN.ours(named), true);
+  assert.deepStrictEqual([named.name, named.number], ['PLA Duisburg', 7]);
 });
 
 test('one departure sends one truck: the old routes did not cover their contracts', () => {

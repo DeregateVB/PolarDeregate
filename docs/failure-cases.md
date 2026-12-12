@@ -32,4 +32,5 @@ a crash or a deleted route is repaired next time. Anything it cannot read or doe
 - Renewals are only taken while the game tab is open and Start recurring is on; renewals that appear and expire at night are lost.
 - Editing the game's wording can break reading; the script then stops itself instead of guessing.
 - To stop a `PLA` route, press Stop recurring first, else the script resumes it.
-- Verified by dry run only: the real `Accept`, `Save route`, `Resume route` and `Delete route` clicks. Watch the first ones.
+- `Accept` and `Save route` verified live Dec 12 (3 accepts, 6 routes). `Resume route` and `Delete route` are still unproven: watch the first ones.
+- A run whose pickup and drop-off have the same name (e.g. two `Warehouse near Dortmund`) is always skipped.

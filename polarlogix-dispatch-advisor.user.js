@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.7.0
+// @version      0.7.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/play*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.7.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.7.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -105,13 +105,13 @@
   PARSE.count = h => { const m = String(h || '').replace(/\s+/g, ' ').trim().match(/(\d+)(?:\s*\/\s*(\d+))?$/); return m ? { shown: +m[1], total: +(m[2] || m[1]) } : null; };
   // one route in the Routes tab, text with line breaks
   PARSE.route = function (text) {
-    const L = lines(text), num = L[0] && L[0].match(/Route (\d+)/), chain = L.find(l => /^Depot \d+ → /.test(l));
+    const L = lines(text), at0 = /^Route \d+$/.test(L[1] || '') ? 1 : 0, num = L[at0] && L[at0].match(/Route (\d+)$/), chain = L.find(l => /^Depot \d+ → /.test(l));
     if (!num || !chain) return null;
     const parts = chain.split(' → '), sum = L.find(l => /daily at|one leaves|\bvehicles?\b/i.test(l) && l !== chain) || '';
     const v = sum.match(/(\d+) vehicles?/), at = sum.match(/daily at (.+?)(?: · |$)/), lap = sum.match(/lap ((?:\d+ (?:h|min|s)\b ?)+)/);
-    const name = L[0].match(/^(.*?)\s*·\s*Route \d+/);
+    const name = at0 ? L[0] : null;          // a route's own name stands on the line above "Route N"
     return {
-      number: +num[1], name: name ? name[1] : null, depot: +parts[0].match(/\d+/)[0],
+      number: +num[1], name, depot: +parts[0].match(/\d+/)[0],
       stops: /^Depot \d+$/.test(parts[parts.length - 1]) ? parts.slice(1, -1) : parts.slice(1),
       vehicles: v ? +v[1] : 0, departures: at ? (at[1].match(/\d\d:\d\d/g) || []).map(toMin) : [],
       lap: lap ? dur(lap[1]) : null, paused: L.some(l => /^Paused\b/.test(l)),
