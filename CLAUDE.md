@@ -22,7 +22,7 @@ The developer allowed scripts as long as they are not hyper-automated. Keep ever
 ## Working on the script (`polarlogix-dispatch-advisor.user.js`)
 - All game-wording-dependent parsing lives in the `PARSE` block at the top. Change it only together with `fixtures/` and `test/parse.test.js`; run `npm test` (Node 22+, no dependencies) before every commit.
 - Test changes in the live game by pasting the script (minus the `// ==UserScript==` header comments is fine) into the page via the browser tool, using `window.__plaAdvisor.runBest({dryRun:true})` first. A real run accepts and dispatches a real job.
-- Bump `@version` and the version in the panel title and add a line to `CHANGELOG.md` for every change. Commit small, push to `main` (the user wants versions to roll back to); tag working versions (`git tag v0.2.1`).
+- Bump `@version` and the version in the panel title and add a line to `CHANGELOG.md` for every change. Commit small, push to `main` (the user wants versions to roll back to); tag working versions. Cloud sessions can only push branches: push `main` alone (a tag in the same push gets the whole push refused with 403); tags must be created by the user on GitHub.
 - Offers expire and new ones appear all the time: never assume a count or an earlier ranking; re-read before acting.
 - New version: reload the game page yourself and inject it (paste once as `boot`, store it in `localStorage['plaAdvisor.src']`; after a plain reload `(0,eval)(localStorage.getItem('plaAdvisor.src'))` is enough - check the panel title shows the current VERSION).
 - Auto mode stays OFF by default; keep the hard caps (per-hour / per-day / min gap) and the jittered, human-like delays.
