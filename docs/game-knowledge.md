@@ -130,3 +130,8 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - The footer's free list leaves out a tipper on a route; the picker shows it as "cannot go - on a route".
 - Offer and contract lists have cargo filter chips (`aria-pressed`); none pressed or all pressed shows everything.
 - One bulk job accepted and dispatched by hand (tipper #19); the script's own bulk accept has not run live yet.
+
+## Vehicle page, reputation, advent (seen Dec 12 17:20)
+- Vehicle page: Auto-service (below X %, "On arrival home" or "On a schedule" every N days at a time), Service button only when home, Reserved (no contracts, still drives routes and production goods), Recall to depot, Move to another depot.
+- Recurring distances by reputation: Local 0, Regional 100, National 500. Passenger reputation unlocks buses (Gelenkbus 40, Doppelstock 65).
+- Advent calendar /play/advent: one door a day, 1 coin, only on its own day (the user opens it).

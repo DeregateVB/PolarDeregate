@@ -1,5 +1,22 @@
 # Roadmap
 
+## Feature review (Dec 12, 17:20; nothing changed in the script yet - waiting for the user's pick)
+Add:
+1. Truck service / wear (nothing handles it). Seen: #6 39.48 % (auto-service below 35 %, schedule, next Dec 14 00:00), #5 42.51 % (below 40 %, next Dec 13 00:00). Day chaining keeps trucks away from home. Night routes don't check condition. About 1.3 % lost per 100 km.
+2. Day jobs: send a job that is already waiting (after reload/failed dispatch the script only pauses, line "Paused: a job is waiting").
+3. Jobs: one unexpected error turns the button off for good; retry a few times first, and make a stop visible (tab title).
+4. National recurring is unlocked (reputation 657, needs 500): night logic has no distance cap and ranks long runs first; decide together with service.
+5. Bulk recurring for tippers at night (today general cargo only).
+6. Offer bottleneck: bulk offers clog shared slots (11 of 15), box trucks idle 55 %, tippers 14 %: advisor should count the freed slots when judging a tipper.
+Remove / merge:
+- Advisor's own buyer comparison (different drive model than the routes button, can contradict it); share one reading pass between advisor and routes.
+- Routes: check the 6 h hold BEFORE probing buyers in the editor (saves requests).
+- Bus button: line loses (fares 73.78 vs running 80.81 all time, plus upkeep about 145/day); keep off until more stops are wanted.
+Smaller:
+- Advisor level-2 formula uses the quarry's cycle cost (45/h) for every building.
+- Night cutoff 00:30 also blocks box trucks that are on no route.
+- Projects, market, depot/HQ skill points are not covered.
+
 ## Done up to v0.15.0 (Dec 12)
 - Advisor window (0.12-0.14), goods routes button (0.15.0). See CHANGELOG.md.
 
