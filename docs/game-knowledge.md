@@ -156,3 +156,4 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - When the page opens an offer it fetches `/api/contracts/:id/vehicles` itself; per truck: `etaSeconds`, `returning`, `followUp.freeInSeconds`, `vehicle.onJob`, `vehicle.conditionBp`, `dispatchable`; `estimate` has load/drive/unload/deadline seconds. Reading that response costs no extra request.
 - Not yet seen: a truck with `returning: true`; whether a follow-up really skips the home leg (check the trip log for #24's two jobs of 21:40 and 21:57).
 - Before this the script never chained: 135 back-to-back jobs, none sent before the truck was home. Trip log Dec 12: 13,003 km, 60 % empty (5,003 to pickup, 2,836 home).
+- Seen live Dec 12 22:05: a job can be all follow-ups (3 of 4 tippers), shown as "Under way" with "Follow-up, after its current job | Stoltra Kiesel #N | Take back" per truck. In the vehicles answer `estimate.driveSeconds` is 0 when no truck is free.

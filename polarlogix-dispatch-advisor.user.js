@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.22.0
+// @version      0.22.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.22.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.22.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -651,17 +651,19 @@
     const after = t.slice(m.index + m[0].length).split(/Condition/i)[0];
     return { num: +m[1], followUp: /follow-up\b/i.test(t), eta: dur(after) === null ? null : Math.round(dur(after) * 60), condition: PARSE.condition(t) };
   };
-  const FOLLOW = { marginSec: 600, lateMarginSec: 120, minCondition: 45, minProfit: 100, costPerKm: { t: 0.75 }, kmPerMin: 5, everySec: 60, againMin: 5, offMin: 60 };
+  const FOLLOW = { marginSec: 600, lateMarginSec: 120, minCondition: 45, minProfit: 100, costPerKm: { t: 0.75 }, kmPerMin: 5, slowKmPerMin: 4, everySec: 60, againMin: 5, offMin: 60 };
   const finishOf = (t, drive) => t.eta + 2 * t.handling + drive;
   // Who takes the job: free trucks first, then the busy ones that get there soonest. null if the load cannot be
   // covered in time with 10 minutes to spare, or if free trucks alone would do (the normal way handles that).
-  function followPlan(info, maxTrucks) {
-    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, info.drive) + FOLLOW.marginSec <= info.deadline)
+  function followPlan(info, maxTrucks, km) {
+    // with no truck free at all the game reports a driving time of 0: then work it out from the distance, on slow roads
+    const drive = info.drive > 0 ? info.drive : Math.round(km / FOLLOW.slowKmPerMin * 60);
+    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, drive) + FOLLOW.marginSec <= info.deadline)
       .sort((a, b) => (a.busy - b.busy) || (a.eta - b.eta));
     const trucks = []; let carried = 0;
     for (const t of ready) { if (carried >= info.amount || trucks.length >= maxTrucks) break; trucks.push(t); carried += t.capacity; }
     if (carried < info.amount || !trucks.some(t => t.busy)) return null;
-    return { trucks, finish: Math.max(...trucks.map(t => finishOf(t, info.drive))), approachKm: trucks.reduce((s, t) => s + Math.max(0, t.eta - t.freeIn) / 60 * FOLLOW.kmPerMin, 0) };
+    return { trucks, drive, finish: Math.max(...trucks.map(t => finishOf(t, drive))), approachKm: trucks.reduce((s, t) => s + Math.max(0, t.eta - t.freeIn) / 60 * FOLLOW.kmPerMin, 0) };
   }
   // cautious: approach, loaded leg and a full leg home for every truck
   const followProfit = (pay, km, plan, unit) => pay - FOLLOW.costPerKm[unit] * (plan.approachKm + 2 * km * plan.trucks.length);
@@ -2165,14 +2167,14 @@
     const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
     const info = await waitFor(() => replies.find(r => r.at >= since && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1), 8000);
-    const plan = info && followPlan(info, CARGO[o.unit].maxTrucks);
+    const plan = info && followPlan(info, CARGO[o.unit].maxTrucks, o.km);
     if (!plan || followProfit(o.pay, o.km, plan, o.unit) < FOLLOW.minProfit * plan.trucks.length) {
       log('Jobs: no follow-up for ' + dest(o.route) + (info ? ', not in time or not worth it' : ', truck times not readable'));
       await closeOffer(o);
       return false;
     }
     if (!runDay || !await waitFor(() => isOpen(findOffer(o)), 4000)) return false;
-    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: info.drive, finish: plan.finish });
+    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: plan.drive, finish: plan.finish });
   }
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game

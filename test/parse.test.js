@@ -530,19 +530,27 @@ test('follow-up: the game\'s truck answer is reduced to what matters', () => {
 
 test('follow-up: free trucks first, then the busy one that gets there soonest', () => {
   const info = PARSE.vehicles(answer([busy(30, 1800, 1500), busy(24, 1300, 600), truck(20, 476)]));
-  const plan = PLAN.followPlan(info, 4);
+  const plan = PLAN.followPlan(info, 4, 38.7);
   assert.deepStrictEqual(plan.trucks.map(t => t.num), [20, 24]);
   assert.strictEqual(plan.finish, 1300 + 2 * 600 + 480);
 });
 
+test('follow-up: a driving time of 0 (no truck free) is worked out from the distance', () => {
+  const info = PARSE.vehicles({ vehicles: [busy(24, 1300, 600)], estimate: { amount: 10, deadlineSeconds: 3600, driveSeconds: 0 } });
+  assert.strictEqual(PLAN.followPlan(info, 4, 40).finish, 1300 + 2 * 600 + 600);
+  assert.strictEqual(PLAN.followPlan(info, 4, 40).drive, 600);
+  assert.strictEqual(PLAN.followPlan(info, 4, 200), null);
+  assert.strictEqual(PLAN.followPlan(info, 4, undefined), null);
+});
+
 test('follow-up: no plan when late, worn, reserved, too many trucks or not needed', () => {
-  const none = (list, max = 4) => assert.strictEqual(PLAN.followPlan(PARSE.vehicles(answer(list)), max), null);
+  const none = (list, max = 4) => assert.strictEqual(PLAN.followPlan(PARSE.vehicles(answer(list)), max, 38.7), null);
   none([truck(20, 476), busy(24, 3600 - 600 - 1680 + 1, 0)]);                        // one second past the margin
   none([truck(20, 476), busy(24, 600, 300, { vehicle: { number: 24, conditionBp: 4400, onJob: true } })]);
   none([truck(20, 476), busy(24, 600, 300, { vehicle: { number: 24, conditionBp: 9000, onJob: true, reserved: true } })]);
   none([truck(20, 476), busy(24, 600, 300)], 1);
   none([truck(20, 476), truck(21, 500), busy(24, 600, 300)]);                        // free trucks suffice
-  assert.ok(PLAN.followPlan(PARSE.vehicles(answer([truck(20, 476), busy(24, 3600 - 600 - 1680, 0)])), 4));
+  assert.ok(PLAN.followPlan(PARSE.vehicles(answer([truck(20, 476), busy(24, 3600 - 600 - 1680, 0)])), 4, 38.7));
 });
 
 test('follow-up: only offers that can fit and pay are opened', () => {

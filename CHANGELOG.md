@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.22.1 - 2026-12-12
+- Follow-ups: with no truck free the game reports a driving time of 0, so the loaded leg was missing from the time check. It is now worked out from the distance (seen on the first live follow-up, which still had plenty of time).
+
 ## 0.22.0 - 2026-12-12
 - Follow-ups for bulk: when free tippers cannot carry a load (or none is free), the jobs button may accept it and send busy tippers that go there straight after their current drop-off. Decided before accepting, from the truck times the page itself loads: 10 minutes to spare, condition 45 % or more, at least EUR 100 per truck after driving costs. One offer is looked at per minute at most.
 - A plan that no longer fits after accepting, or a failed send, switches follow-ups off for an hour.

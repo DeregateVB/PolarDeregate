@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Follow-ups (built in v0.22.0, Dec 12)
+- First live one, 22:05: 38 t, EUR 2,524, tippers #18 #19 #21 #23 planned before accept, ticked as planned. Check it was delivered (due about 23:31) and the 22:57 12 t job with #20 + #24.
 - Watch real ones: delivered on time, no drive home in between (trip log), and the picker still read correctly.
 - Not yet: box trucks (needs the night-route side), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
