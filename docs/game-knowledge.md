@@ -74,3 +74,16 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 ## Capturing fixtures after a game update
 Open /play -> Contracts tab. In the page console (or via the browser tool): take `li` innerText of an offer row, of the same row after
 opening its Pay and Deadline toggles, and of the vehicle picker; save them as text in /fixtures and run `npm test`.
+
+## Recurring contracts (checked Dec 12, game texts + API)
+- N periods of 24 h counted from acceptance. A unit counts for the period it is unloaded in; paid per unit at unloading (loaded km x EUR 1 x size factor; renewals pay more).
+- Short at period end: 0.5 x unit pay per missing unit. Warning at 75 % of the period. Terminating costs one period; several short periods in a row end it with that fee.
+- Offers expire after ~2 h. Per depot at level 3: 2 open recurring offers, 4 running (level 4: 3 and 5). A company-level cap also exists (value not checked).
+- Deliver by hand (`Send vehicles`) or by route. Each lap/truck loads only what the period still needs.
+
+## Routes
+- Modes: Loop (even interval, runs on), Daily schedule (ONE vehicle per departure time; skipped = missed), Every N minutes (between two Berlin times, may cross midnight).
+- A route runs server-side and pauses itself when all its contracts have ended. A vehicle out on another job (or in the workshop) misses departures.
+- Auto-service (on) sends a truck to the workshop when it arrives home below 50 %.
+- API: `/api/routes` (GET; departures, vehicles, missedDepartures), `/api/depots` (limits, vehicles, condition), `/api/lessons` (`recurringPeriodSeconds`).
+- Dec 12: routes 1-3 had one departure each (00:30/00:30/01:00), so only one truck (15 pallets) can leave although they need 18/19/38; the two night runs checked drove empty (period already filled).
