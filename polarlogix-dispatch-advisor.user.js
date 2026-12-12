@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.16.0
+// @version      0.17.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.16.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.17.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -448,6 +448,24 @@
   // list prices read Dec 12 2026 (docs/economy.md); land is what a quarry spot cost
   const PRICE = { boxTruck: 7500, boxUpkeep: 25, tipper: 12000, tipperUpkeep: 40, quarry: 20000, quarryLand: 3500, quarryUpkeep: 80, quarryMax: 3, busStop: 15000, bus: 15000, depot: 30000 };
   const ADVISE = { minSamples: 45, idleNo: 0.3, idleYes: 0.1, marginalTruck: 0.5, clearly: 1.5 };
+  // Would more tippers earn? From the bulk offers seen: typical profit of one tipper load x loads a day, and how
+  // many tippers the offers coming in could keep busy. costPerKm = running 0.65 + maintenance 0.18 + wear 0.16;
+  // counted = share of offers and earnings believed (approach, waiting, offers that do not fit).
+  const BULK = { hours: 12, lifeMin: 45, approachKm: 25, costPerKm: 1, kmPerMin: 5, spareMin: 8, counted: 0.5, minOffers: 10 };
+  const tippersFor = o => Math.ceil(o.units / CARGO.t.size);
+  const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : 0; };
+  function bulkValue(pool, perHour) {
+    const good = pool.map(o => {
+      const trucks = tippersFor(o), km = o.km + BULK.approachKm, min = 2 * (5 + Math.min(o.units, CARGO.t.size)) * 0.6 + km / BULK.kmPerMin;
+      return { trucks, min, each: (o.pay - trucks * km * BULK.costPerKm) / trucks, ok: trucks <= CARGO.t.maxTrucks && min + BULK.spareMin <= o.deadline };
+    }).filter(j => j.ok && j.each > 0);
+    const each = median(good.map(j => j.each)), min = median(good.map(j => j.min));
+    return {
+      each, min,
+      perDay: min ? each * BULK.hours * 60 / min * BULK.counted : 0,                                  // one tipper
+      busy: pool.length ? Math.max(0, perHour) * good.reduce((n, j) => n + j.trucks * j.min / 60, 0) / pool.length * BULK.counted : 0,   // tippers the offers feed
+    };
+  }
   function recommend(f) {
     const eur = n => 'EUR ' + Math.round(n).toLocaleString('en-US');
     const rate = f.loans ? f.loans.rate : 0.015, perHour = Math.max(0, f.incomePerHour || 0), options = [];
@@ -457,7 +475,7 @@
 
     const trucks = f.depots.truck.reduce((n, d) => n + d.used, 0), places = f.depots.truck.reduce((n, d) => n + d.places - d.used, 0);
     const truckDay = trucks && f.contractNet > 0 ? f.contractNet / trucks * ADVISE.marginalTruck : 0;
-    for (const [name, unit, price, upkeep] of [['Box truck', 'pallets', PRICE.boxTruck, PRICE.boxUpkeep], ['Tipper', 't', PRICE.tipper, PRICE.tipperUpkeep]]) {
+    for (const [name, unit, price, upkeep] of [['Box truck', 'pallets', PRICE.boxTruck, PRICE.boxUpkeep]]) {
       const i = f.idle, gain = truckDay - upkeep, pct = Math.round(i[unit] * 100) + ' %';
       if (places <= 0) add(name, 'wait', 'no free depot place', price);
       else if (i.samples < ADVISE.minSamples) add(name, 'wait', 'still watching how often your trucks stand idle (' + i.samples + ' of ' + ADVISE.minSamples + ' checks; keep jobs on)', price);
@@ -465,6 +483,23 @@
       else if (((i.waiting || {})[unit] || 0) < 1) add(name, 'wait', 'your trucks are busy, but hardly any offer is left over for another one', price);
       else if (!truckDay) add(name, 'wait', 'no full day of contract income yet', price);
       else add(name, i[unit] < ADVISE.idleYes ? 'yes' : 'wait', 'about ' + Math.round(i.waiting[unit]) + ' offer(s) left over while all were busy, idle only ' + pct + '; counted at half of your average truck yesterday', price, gain, 'rough');
+    }
+
+    // tippers are judged on the bulk offers themselves: they pay far more than an average truck, and big loads need several at once
+    const b2 = f.bulk, have = b2 ? b2.tippers : null;
+    if (places <= 0) add('Tipper', 'wait', 'no free depot place', PRICE.tipper);
+    else if (have === null || have === undefined) add('Tipper', 'wait', 'your tippers are not counted yet (keep jobs on)', PRICE.tipper);
+    else if (b2.pool.length < BULK.minOffers || !(b2.perHour > 0)) add('Tipper', 'wait', 'still collecting bulk offers (' + b2.pool.length + ' of ' + BULK.minOffers + '; keep jobs on)', PRICE.tipper);
+    else {
+      const v = bulkValue(b2.pool, b2.perHour), room = Math.max(0, Math.min(places, Math.floor(v.busy - have))), now = f.offers && f.offers.now;
+      const gain = v.perDay * Math.min(1, Math.max(0, v.busy - have)) - PRICE.tipperUpkeep;
+      const big = b2.pool.filter(o => tippersFor(o) > have && tippersFor(o) <= CARGO.t.maxTrucks).length;
+      let why = 'a tipper load brings about ' + eur(v.each) + ' in ' + Math.round(v.min) + ' min (' + b2.pool.length + ' bulk offers seen, ' + Math.round(b2.perHour) + ' new/h); the offers could keep about ' + Math.floor(v.busy) + ' busy, you have ' + have + ' for jobs';
+      if (room > 1) why += ': buy one, then watch (room for ' + room + ')';
+      if (big) why += '; ' + big + ' offer(s) need more tippers at once than you have';
+      if (now && now.t > now.pallets) why += '; bulk fills ' + now.t + ' of ' + (now.t + now.pallets) + ' open offers, taking more makes room for box jobs';
+      const mostlyIdle = f.idle.samples >= ADVISE.minSamples && f.idle.t > 0.5, pays = gain / PRICE.tipper > rate * ADVISE.clearly;
+      add('Tipper', mostlyIdle || !pays ? 'no' : 'yes', mostlyIdle ? 'a tipper already waits more than half the time' : !pays ? 'the bulk offers would not keep another one busy enough' : why, PRICE.tipper, gain, 'estimate');
     }
 
     const q = f.production.find(p => /^Quarry/.test(p.name) && p.price && p.info.makes);
@@ -513,6 +548,7 @@
       o.depots.length ? 'offer slots: ' + o.depots.map(d => 'depot ' + d.n + ' has ' + d.max).join(', ') : 'offer slots not read',
       'open now: ' + o.now.pallets + ' box, ' + o.now.t + ' bulk offers',
       o.perHour ? 'new per hour: ' + o.perHour.pallets.toFixed(0) + ' box, ' + o.perHour.t.toFixed(0) + ' bulk' : 'new offers per hour: still counting',
+      ...(f.bulk && f.bulk.pool.length ? [f.bulk.pool.length + ' bulk offers seen: ' + [1, 2, 3, 4].map(n => f.bulk.pool.filter(x => tippersFor(x) === n).length).join('/') + ' need 1/2/3/4 tippers; ' + (f.bulk.tippers === null || f.bulk.tippers === undefined ? '?' : f.bulk.tippers) + ' tippers free for jobs'] : []),
       'more slots come from: depot level 4 (+3), a new depot, offer skills (depot Dispatch/Courier desk, HQ Customer desk, +1 each)',
       'idle with no job: box ' + Math.round(f.idle.pallets * 100) + ' %, tipper ' + Math.round(f.idle.t * 100) + ' % (' + f.idle.samples + ' checks)',
       ...f.production.map(p => p.name + ' L' + p.level + (p.price ? ', sells at ' + p.price.toFixed(2) : ''))];
@@ -525,7 +561,7 @@
     const n = unit => (list || []).filter(x => x[0] >= from && x[1] === unit).length / hours;
     return { pallets: n('pallets'), t: n('t') };
   }
-  const PLAN = { GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -654,6 +690,10 @@
       for (const o of parsed) seen.add(o.key);
       if (fresh.length) save('arrivals', load('arrivals', []).filter(x => Date.now() - x[0] < 864e5).concat(fresh.map(o => [Date.now(), o.unit])));
       save('arrivalsAt', Date.now());
+      // every bulk offer seen, for the advisor: [key, time, t, pay, km, minutes to deliver]
+      const pool = load('bulk', []), known = new Set(pool.map(x => x[0]));
+      const more = parsed.filter(o => o.unit === 't' && /^bulk$/i.test(o.cargo) && !known.has(o.key));
+      if (more.length) save('bulk', pool.concat(more.map(o => [o.key, Date.now(), o.units, o.pay, o.km, o.deadline])).filter(x => Date.now() - x[1] < 2 * 864e5).slice(-200));
     }
     if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
@@ -785,6 +825,7 @@
     try {
       const trucks = await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
       save('due', dueList.map(t => t.num));
+      save('tippers', trucks.filter(t => VEHICLES[t.model] === 't').length);
       for (const t of dueList) notes.push(await serviceTruck(t, dry));
     } finally {
       await toMap();
@@ -1370,6 +1411,7 @@
   async function watchPass() {
     const findings = [], production = [];
     let listText = '';
+    const onRoute = new Map();   // route number -> tippers on it
     try {
       const routes = (await readRoutes()).filter(r => r && !ours(r));
       await buildingsList();
@@ -1378,9 +1420,11 @@
       const depotOffers = await readDepotOffers(listText);
       for (const b of made) {
         const stopping = routes.filter(r => r.stops.includes(b.name));
+        const tipping = () => stopping.forEach(r => { if (!r.paused && r.vehicles) onRoute.set(r.number, r.vehicles); });
         // only the simple loop (this building -> one buyer) is compared
         const simple = stopping.map(r => ({ r, sell: [...new Set(r.stops.filter(x => x !== b.name))] })).filter(x => x.sell.length === 1 && !made.some(m => m.name === x.sell[0]) && !x.r.paused && x.r.vehicles);
         const { info, buyers } = await readBuilding(b.name, simple.length > 0);
+        if (info.makes && info.makes.unit === 't') tipping();
         findings.push(...warnings(null, b.name, info));
         const facts = { name: b.name, level: b.level, info, price: 0 };
         production.push(facts);
@@ -1398,7 +1442,7 @@
           else if (a.better) findings.push('Route ' + r.number + ': better buyer ' + a.better.km + ' km (' + a.better.name.replace(/^.* near /, '') + ') pays EUR ' + a.better.price.toFixed(2) + ' not ' + now.price.toFixed(2) + ', about +EUR ' + a.better.gain.toFixed(0) + '/day, lap ~' + Math.round(a.better.lap) + ' min');
         }
       }
-      return { findings, production, depotOffers, listText, buildings: made.length, routes: routes.length };
+      return { findings, production, depotOffers, listText, routeTippers: [...onRoute.values()].reduce((n, v) => n + v, 0), buildings: made.length, routes: routes.length };
     } finally {
       await closeEditor();
       await click(() => panelButton(/^Close$/), false);
@@ -1434,12 +1478,15 @@
       const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
       const depots = PARSE.depots(check.listText), stops = PARSE.busBuildings(check.listText);
       const y = pnl.yesterday, hours = Math.max(1, berlinMinutes(new Date()) / 60);
+      const newPerHour = arrivalRate(load('arrivals', []), load('arrivalsSince', 0), Date.now()), tippers = load('tippers', null);
       done = recommend({
         cash: head.cash, level: head.level, loans,
         incomePerHour: y['Operating profit'] > 0 ? y['Operating profit'] / 24 : pnl.today['Operating profit'] / hours,
         contractNet: (y['Contract revenue'] || 0) + (y['Running cost'] || 0) + (y['Maintenance'] || 0),
         depots, bus: stops && { fareYesterday: y['Fare'] || 0, upkeep: upkeepPerDay(stops) },
-        offers: { depots: check.depotOffers, now: { pallets: count('pallets'), t: count('t') }, perHour: arrivalRate(load('arrivals', []), load('arrivalsSince', 0), Date.now()) },
+        offers: { depots: check.depotOffers, now: { pallets: count('pallets'), t: count('t') }, perHour: newPerHour },
+        // without half an hour of counting: the list turns over about once per offer lifetime
+        bulk: { pool: load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] })), perHour: newPerHour ? newPerHour.t : count('t') * 60 / BULK.lifeMin, tippers: tippers === null ? null : Math.max(0, tippers - check.routeTippers) },
         idle: idleShare(load('idle', []), Date.now()), production: check.production, findings: check.findings,
       });
       done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
