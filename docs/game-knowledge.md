@@ -30,8 +30,9 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 (user rule: no idle trucks). Short hauls with many pallets and >15-pallet jobs rank lower.
 
 ## Script internals
-- The injected copy is stored in `localStorage['plaAdvisor.src']`; Start/Stop state in `plaAdvisor.running`.
-- `window.__plaAdvisor`: `state()`, `start()`, `stop()`, `peek()`. Check `state()` before reloading; never reload while `busy`.
+- The injected copy is stored in `localStorage['plaAdvisor.src']` (comment lines stripped); button states in `plaAdvisor.running` (jobs) and `plaAdvisor.runningNight` (recurring).
+- `window.__plaAdvisor`: `state()`, `start()` (jobs), `startRecurring()`, `stop()` (both), `peek()`, `night()` (dry run, ~2 min).
+- Updating the injected copy: after a reload, patching the stored source with string replacements and checking a hash is cheaper than pasting the whole file. Check `state()` before reloading; never reload while `busy`.
 - To read page text use `document.body.innerText` (get_page_text only returns a project banner).
 
 ## Offer UI (what the script clicks)
@@ -50,7 +51,7 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Depot skill points per contract (next at 253 contracts); HQ skill next at level 13.
 
 ## Routes / standing orders / production
-- Routes 1-3 = delivery paths for the three standing orders (pay EUR 10-33/pallet, weak). Route 4 = gravel loop Depot 1 -> Quarry 1 -> construction site near Mülheim a.d. Ruhr -> Quarry 1 (lap ~14:49).
+- Route 4 = gravel loop Depot 1 -> Quarry 1 -> construction site near Mülheim a.d. Ruhr -> Quarry 1 (lap ~14:49).
 - Quarry 1 (level 1): 10 t gravel per 20 min, output room 250 t. Level 2 costs EUR 100,000 (poor value). One tipper outruns one quarry; a second quarry is the better lever.
 - Market (/play/market): gravel base EUR 12 x 1.05 (NRW) = EUR 12.60, allowed EUR 8.82-18.90, 5 % seller fee, listed units stay reserved, listings expire after 7 days, max 5 open listings, min 10 t.
   Route 4's buyer paid EUR 14.76/t first, later EUR 12.44/t. Test listings at 12.60 / 14.76 / 18.90 had not sold after ~12 min.
@@ -86,10 +87,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - A route runs server-side and pauses itself when all its contracts have ended. A vehicle out on another job (or in the workshop) misses departures.
 - Auto-service (on) sends a truck to the workshop when it arrives home below 50 %.
 - API: `/api/routes` (GET; departures, vehicles, missedDepartures), `/api/depots` (limits, vehicles, condition), `/api/lessons` (`recurringPeriodSeconds`).
-- Dec 12: routes 1-3 had one departure each (00:30/00:30/01:00), so only one truck (15 pallets) can leave although they need 18/19/38; the two night runs checked drove empty (period already filled).
+- One departure = one truck: a run needing 38 pallets needs 3 departures (or loop mode).
 - Each recurring contract/offer belongs to a depot (panel depot `<select>` filters); slots count per depot, but a route from the other depot can serve it.
 - `/play/ledger?contract=<id>` lists every delivery of one recurring contract. Checked: counters are real; periods had been hand-filled right after rollover, so night laps drove empty.
 - Route editor: in Loop mode only idle trucks can be ticked; choose `Daily schedule` first, then busy ones too (checkbox value = vehicle id, busy rows have no innerText). Edit view has no depot select; the name input has no type attribute.
 - Route list: a named route shows its name on its own line above `Route N`; the edit heading is just `Edit Route N`.
 - Cargo filter chips also hide recurring contracts and offers; headings then read `RECURRING OFFERS 1 / 4`. Departures: set `input[type=time]`, press `Add departure`.
-- Night routes set Dec 12 by Claude: R5 Wekeln (#7,#12; 00:30/00:40), R6 Düsseldorf-Moers (#5,#10; 00:30/00:40), R7 Oberhausen (#8,#9,#11; 00:30/00:40/00:50).
+- PLA routes built by the script on Dec 12: 8 Holz (#5), 9 Moers (#6), 10 Duisburg (#7), 11 Tankport Bottrop (#13 #14), 12 Zons (#8), 13 Netto (#15). Lap times 34-48 min. #9-#12 are on no route.
