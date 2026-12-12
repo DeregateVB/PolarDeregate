@@ -750,21 +750,18 @@
     await buildingsList();
     return list;
   }
-  const detailsLink = () => [...document.querySelectorAll('a')].find(a => /^Details$/.test(txt(a)) && /^\/play\/fleet\//.test(a.getAttribute('href') || ''));
+  const truckLink = t => panel() && [...panel().querySelectorAll('a')].find(a => a.getAttribute('aria-label') === 'Open ' + t.model + ' #' + t.num);
   const serviceButton = () => [...document.querySelectorAll('main button')].find(b => /^Service\b/.test(txt(b)));
   // Opens the truck's page. "Service" only shows the price; "Pay € and service" books it (12.50 a point, ~45 min).
   const payButton = () => [...document.querySelectorAll('main button, [role=dialog] button')].find(x => /^Pay €[\d,.]+ and service$/.test(txt(x)));
   const booked = new Map();   // trucks just sent to the workshop: left alone for an hour
   async function serviceTruck(t, dry) {
-    const tag = '#' + t.num, has = b => new RegExp(tag + '\\b').test(txt(b)), page = () => (document.querySelector('main') || document.body).innerText;
+    const tag = '#' + t.num, page = () => (document.querySelector('main') || document.body).innerText;
     if (Date.now() - (booked.get(t.num) || 0) < 36e5) return tag + ' is in the workshop';
     await buildingsList();
     need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + t.depot + ' ·'))), 'cannot open depot ' + t.depot);
-    need(await waitFor(() => panel() && depotButtons().find(has)), tag + ' not listed');
-    need(await click(() => depotButtons().find(has)), 'cannot open ' + tag);
-    await sleep(1500);                       // the "Details" link of the truck before may still be there for a moment
-    need(await waitFor(detailsLink), 'no details link for ' + tag);
-    need(await click(detailsLink), 'cannot open the page of ' + tag);
+    need(await waitFor(() => truckLink(t)), tag + ' not listed');
+    need(await click(() => truckLink(t)), 'cannot open the page of ' + tag);
     try {
       need(await waitFor(() => serviceButton() && new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
       await sleep(800);
