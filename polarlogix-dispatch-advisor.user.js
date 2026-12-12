@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.9.0
+// @version      0.9.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.9.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.9.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -798,15 +798,15 @@
     need(await waitFor(() => !lineForm(), 15000), 'game refused the line');
     await sleep(1500);
   }
-  async function openEditor(find) {
+  async function openLineEditor(find) {
     need(await click(find, false), 'cannot open the line editor');
     ownForm = true;
     need(await waitFor(lineForm), 'line editor did not open');
     await sleep(1200);
   }
-  const editLine = n => openEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
+  const editLine = n => openLineEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
   async function createLine(stops, interval, dry) {
-    await openEditor(() => panelButton(/^New line$/));
+    await openLineEditor(() => panelButton(/^New line$/));
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
     setValue(name, BUS.name); await sleep(300);
     await addStops(stops);

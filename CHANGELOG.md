@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1 - 2026-12-12
+- Fixed: since 0.9.0 the recurring button could not create or repair night routes or accept recurring offers ("find is not a function"): the bus line editor had the same function name as the route editor and replaced it.
+
 ## 0.9.0 - 2026-12-12
 - The bus button now checks every line: it opens each one, turns "Round trip" on, adds stops that no line serves (shortest lap order), sets "Every N minutes" and tunes it on the line's own profit, and pauses lines that only repeat another's stops or have no bus. With no line it creates one. Lines are changed in place, never deleted.
 - Fixed: amounts written "+€17.03" on the statistics page were not readable. Fixed: an open stop page no longer blocks the button.

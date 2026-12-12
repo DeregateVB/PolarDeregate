@@ -254,3 +254,10 @@ test('bus line plan: all lines checked, surplus paused, every stop served', () =
   const two = PLAN.planLines([l(1, ['A', 'B']), l(2, ['C', 'D']), l(3, ['B', 'A'])], ['A', 'B', 'C', 'D'], 2);
   assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
 });
+
+test('no function is declared twice (the later one would silently replace the earlier)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const names = [...src.matchAll(/^  (?:async )?function (\w+)/gm)].map(m => m[1]);
+  assert.ok(names.length > 20);
+  assert.deepStrictEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});
