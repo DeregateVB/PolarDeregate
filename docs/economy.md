@@ -1,0 +1,114 @@
+# polarlogix economy - all numbers and calculations
+
+Read in play on Dec 12 2026. Don't re-read these from the game unless they are marked "varies" and a decision depends on the exact value now.
+Add new numbers here as soon as they are seen. "not read" = unknown; "inferred" = not verified.
+
+## What varies (re-check before spending)
+- **Land price**: depends on what stands in that square km (formula below).
+- **Buyer price**: state, distance and the buyer's "demand today" (changes daily).
+- **Market listings**: set by other players. Contract and project offers: change all the time.
+
+## Land price (read at Ratingen centre)
+`land = EUR 2,500 x (1 + 0.1 % x buildings + 0.5 % x shops/offices/businesses)` in that square km.
+Ratingen: 2,243 buildings + 341 businesses -> x4.948 = EUR 12,370. Quarry 1 spot: EUR 3,740 (x1.50).
+Quarry needs quarry land, farm needs farm land, forestry needs forest (outlined on the map). Building preview is free.
+
+## Production buildings (level 1)
+| Building | Price w/o land | Build time | Upkeep/day | Max owned |
+|---|---|---|---|---|
+| Quarry | 20,000 | 8 h | 80 | 3 |
+| Farm | not read | not read | 70 | 3 |
+| Forestry | not read | not read | 80 | 2 |
+| Mill | 22,500 | 10 h | 110 | 3 |
+| Sawmill | 25,000 | 10 h | 120 | 2 |
+| Concrete plant | 25,000 | 12 h | 120 | 3 |
+| Dairy | 27,500 | 12 h (inferred) | 130 | 2 |
+| Cement works | 27,500 | 12 h | 140 | 2 |
+| Warehouse | land only | 12 h | not read | 2 |
+
+Quarry level 2: EUR 100,000, 36 h (refund 50,000): room 250 -> 600 t, batch +20 %, upkeep 80 -> 140. Poor value.
+Loading/unloading at buildings: 5 min + 20 s per unit (skills/depot reduce). Quarry output room 250 t.
+Land and building of a new one can be moved for 48 h-ish for the land price difference (Quarry 1: until Dec 14 00:49).
+
+## Recipes (cycle cost in EUR)
+| Building | Recipe | Time | Cost | Needs |
+|---|---|---|---|---|
+| Quarry | 10 t gravel | 20 min | 15 | - |
+| Quarry | 10 t sand | 20 min | 12 | skill Sand screening |
+| Quarry | aggregate mix (6 t gravel + 4 t sand) | 25 min | 14 | skill Mixed face |
+| Quarry | 16 t gravel (deep face) | 30 min | 24 | skill Deep face |
+| Quarry | 10 t limestone | 20 min | 14 | skill Limestone face |
+| Concrete plant | 6 t gravel + 4 t sand -> 10 t concrete | 25 min | 30 | - |
+| Concrete plant | 12 gravel + 8 sand -> 20 t | 41 min 40 s | 55 | skill Big mixer |
+| Concrete plant | 8 gravel + 4 sand + 4 cement -> 20 t | 33 min 20 s | 45 | skill Cement binder |
+| Cement works | 10 t limestone -> 8 t cement | 25 min | 26 | - |
+| Forestry | 12 t logs | 15 min | 20 | - |
+| Sawmill | 10 t logs -> 8 t timber | 10 min | 18 | - |
+| Farm | 20 t grain | 30 min | 18 | - |
+| Farm | 15 t milk | 25 min | 22 | skill Dairy herd |
+| Mill | 10 t grain -> 8 pallets flour | 20 min | 16 | - |
+| Dairy | 10 t milk -> 8 pallets dairy | 25 min | 22 | - |
+
+## Goods: base price, NRW price (x1.05), cargo type
+| Good | Base | NRW | Carried by |
+|---|---|---|---|
+| Gravel | 12.00 /t (allowed market 8.82-18.90) | 12.60 | bulk: tipper |
+| Sand | 10.00 | 10.50 | bulk |
+| Limestone | 8.00 (inferred from a 60 % share buyer) | 8.40 | bulk |
+| Concrete | 25.00 | 26.25 | bulk |
+| Grain | 9.00 (seen listed; inferred base) | 9.45 | bulk |
+| Logs | 11.00 | 11.55 | heavy/oversize |
+| Timber | 24.00 | 25.20 | heavy/oversize |
+| Flour | 20.00 /pallet | 21.00 | general: box truck |
+| Dairy products | 32.00 /pallet | 33.60 | refrigerated |
+| Milk | 7.00 /t | 7.35 | liquid: tank trailer |
+| Cement | not read | | bulk (inferred) |
+
+Market: 5 % seller fee, listings 7 days, max 5 open, min 10 t, buyer fetches.
+
+## Buyers
+- `price = base x state (NRW 1.05) x distance factor x demand today`. Distance factor: 0.5 km 1.0021, 7.1 km 1.0285 (about +0.4 % per km). Demand seen 85-114 %.
+- Each buyer takes up to 400 t per good, +40 t/h (some 800 t). One level-1 quarry makes 30 t/h, so one buyer covers ~1.3 quarries.
+- About 50 gravel buyers within 100 km of Quarry 1. Construction sites take gravel, sand, limestone (60 % share for limestone).
+- Gravel Dec 12: Route 4 buyer 12.43 (0.5 km, 98.48 %); Muelheim site 3 km 14.32 (112 %); Kanalhafen 14.76 (7.1 km, 800 t).
+
+## Profit per day, level 1 (ceiling: 24 h running, all sold at NRW price, before truck costs)
+`per day = 24 x (units/h x price - cycle costs/h) - upkeep`
+| Chain | Calculation per hour | Per day |
+|---|---|---|
+| Gravel quarry | 30 x 12.60 - 45 | 7,900 |
+| Deep-face gravel | 32 x 12.60 - 48 | 8,400 |
+| Sand quarry | 30 x 10.50 - 36 | 6,600 |
+| Forestry, logs | 48 x 11.55 - 80 | 11,300 |
+| Forestry -> Sawmill | 38.4 x 25.20 - 80 - 86 | 19,000 |
+| Farm -> Mill | 24 x 21 - 48 - 27 (farm) | 10,100 |
+| Farm (milk) -> Dairy | 19.2 x 33.60 - 53 - 35 (farm) | 13,100 |
+| Concrete plant, extra over selling its inputs | 24 x 26.25 - (14.4 x 12.60 + 9.6 x 10.50) - 72 | 6,500 |
+| One quarry (gravel/sand by hand) -> Concrete | 24 x 26.25 - 33 - 72 | 12,400 |
+
+Real so far (Quarry 1, built Dec 11 16:49, ready ~00:49): 420 t made, 230 t sold EUR 3,369, costs 653 by Dec 12 ~15:40.
+Payback guide: 2nd quarry (20,000 + ~3,700 land) + Kiesel 12,000 = ~36,000, about 5 days if it earns as above.
+
+## Vehicles (price / capacity / EUR per km / upkeep per day / company level)
+- Velmar Pendler van 4,500 / 5 pal / 0.30 / 15 / L1. Frost: 5,200 / 4 / 0.34 / 18 / L2.
+- Stoltra Cityliner box 7,500 / 15 pal / 0.45 / 25 / L3 (85 km/h). Frost: 8,700 / 12 / 0.51 / 30.
+- Stoltra Kiesel tipper 12,000 / 10 t / 0.65 / 40 / L4 (80 km/h).
+- Semi tractors: Norrig Zugpferd 9,000 / trailers tier <=2 / 0.85 / 35 / L5. Grubner Schwerzug 12,000 / tier <=3 / 1.00 / 50 / L8.
+- Trailers: box 33 pal 5,500 (L5); tank 25 t 7,000 (L6); container 2 TEU 6,000 (L6); tipper 27 t 6,000 (L6); low-loader 35 t 9,000 (L8, tier 3). Upkeep 20/25/20/22/30.
+- Trailers need a level 4 depot (EUR 30,000, 24 h). Heavy/oversize probably needs the low-loader (inferred).
+- Buses: Pendlerbus 8,000 / 0.35 / 20 / L10; Stadtbus 15,000 (92 places) / 0.60 / 35 / L10; Gelenkbus 22,000 / 0.80 / 50 / L13; Reisebus 26,000 / L15; Doppelstock 30,000 / L17.
+
+## Bus
+Fare ~EUR 0.15 per person-km. Stop EUR 15,000, upkeep 20/day, catchment 400 m, min 250 m apart, home value ~10 x hectares of homes.
+Bus depot level 3: EUR 12,000, 12 h. Maintenance 0.14/km on top of running cost.
+
+## Contracts, finance
+- One-off general cargo pay = 100 + pallets x loaded km; express x1.4. Recurring: loaded km x EUR 1 x size factor per unit; shortfall 0.5 x unit pay.
+- Truck running ~EUR 0.55/km (Cityliner incl. maintenance 0.12/km, with skills).
+- Loans 1.5 % per day; limit 5,000 + 50 % of company value. 15:15 Dec 12: open loans 92,306 (~1,385/day).
+
+## Projects
+Deliver goods (own or bought) within 3 days of accepting, bonus 20-30 % on goods value, XP and reputation; can be shared with the alliance. Seen: 5,140 + 1,285 (155 t concrete, 85 t gravel); 9,269 + 2,317 (238 concrete, 127 sand, 67 timber).
+
+## Quarry skill tree (1 point per 120 units made, max 40)
+Seen effects: Crusher tuning -4 % cycle, Drill pattern -4 %, Jaw crusher -8 %, Round-the-clock blasting -12 %, Shift rota -5 %, Haul roads -4 %, Site fuel tank -5 %, Efficient loaders -8 %, Contract crews -15 %, Loading ramp -10 %, Stockyard/Spoil heap +5 %, Bunker bays +10 %, Mountain stockpile +20 %, Site office -6 %, Weighbridge -4 %, Heavy stockpile +15 %, Loader fleet/Second loader +5 %, Full-face mining +12 %, Controlled blasting -8 %, Lean site -5 %, Used equipment -5 %, Skeleton site -15 %, plus recipes. "High output" and "Lean operation" are pick-one branches. Sand screening: 1 point, needs a neighbouring skill first. Skills of other buildings: not read (visible once owned).

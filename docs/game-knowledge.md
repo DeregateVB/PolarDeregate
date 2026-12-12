@@ -1,5 +1,7 @@
 # polarlogix.de - what we know (verified in play, Dec 2026)
 
+**All prices, costs and profit calculations: `docs/economy.md`.**
+
 Player: company "Calradia Inc." ("Deregate", alliance [NNG]), Düsseldorf area. Game UI language: English.
 If something here disagrees with what the live game shows, the live game wins - and fix this file.
 
@@ -113,15 +115,3 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - The footer's free list leaves out a tipper on a route; the picker shows it as "cannot go - on a route".
 - Offer and contract lists have cargo filter chips (`aria-pressed`); none pressed or all pressed shows everything.
 - One bulk job accepted and dispatched by hand (tipper #19); the script's own bulk accept has not run live yet.
-
-## Production buildings and buyers (read in play Dec 12, ~15:50; nothing built)
-- Buyers: each takes up to 400 t per good, refilling +40 t/h (some 800 t). About 50 gravel buyers within 100 km. "Demand today" changes per day (85-114 % seen) and is set per buyer. Price = base x state (NRW 105 %) x distance factor x demand.
-- Gravel, Dec 12: Route 4 buyer EUR 12.43 (0.5 km, 98 %); 3 km Muelheim site EUR 14.32; Kanalhafen EUR 14.76 (7.1 km, 800 t). Construction sites take gravel, sand, limestone (limestone: 60 % buyer share).
-- Route sell stop: "If the buyer is full": drive on with the rest / wait up to 1 h. Building page "Ship <good>" lists buyers (Nearest / Best price) and sends goods by hand.
-- Base prices x1.05 (projects): gravel 12.60, sand 10.50, logs 11.55, timber 25.20, concrete 26.25 per t; flour 21, dairy 33.60 per pallet; milk 7.35. Grain seen listed at 9.
-- Recipes level 1 (cycle, cost): Quarry gravel 10 t/20 min EUR 15; sand 10/20 EUR 12, aggregate mix 25 min, deep-face 16/30 EUR 24, limestone 10/20 EUR 14 (all but gravel need skills). Concrete plant 6 gravel + 4 sand -> 10 t/25 min EUR 30. Forestry logs 12/15 EUR 20. Sawmill 10 logs -> 8 timber/10 min EUR 18. Farm grain 20/30 EUR 18; milk 15/25 EUR 22 (skill). Mill 10 grain -> 8 pallets/20 min EUR 16. Dairy 10 milk -> 8 pallets/25 min EUR 22. Cement 10 limestone -> 8 t/25 min EUR 26.
-- Upkeep/day: quarry 80, concrete 120, sawmill 120, forestry 80, farm 70, mill 110, dairy 130, cement 140. Limit: 3 quarry/concrete/farm/mill, 2 dairy/forestry/sawmill/cement/warehouse.
-- Building price without land (build time): quarry 20,000 (8 h); mill 22,500 (10 h); concrete 25,000 (12 h); sawmill 25,000 (10 h); dairy 27,500; cement 27,500 (12 h); warehouse land only. Land EUR 3,740 (Quarry 1) to 12,370 (Ratingen centre). Farm/forestry price not read.
-- Cargo types: gravel/sand/grain/concrete bulk (tipper), flour general (box), dairy refrigerated, milk liquid (tank trailer), logs/timber heavy/oversize (probably low-loader, level 8 trailer + semi + depot 4; not verified).
-- Production skills: 1 point per 120 units made. Sand screening costs 1 point but needs a neighbouring skill first.
-- Project offers (Projects tab): goods delivered from own buildings or market + 20-30 % bonus, 3 days after accepting, can be shared with the alliance.
