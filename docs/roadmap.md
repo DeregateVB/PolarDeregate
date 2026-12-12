@@ -1,5 +1,9 @@
 # Roadmap
 
+## Next: read the offer log (v0.21.0, running in the built-in browser since Dec 12 21:47)
+- After several busy hours: `__plaAdvisor.offers()` -> new offers per hour, share taken / ran out / vanished, bulk sizes. Decides Express vs Heavy haul, depot level 4, more tippers or trailers.
+- Before a semi is bought: teach the jobs button trailers (it only knows box trucks and tippers).
+
 ## Live test, Dec 12 21:00-21:20 (v0.20.0)
 - Ran for real and worked: jobs (accept, send, waiting job), recurring (check, limit message, delete ended route), routes (resume, keep buyer), bus (tune 15 -> 20 min, resume), advisor, single-tab lock, window move/reset.
 - Not testable then: truck service (none under 40 %), new goods route and factory supply (needs a second building), new bus line / adding stops (needs another stop), retry after an error, shared truck.
