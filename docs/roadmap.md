@@ -6,6 +6,11 @@
 - Night rule is per truck since 0.23.0; check the Dec 12/13 log that box trucks on no route kept working and no departure was missed.
 - Not yet: box truck follow-ups (possible now the route times are read), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
+## Full checkup Dec 12 22:30 (0.24.1)
+- Ran live: jobs (two sends), recurring (7 covered), bus, routes, service pass, Advisor. No script errors.
+- Not exercised live: accepting a recurring contract (07-22 only), creating/editing a bus line or goods route (nothing to change), paying a service (no truck below 40 %), skipping an unreadable offer (none seen).
+- Bus line 2 loses money: all time revenue EUR 149, running + maintenance EUR 169, upkeep EUR 145/day on top (not in the line statistics), load factor 7 %. User to decide.
+
 ## Next: read the journal (0.24.0)
 - After a night: `__plaAdvisor.journal(12)` -> jobs sent, pay, follow-up looks by outcome, problems. If "not in time" dominates, more or faster tippers matter more than the follow-up rules.
 
