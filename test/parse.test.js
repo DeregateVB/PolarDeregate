@@ -406,3 +406,19 @@ test('buyer choice: a far buyer that stretches the lap past one truck loses', ()
   assert.strictEqual(PLAN.vehiclesFor(goods, 30), 2);
   assert.deepStrictEqual(PLAN.shortlist([near, far, mid], goods, 0.5, 14.8, 1)[0], mid);
 });
+
+test('depot vehicle list: condition per truck, buses left out', () => {
+  const list = PARSE.fleet('Vehicles 10/11\nParks: Van\nStoltra Cityliner #6\nBox truck (7.5 t) · Box\nCondition 39%\nService due\nStoltra Stadtbus #17\nCondition 99%\nStoltra Kiesel #16\nRigid truck (18 t) · Tipper\nCondition 96%\nFree slot');
+  assert.deepStrictEqual(list, [{ num: 6, model: 'Stoltra Cityliner', condition: 39 }, { num: 16, model: 'Stoltra Kiesel', condition: 96 }]);
+});
+
+test('a waiting one-off job is read, a recurring one is not', () => {
+  const job = PARSE.job('13 pallets · General cargo\n€187.61\nIndustrial site near Schwelm → Aldi Süd\nWaiting for a vehicle\nSend vehicles');
+  assert.deepStrictEqual(job, { units: 13, unit: 'pallets', route: 'Industrial site near Schwelm → Aldi Süd', pay: 187.61 });
+  assert.ok(PARSE.sameJob('13 pallets · General cargo €187.61 Industrial site near Schwelm → Aldi Süd Waiting for a vehicle', job));
+  assert.strictEqual(PARSE.job('13 pallets per 24 h · General cargo\n€6.70 for 1 pallet\nA → B\nWaiting for a vehicle'), null);
+});
+
+test('trucks due for service are not counted as free', () => {
+  assert.deepStrictEqual(PLAN.idleByUnit(['Stoltra Cityliner #6', 'Stoltra Cityliner #7', 'Stoltra Kiesel #18'], [6]), { pallets: 1, t: 1 });
+});

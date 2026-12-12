@@ -135,3 +135,4 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Vehicle page: Auto-service (below X %, "On arrival home" or "On a schedule" every N days at a time), Service button only when home, Reserved (no contracts, still drives routes and production goods), Recall to depot, Move to another depot.
 - Recurring distances by reputation: Local 0, Regional 100, National 500. Passenger reputation unlocks buses (Gelenkbus 40, Doppelstock 65).
 - Advent calendar /play/advent: one door a day, 1 coin, only on its own day (the user opens it).
+- Service: an opened depot lists every truck with its condition; click a truck row, then "Details" opens its page. The "Service" button is live only when the truck is home and shows no price. A reserved truck came home about 8 min after unloading.

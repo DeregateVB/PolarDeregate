@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.15.0
+// @version      0.16.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.15.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.16.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -66,6 +66,21 @@
     // vehicle picker summary: "1 vehicle · 12 pallets of 12 pallets · first pickup in 4 min 52 s"
     cover(t) { const m = t.match(/(\d+)\s+(pallets|t) of (\d+)\s+\2\b/i); return m ? { sent: +m[1], need: +m[3] } : null; },
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
+    // the vehicle list of an opened depot, with line breaks: "Stoltra Cityliner #6 / Box truck ... / Condition 39% / Service due"
+    fleet(t) {
+      const L = String(t || '').split('\n').map(x => x.trim()).filter(Boolean), found = [];
+      for (let i = 0; i < L.length; i++) {
+        const m = L[i].match(/^(.+?) #(\d+)$/); if (!m || !VEHICLES[m[1]]) continue;
+        for (let k = i + 1; k < Math.min(L.length, i + 4) && !/ #\d+$/.test(L[k]); k++) { const c = PARSE.condition(L[k]); if (c !== null) { found.push({ num: +m[2], model: m[1], condition: c }); break; } }
+      }
+      return found;
+    },
+    // a one-off job in "Your contracts" (with line breaks), so that a waiting one can be sent; recurring ones are not ours to send
+    job(t) {
+      const L = String(t || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join(' ');
+      const u = all.match(/(\d+)\s+(pallets|t)\b/), route = L.find(l => l.includes(' → ')), pay = money(all);
+      return u && route && pay !== null && !/per 24 h/.test(all) ? { units: +u[1], unit: u[2], route, pay } : null;
+    },
   };
 
   // ---------------- recurring contracts and night routes (pure, unit-tested). See docs/failure-cases.md.
@@ -264,7 +279,8 @@
   }
 
   // entries of the game's "vehicles free for a job" list, counted by what they carry; buses are not counted
-  const idleByUnit = names => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #\d+$/), u = m && VEHICLES[m[1]]; if (u) c[u]++; return c; }, { pallets: 0, t: 0 });
+  // skip = numbers of trucks that are due for service: they get no job
+  const idleByUnit = (names, skip = []) => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #(\d+)$/), u = m && VEHICLES[m[1]]; if (u && !skip.includes(+m[2])) c[u]++; return c; }, { pallets: 0, t: 0 });
   // ---------------- route watch (pure, unit-tested): is a production route still the best it can be? It only reports.
   // drive minutes = 0.5 + 1 per km (measured: 0.5 km takes about 55 s); road km = 1.3 x the shown distance; EUR per road km
   const WATCH = { everyMin: 30, baseMin: 0.5, minPerKm: 1, detour: 1.3, costPerKm: { t: 0.65, pallets: 0.45 }, minGain: 200, minShare: 0.05, fullAt: 0.9 };
@@ -517,7 +533,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, waitingSec: 60, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -555,12 +571,13 @@
     const button = () => [...document.querySelectorAll('button')].find(b => /\d+\s+vehicles?\s+free for a job/i.test(txt(b)));
     const b = button();
     if (!b || /^0\s/.test(txt(b))) return idle = idleByUnit([]);
+    const due = load('due', []);
     const names = () => [...button().parentElement.querySelectorAll('li')].map(txt);
     const opened = b.getAttribute('aria-expanded') !== 'true';
     if (opened) b.click();
     const list = await waitFor(() => names().length && names(), 3000);
     if (opened && button().getAttribute('aria-expanded') === 'true') button().click();
-    return idle = idleByUnit(list || []);
+    return idle = idleByUnit(list || [], due);
   }
   const offerItems = () => {
     const p = panel(); if (!p) return [];
@@ -587,7 +604,9 @@
   const buttonIn = (el, re) => el && [...el.querySelectorAll('button')].find(b => re.test(txt(b)));
   const boxes = p => p ? [...p.querySelectorAll('input[type=checkbox]')] : [];
   const rowOf = cb => { let e = cb; while (!/Condition\s+\d+%/.test(txt(e)) && e.parentElement && e.parentElement.querySelectorAll('input[type=checkbox]').length === 1) e = e.parentElement; return e; };
-  const worn = cb => { const c = PARSE.condition(txt(rowOf(cb))); return c !== null && c < S.minCondition; };
+  const below = (cb, limit) => { const c = PARSE.condition(txt(rowOf(cb))); return c !== null && c < limit; };
+  const worn = cb => below(cb, S.minCondition);      // may break down: never sent
+  const due = cb => below(cb, S.serviceBelow);       // kept off jobs so it gets home and can be serviced
   // the game itself marks a truck that would be back after its route's next departure
   const late = cb => { const li = cb.closest('li'); return /Back after its next departure/i.test(txt(li && li.querySelectorAll('input[type=checkbox]').length === 1 ? li : rowOf(cb))); };
   const hasNight = () => load('hasNight', true);
@@ -668,12 +687,14 @@
     if (!await waitFor(getPicker)) return 'picker did not open';
     const covered = () => { const p = getPicker(), cv = p && PARSE.cover(txt(p)); return cv && cv.sent === cv.need && boxes(p).some(c => c.checked) ? p : null; };
     if (!await waitFor(covered)) return 'ticked trucks do not cover the load';
-    const bad = c => worn(c) || late(c);
+    const bad = c => due(c) || late(c);
     if (boxes(getPicker()).some(c => c.checked && bad(c))) await click(() => buttonIn(getPicker(), /^Show \d+ more/), false);
     for (let n = 0; n < 6 && boxes(getPicker()).some(c => c.checked && bad(c)); n++) await click(() => boxes(getPicker()).find(c => c.checked && bad(c)));
     for (let n = 0; n < 6 && !covered(); n++) if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !bad(c)))) break;
     // a missed night departure is cheaper than a failed contract: fall back to a healthy route truck
-    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)))) break; log('Used a route truck: check tonight\'s departures'); }
+    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !due(c)))) break; log('Used a route truck: check tonight\'s departures'); }
+    // the job is accepted: a truck due for service still beats failing it
+    for (let n = 0; n < 6 && !covered(); n++) { if (!await click(() => boxes(getPicker()).find(c => !c.checked && !c.disabled && !worn(c)))) break; log('Used a truck that is due for service'); }
     await sleep(800);
     const p = covered();
     if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
@@ -681,16 +702,101 @@
     if (!await waitFor(() => jobItem(job, /Under way/i))) return 'dispatch not confirmed';
     return true;
   }
+  // a failure does not stop the jobs button: the job stays "waiting" and is tried again (sendWaiting)
   async function dispatch(job) {
-    for (let i = 1; i <= 3; i++) {
-      const res = await dispatchOnce(job);
-      if (res === true) return true;
-      log('Send attempt ' + i + ' failed: ' + res);
-    }
-    alarm('ACCEPTED BUT NO TRUCK SENT: ' + job.route + ' - send one by hand NOW');
+    ownPicker = true;
+    try {
+      for (let i = 1; i <= 3; i++) {
+        const res = await dispatchOnce(job);
+        if (res === true) { jobWarn = ''; return true; }
+        log('Send attempt ' + i + ' failed: ' + res);
+      }
+    } finally { await closePickers(); }
+    jobWarn = 'ACCEPTED BUT NO TRUCK SENT: ' + job.route + ' - trying again, or send one by hand';
+    log('!! ' + jobWarn);
     return false;
   }
+  // an open picker would pause the script for good
+  async function closePickers() { if (!ownPicker) return; for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/), false); ownPicker = pickers().length > 0; }
 
+  // a job left without a truck (reload, crash, failed attempt): send it. Waits a minute so a job being sent by hand is left alone.
+  const waitingSince = new Map();
+  async function sendWaiting() {
+    const jobs = waitingJobs().map(li => PARSE.job(li.innerText)).filter(Boolean), keys = jobs.map(j => [j.route, j.units, j.pay].join('|'));
+    for (const k of waitingSince.keys()) if (!keys.includes(k)) waitingSince.delete(k);
+    if (!jobs.length) { jobWarn = ''; return false; }
+    keys.forEach(k => { if (!waitingSince.has(k)) waitingSince.set(k, Date.now() + S.waitingSec * 1000); });
+    const i = keys.findIndex(k => Date.now() >= waitingSince.get(k));
+    if (i < 0) { say('A job is waiting for a truck, sending it shortly'); return true; }
+    say('Sending the waiting job to ' + dest(jobs[i].route));
+    if (await dispatch(jobs[i])) log('Sent the waiting job: ' + jobs[i].route);
+    else waitingSince.set(keys[i], Date.now() + 2 * 60000);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- truck service (part of the jobs button)
+  // Below S.serviceBelow a truck gets no more jobs, drives home and is serviced there. Route trucks are serviced between laps.
+  let serviceAt = 0, serviceNote = '';
+  const depotButtons = () => [...panel().querySelectorAll('button')];
+  async function readFleet() {
+    await buildingsList();
+    const list = [];
+    for (const m of panel().innerText.matchAll(/^Depot (\d+) · level/gm)) {
+      await buildingsList();
+      need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + m[1] + ' ·'))), 'cannot open depot ' + m[1]);
+      need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.fleet(panel().innerText).length), 'depot ' + m[1] + ' vehicles not readable');
+      list.push(...PARSE.fleet(panel().innerText).map(t => ({ ...t, depot: +m[1] })));
+    }
+    await buildingsList();
+    return list;
+  }
+  const detailsLink = () => [...document.querySelectorAll('a')].find(a => /^Details$/.test(txt(a)) && /^\/play\/fleet\//.test(a.getAttribute('href') || ''));
+  const serviceButton = () => [...document.querySelectorAll('main button')].find(b => /^Service\b/.test(txt(b)));
+  // opens the truck's page and presses "Service" if the truck is home
+  async function serviceTruck(t, dry) {
+    await buildingsList();
+    need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + t.depot + ' ·'))), 'cannot open depot ' + t.depot);
+    need(await waitFor(() => panel() && depotButtons().find(b => new RegExp('#' + t.num + '\\b').test(txt(b)))), '#' + t.num + ' not listed');
+    need(await click(() => depotButtons().find(b => new RegExp('#' + t.num + '\\b').test(txt(b)))), 'cannot open #' + t.num);
+    need(await waitFor(detailsLink), 'no details link for #' + t.num);
+    need(await click(detailsLink), 'cannot open the page of #' + t.num);
+    need(await waitFor(serviceButton), 'no Service button for #' + t.num);
+    await sleep(800);
+    try {
+      const b = serviceButton(), label = txt(b);
+      if (b.disabled) return '#' + t.num + ' ' + t.condition + ' %: waiting for it to get home';
+      if (dry) return 'would service #' + t.num + ' (' + label + ')';
+      need(await click(serviceButton), 'cannot press Service on #' + t.num);
+      await sleep(2000);
+      const confirm = () => [...document.querySelectorAll('[role=dialog] button, main button')].find(x => /^(Start service|Confirm|Service for .*)$/.test(txt(x)) && !x.disabled);
+      if (confirm()) { await click(confirm); await sleep(2000); }
+      return 'servicing #' + t.num + ' at ' + t.condition + ' % (' + label + ')';
+    } finally { await toMap(); }
+  }
+  async function servicePass(dry) {
+    const notes = [];
+    try {
+      const trucks = await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
+      save('due', dueList.map(t => t.num));
+      for (const t of dueList) notes.push(await serviceTruck(t, dry));
+    } finally {
+      await toMap();
+      if (tab(/^BUILDINGS/i) && tab(/^BUILDINGS/i).getAttribute('aria-selected') === 'true') await buildingsList();
+      await toContracts();
+    }
+    return notes;
+  }
+  async function service(dry) {
+    let notes = null;
+    try {
+      notes = await servicePass(dry);
+      for (const n of notes) log('Service: ' + n);
+      serviceNote = notes.join(' | ');
+    } catch (e) { log('Service: ' + e.message); serviceNote = e.message; try { await toContracts(); } catch (e2) {} }
+    serviceAt = Date.now() + S.serviceEveryMin * 60000;
+    render();
+    return notes;
+  }
 
   // ---------------------------------------------------------------- recurring contracts + night routes
   // Idempotent: every pass compares what the game shows with what should be there and fixes the difference,
@@ -1596,7 +1702,7 @@
   // two independent switches: one-off jobs (runDay) and recurring contracts with their routes (runNight)
   let runDay = load('running', false), runNight = load('runningNight', false), busy = false, status = 'Stopped', paused = '', alarmed = false, nextLook = 0, runBus = load('runningBus', false), runGoods = load('runningGoods', false);
   const logLines = [];
-  const acceptsLog = () => load('accepts', []).filter(t => Date.now() - t < 864e5);
+  const acceptsLog = () => load('accepted', []).filter(t => Date.now() - t < 864e5);
   // the activity log: one line per thing done; the same line again only gets a new time and a counter
   function log(msg) {
     const at = new Date().toLocaleTimeString('de-DE'), last = logLines[0];
@@ -1606,8 +1712,9 @@
   const logText = l => l.at + ' ' + l.msg + (l.n > 1 ? ' (x' + l.n + ')' : '');
   const dest = route => String(route).split(' → ').pop();
   let pressed = false, lastPaused = '';   // a button was just pressed; the pause already logged
+  let jobWarn = '', ownPicker = false, errors = 0, unreadable = 0;
   function say(msg) { status = msg; if (!/^(Running|Stop)|choosing a job/.test(msg)) log('Jobs: ' + msg); render(); }
-  function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) watchAt = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) alarmed = false; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
+  function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) watchAt = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; if (v) watchAt = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   function setGoods(v) { runGoods = v; save('runningGoods', v); nextLook = 0; log('Routes: ' + (v ? 'on' : 'off')); if (v) { pressed = true; goodsAt = 0; goodsWarn = ''; } render(); }
@@ -1624,6 +1731,7 @@
     // just after a button press, bring up the Contracts list (screen only); later the script never takes over a tab
     if (pressed && !onContracts() && !pickers().length && !form() && !lineForm() && tab(/^CONTRACTS/i)) { log('Opening the Contracts list'); await click(() => tab(/^CONTRACTS/i), false); await waitFor(onContracts, 5000); }
     pressed = false;
+    await closePickers();
     paused = !onContracts() ? 'Paused: open the Contracts list' : pickers().length ? 'Paused: a vehicle picker is open' : form() ? 'Paused: a route editor is open' : lineForm() ? 'Paused: a line editor is open' : '';
     render();
     if (paused && paused !== lastPaused) log(paused);
@@ -1635,9 +1743,12 @@
     if ((runDay || runNight || runBus || runGoods) && Date.now() >= watchAt && onContracts()) await watch();
     if (!runDay || !onContracts()) return;
     await showCargo();
-    if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
+    if (await sendWaiting()) return;
+    if (Date.now() >= serviceAt) { await service(false); if (!runDay || !onContracts()) return; }
     const offers = scan();
-    if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
+    unreadable = stats.parsed < stats.rows ? unreadable + 1 : 0;
+    if (unreadable >= 3) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
+    if (unreadable) return say('An offer could not be read, looking again');
     const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
     if (total > prevFree) freed++;
     prevFree = total;
@@ -1651,8 +1762,8 @@
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) return;
     lastAccept = Date.now();
     log('Jobs: accepted ' + dest(best.route) + ', sending');
-    a.push(lastAccept); save('accepts', a);
-    if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) return alarm('Accept clicked but the job did not show up - check Your contracts');
+    a.push(lastAccept); save('accepted', a);
+    if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) { book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); return log('!! Accept clicked but the job did not show up - check Your contracts'); }
     if (!await dispatch(best)) return;
     const left = await idleTrucks(); prevFree = left.pallets + left.t;
     log('Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')');
@@ -1671,9 +1782,11 @@
       if ((runDay || runNight || runBus || runGoods) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
-        try { sent = await step(); } catch (e) { alarm('error: ' + e.message); }
+        let wait = 0;
+        try { sent = await step(); errors = 0; alarmed = alarmed && !runDay; }
+        catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
         busy = false;
-        nextLook = sent ? 0 : Date.now() + jitter(0.8, 1.2) * S.lookEverySec * 1000;
+        nextLook = sent ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
       }
       await sleep(1000);
@@ -1692,13 +1805,15 @@
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
     h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
+    if (serviceNote) h += '<div>Service: ' + esc(serviceNote) + '</div>';
+    if (jobWarn) h += '<div style="color:#c00;font-weight:700">' + esc(jobWarn) + '</div>';
     h += button('night', runNight, 'recurring') + '<div>' + esc(runNight ? nightNote || 'Running' : 'Stopped') + '</div>';
     if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
     h += button('bus', runBus, 'bus') + '<div>' + esc(runBus ? busNote || 'Running' : 'Stopped (a line keeps driving)') + '</div>';
     if (busWarn) h += '<div style="color:#c00;font-weight:700">' + esc(busWarn) + '</div>';
     h += button('goods', runGoods, 'routes') + '<div>' + esc(runGoods ? goodsNote || 'Running' : 'Stopped (routes keep driving)') + '</div>';
     if (goodsWarn) h += '<div style="color:#c00;font-weight:700">' + esc(goodsWarn) + '</div>';
-    box.style.borderColor = alarmed || busWarn || nightWarn || goodsWarn ? '#c00' : '#111';
+    box.style.borderColor = alarmed || jobWarn || busWarn || nightWarn || goodsWarn ? '#c00' : '#111';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444;font-size:11px">' + logLines.slice(0, 8).map(l => {
       const t = esc(logText(l)).replace(/"/g, '&quot;');
       return '<div title="' + t + '" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + t + '</div>';
@@ -1721,6 +1836,8 @@
     routes: async o => { if (busy) return null; busy = true; try { return await goods(true, !!(o && o.fresh)); } finally { busy = false; } },
     // advisor check now (it only reads)
     advise: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
+    // dry run of the truck service: reads the depots and each due truck's page, presses nothing
+    service: async () => { if (busy) return null; busy = true; try { return await service(true); } finally { busy = false; } },
     // dry run of the bus logic: reads, fills the editor and cancels it
     bus: async () => { if (busy) return null; busy = true; try { const done = await bus(true); return { done, note: busNote, warn: busWarn }; } finally { busy = false; } },
     peek: async () => { if (busy) return null; busy = true; try { await showCargo(); const b = await pickBest(await idleTrucks()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
@@ -1729,5 +1846,5 @@
   render();
   renderAdvice();
   // two tabs running at once would accept and send everything twice
-  if (navigator.locks) navigator.locks.request('plaAdvisor', loop); else loop();
+  if (navigator.locks) navigator.locks.request('plaAdvisor2', loop); else loop();
 })();

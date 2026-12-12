@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 - 2026-12-12 (not yet run in the game)
+- Jobs button services trucks: about every 10 minutes it reads each depot; a truck below 40 % gets no more jobs, and once it is home the script presses "Service" on its page. An accepted job still uses it (down to 30 %) rather than failing.
+- A job left waiting for a truck is sent after a minute (reload, crash, failed attempt). A failed send no longer switches the button off.
+- An unexpected error is retried after 30 s, 1 min, then every 5 min instead of stopping. Unreadable offers stop it only on the third pass in a row.
+- New lock and job counter names, so an older copy still open in another tab can be blocked.
+
 ## 0.15.0 - 2026-12-12
 - Fourth button "Start routes": manages the goods routes of production buildings. Sells to the most profitable buyer (price, distance, real lap from the editor), feeds an own factory first when processing pays more than selling the inputs, creates a route for a building without one, adds a second vehicle when one cannot keep up, resumes a paused route. Edits routes in place, never deletes.
 - First live run: Route 4 moved from EUR 12.43 (0.5 km) to EUR 14.32 (3 km).

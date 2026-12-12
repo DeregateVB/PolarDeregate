@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.15.0.
+Keep it up to date with every change. Current version: 0.16.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -16,6 +16,10 @@ Keep it up to date with every change. Current version: 0.15.0.
 **Choosing:** any profitable on-time job is good enough; ranked by profit per delivery minute and truck. Skips trucks below 30 % condition. Keeps day jobs clear of tonight's departures.
 **Limits:** max 40/h and 500/day (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
 **Seen live:** bulk job with two tippers sent Dec 12 17:11.
+
+**Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). 40 = breakdown risk at 30 % plus about 750 km of wear; the price is not known yet, revisit the limit once it is. Dry run: `await __plaAdvisor.service()`.
+**Recovery (v0.16.0):** waiting jobs are sent after 60 s; errors are retried, not fatal.
+**Not run live:** all of 0.16.0. Unknown: service price, duration, whether a confirm dialog follows the button.
 
 ## Recurring (button)
 **Intention:** earn overnight while the player sleeps, without using trucks by day.
