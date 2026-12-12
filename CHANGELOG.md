@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.0 - 2026-12-12
+- Two buttons: "Start jobs" (one-off contracts) and "Start recurring" (recurring contracts and their routes), each remembered on its own.
+
 ## 0.6.0 - 2026-12-12
 - Recurring contracts: accepts profitable ones it can carry, creates night routes (00:30-05:45), repairs, resumes and removes its own `PLA` routes. See docs/failure-cases.md.
 - Day jobs no longer take a truck that would miss a night departure.

@@ -29,7 +29,7 @@ a crash or a deleted route is repaired next time. Anything it cannot read or doe
 ## Open (not solvable or not yet proven)
 - A truck below 50 % goes to the workshop when it gets home and may miss a departure; there is no spare truck per route.
 - Game server maintenance or a game update at night can stop the routes.
-- The script only runs while the game tab is open and Start is on; renewals that appear and expire at night are lost.
+- Renewals are only taken while the game tab is open and Start recurring is on; renewals that appear and expire at night are lost.
 - Editing the game's wording can break reading; the script then stops itself instead of guessing.
-- To stop a `PLA` route, press Stop first, else the script resumes it.
+- To stop a `PLA` route, press Stop recurring first, else the script resumes it.
 - Verified by dry run only: the real `Accept`, `Save route`, `Resume route` and `Delete route` clicks. Watch the first ones.

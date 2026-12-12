@@ -11,9 +11,9 @@ it accepts the best-paying offer that arrives on time and sends the truck, runs 
 4. (Optional, only while the repo is public) move the two `@updateURL` / `@downloadURL` lines into the `==UserScript==` header for automatic updates.
 
 ## Use
-Press **Start**. While it runs, every free truck gets a job; **Stop** ends it. Keep the game open on the **Contracts** tab.
+**Start jobs**: every free truck gets a one-off job. **Start recurring**: handles recurring contracts and their routes. The two work independently; each has its own Stop. Keep the game open on the **Contracts** tab.
 
-With Start on, it also accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
+With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 
 The status line says what it is doing. A red frame means something needs you (read the `!!` line).
 

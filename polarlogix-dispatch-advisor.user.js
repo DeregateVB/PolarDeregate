@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.6.0
-// @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. One Start/Stop button.
+// @version      0.7.0
+// @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/play*
 // @grant        none
 // @run-at       document-idle
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.6.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.7.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -527,7 +527,7 @@
     if (!buttonIn(item(), /^Accept$/)) need(await click(head), 'offer gone');
     need(await waitFor(() => buttonIn(item(), /^Accept$/), 8000), 'offer did not open');
     if (buttonIn(item(), /^Accept$/).disabled) return false;          // depot already runs its maximum
-    if (!await click(() => running && buttonIn(item(), /^Accept$/))) return false;
+    if (!await click(() => runNight && buttonIn(item(), /^Accept$/))) return false;
     const a = load('nightAccepts', []).filter(t => Date.now() - t < 864e5); a.push(Date.now()); save('nightAccepts', a);
     const started = () => recItems(true).some(li => { const r = PARSE.recurring(li.innerText); return r && r.pair === o.pair; });
     if (!await waitFor(started, 30000)) { skipped.set(o.key, 'accept not confirmed'); log('Accept not confirmed: ' + o.pair + ' - check the Contracts list'); return false; }
@@ -551,6 +551,7 @@
       if (dry && data.running.length && !await makeRoute(groups(data.running)[0], [1, 2], 45, true)) actions.push('editor self-test: no free truck');
       const open = [];                                                 // contracts the night does not yet cover
       for (const c of groups(data.running)) {
+        if (!dry && !runNight) break;
         if (c.unit !== 'pallets' || c.cargo !== NIGHT.cargo) { open.push(c.pair + ': ' + c.cargo + ' cannot be served'); continue; }
         const r = routes.find(x => serves(x, c)), km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km);
         const tried = fails.get(c.pair) || { n: 0, at: 0 };
@@ -577,7 +578,7 @@
       routes = await readRoutes();
       // only routes this script named, that the game paused, with no contract or renewal left
       for (const r of routes.filter(x => ours(x) && x.paused && x.stops.length === 2))
-        if (![...data.running, ...data.offers].some(c => serves(r, c))) await deleteRoute(r, dry);
+        if ((dry || runNight) && ![...data.running, ...data.offers].some(c => serves(r, c))) await deleteRoute(r, dry);
       if (!dry) save('hasNight', routes.some(r => !r.paused && r.departures.some(t => t < NIGHT.end)));
 
       const now = berlinMinutes(new Date());
@@ -590,6 +591,7 @@
         const likely = data.offers.filter(o => !skipped.has(o.key) && judge(o, data.running, 99).ok)
           .sort((a, b) => judge(b, data.running, 99).profit / loadsFor(b.units) - judge(a, data.running, 99).profit / loadsFor(a.units));
         for (const o of likely) {
+          if (!dry && !runNight) break;
           await toContracts();
           const depot = await offerDepot(o); if (!depot) continue;
           await readRoutes();
@@ -625,26 +627,28 @@
       if (e.message !== lastError) log('Night: ' + e.message);
       lastError = e.message;
     }
-    box.style.borderColor = nightWarn ? '#c00' : '#111';
     render();
   }
 
   // ---------------------------------------------------------------- running
-  let running = load('running', false), busy = false, status = 'Stopped', nextLook = 0;
+  // two independent switches: one-off jobs (runDay) and recurring contracts with their routes (runNight)
+  let runDay = load('running', false), runNight = load('runningNight', false), busy = false, status = 'Stopped', paused = '', alarmed = false, nextLook = 0;
   const logLines = [];
   const acceptsLog = () => load('accepts', []).filter(t => Date.now() - t < 864e5);
   function log(msg) { logLines.unshift(new Date().toLocaleTimeString() + '  ' + msg); logLines.length = Math.min(logLines.length, 12); render(); }
   function say(msg) { status = msg; render(); }
-  function setRunning(v) { running = v; save('running', v); nextLook = 0; if (v) { nightSig = ''; retryAt = 0; skipped.clear(); fails.clear(); } if (v) box.style.borderColor = '#111'; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
-  function alarm(msg) { setRunning(false); box.style.borderColor = '#c00'; log('!! ' + msg); }
+  function setDay(v) { runDay = v; save('running', v); nextLook = 0; if (v) alarmed = false; say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
+  function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); } render(); }
+  function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
   // one job if possible; true when a truck was sent out
   async function step() {
-    if (!onContracts()) return say('Paused: open the Contracts list');
-    if (waitingJobs().length || pickers().length) return say('Paused: a job is waiting for a truck');
-    if (form()) return say('Paused: a route editor is open');
-    await night(false);
-    if (!running || !onContracts()) return;
+    paused = !onContracts() ? 'Paused: open the Contracts list' : pickers().length ? 'Paused: a vehicle picker is open' : form() ? 'Paused: a route editor is open' : '';
+    render();
+    if (paused) return;
+    if (runNight) await night(false);
+    if (!runDay || !onContracts()) return;
+    if (waitingJobs().length) return say('Paused: a job is waiting for a truck');
     scan();
     if (stats.parsed < stats.rows) return alarm((stats.rows - stats.parsed) + ' offer(s) could not be read - the game may have changed');
     const free = freeVehicles();
@@ -656,7 +660,7 @@
     say(free + ' truck(s) free, choosing a job');
     const best = await pickBest(free);
     if (!best) return say(free + ' truck(s) free, no job right now that pays and arrives on time');
-    if (!await click(() => running && buttonIn(findOffer(best), /^Accept$/))) return;
+    if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) return;
     lastAccept = Date.now();
     a.push(lastAccept); save('accepts', a);
     if (!await waitFor(() => jobItem(best, /Waiting for a vehicle|Under way/i))) return alarm('Accept clicked but the job did not show up - check Your contracts');
@@ -667,13 +671,13 @@
   }
   async function loop() {
     for (;;) {
-      if (running && !busy && Date.now() >= nextLook) {
+      if ((runDay || runNight) && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         try { sent = await step(); } catch (e) { alarm('error: ' + e.message); }
         busy = false;
         nextLook = sent ? 0 : Date.now() + jitter(0.8, 1.2) * S.lookEverySec * 1000;
-        if (!running) say('Stopped');
+        if (!runDay) say('Stopped'); else render();
       }
       await sleep(1000);
     }
@@ -688,19 +692,25 @@
   let shown = '';
   function render() {
     let h = '<div style="font-weight:700">Dispatch Advisor v' + VERSION + '</div>';
-    h += '<a href="#" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0;font-weight:700;text-decoration:none;color:' + (running ? '#111;background:#fff' : '#fff;background:#111') + '">' + (running ? 'Stop' : 'Start') + '</a>';
-    h += '<div>' + esc(status) + '</div>';
-    if (nightNote) h += '<div>' + esc(nightNote) + '</div>';
+    const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
+    if (paused && (runDay || runNight)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
+    h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
+    h += button('night', runNight, 'recurring') + '<div>' + esc(runNight ? nightNote || 'Running' : 'Stopped') + '</div>';
     if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
+    box.style.borderColor = alarmed || nightWarn ? '#c00' : '#111';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444">' + logLines.slice(0, 4).map(esc).join('<br>') + '</div>';
     // only redraw on change, so a click on the button is never lost
     if (h !== shown) box.innerHTML = shown = h;
   }
-  box.addEventListener('click', e => { if (!e.target.closest('a')) return; e.preventDefault(); setRunning(!running); });
+  box.addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
+  });
   window.__plaAdvisor = {
     version: VERSION, PARSE,
-    start: () => setRunning(true), stop: () => setRunning(false),
-    state: () => ({ running, busy, status, free: freeVehicles(), waiting: waitingJobs().length, nightNote, nightWarn, log: logLines.slice(0, 8) }),
+    start: () => setDay(true), startRecurring: () => setNight(true), stop: () => { setDay(false); setNight(false); },
+    state: () => ({ jobs: runDay, recurring: runNight, busy, status, free: freeVehicles(), waiting: waitingJobs().length, nightNote, nightWarn, log: logLines.slice(0, 8) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     peek: async () => { if (busy) return null; busy = true; try { const b = await pickBest(freeVehicles()); if (b) await closeOffer(b); return b; } finally { busy = false; } },
