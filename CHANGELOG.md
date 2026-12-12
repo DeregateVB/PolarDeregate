@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.1 - 2026-12-12
+- Service: a truck already in the workshop no longer reads as "wrong page", and one truck's error does not skip the others.
+
 ## 0.17.0 - 2026-12-12
 - Advisor, tippers: judged from the bulk offers seen (typical profit per tipper load, loads a day, how many tippers the offers could keep busy) instead of half an average truck and idle time. Counts only tippers free for jobs (goods-route tippers subtracted), says how many loads need more at once, and that taking bulk frees offer slots.
 

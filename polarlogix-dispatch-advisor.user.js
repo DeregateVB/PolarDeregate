@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.17.0
+// @version      0.17.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.17.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.17.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -803,9 +803,11 @@
     need(await waitFor(() => truckLink(t)), tag + ' not listed');
     need(await click(() => truckLink(t)), 'cannot open the page of ' + tag);
     try {
-      need(await waitFor(() => serviceButton() && new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
-      await sleep(800);
+      need(await waitFor(() => new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
+      await sleep(1500);
+      // a truck in the workshop may have no Service button at all
       if (/In service/i.test(page())) return tag + ' is in the workshop';
+      need(await waitFor(serviceButton), 'no Service button for ' + tag);
       if (serviceButton().disabled) return tag + ' ' + t.condition + ' %: waiting for it to get home';
       const now = berlinMinutes(new Date());
       if (/\bOn PLA /.test(page()) && (now >= 23 * 60 + 30 || now < NIGHT.end)) return tag + ': night route first, service after 06:00';
@@ -826,7 +828,7 @@
       const trucks = await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
       save('due', dueList.map(t => t.num));
       save('tippers', trucks.filter(t => VEHICLES[t.model] === 't').length);
-      for (const t of dueList) notes.push(await serviceTruck(t, dry));
+      for (const t of dueList) try { notes.push(await serviceTruck(t, dry)); } catch (e) { notes.push(e.message); }
     } finally {
       await toMap();
       if (tab(/^BUILDINGS/i) && tab(/^BUILDINGS/i).getAttribute('aria-selected') === 'true') await buildingsList();
