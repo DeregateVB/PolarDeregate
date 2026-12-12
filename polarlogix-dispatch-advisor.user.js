@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.5.0
-// @description  Keeps idle trucks busy: one Start/Stop button, random 2-4.5 s between clicks.
+// @version      0.5.1
+// @description  Keeps idle trucks busy: one Start/Stop button, random 2-4.5 s between clicks that load the server.
 // @match        https://polarlogix.de/play*
 // @grant        none
 // @run-at       document-idle
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.5.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.5.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -85,12 +85,15 @@
     const t0 = Date.now();
     for (;;) { const v = fn(); if (v || Date.now() - t0 >= timeout) return v || null; await sleep(300); }
   }
-  // every click comes a random 2-4.5 s after the previous one; the element is looked up after the pause
+  // Clicks that make the game ask its server (open offer, Accept, Send vehicles, tick, Dispatch) come a random
+  // 2-4.5 s after the previous such click. Clicks that only change the screen (server = false) are not held back.
+  // The element is looked up after the pause.
   let nextClick = 0;
-  async function click(find) {
-    const wait = nextClick - Date.now(); if (wait > 0) await sleep(wait);
+  async function click(find, server = true) {
+    const wait = nextClick - Date.now(); if (server && wait > 0) await sleep(wait);
     const el = find(); if (!el || el.disabled) return false;
-    el.click(); nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000;
+    el.click();
+    if (server) nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000; else await sleep(300);
     return true;
   }
 
@@ -117,7 +120,7 @@
   const book = new Map();
   let freed = 0, prevFree = 0, lastAccept = 0, stats = { rows: 0, parsed: 0 };
   const isOpen = li => !!li && /CALCULATION/i.test(li.innerText);
-  async function closeOffer(o) { if (isOpen(findOffer(o))) await click(() => { const li = findOffer(o); return isOpen(li) && li.querySelector('button'); }); }
+  async function closeOffer(o) { if (isOpen(findOffer(o))) await click(() => { const li = findOffer(o); return isOpen(li) && li.querySelector('button'); }, false); }
   async function deepRead(o) {
     await closeOffer(o);
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
@@ -125,7 +128,7 @@
     await sleep(1000);
     for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
       const li = findOffer(o); if (!li) return false;
-      if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label)); await sleep(800); }
+      if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await sleep(800); }
     }
     const c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
     if (!findOffer(o)) return false;
@@ -168,7 +171,7 @@
   // ---------------------------------------------------------------- accept + send
   // returns true, or the reason it did not work
   async function dispatchOnce(job) {
-    for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/));
+    for (const p of pickers()) await click(() => buttonIn(p, /^Cancel$/), false);
     const item = () => jobItem(job, /Waiting for a vehicle/i);
     if (!await waitFor(item)) return jobItem(job, /Under way/i) ? true : 'job not found under Your contracts';
     const getPicker = () => jobItem(job, /Which vehicles\?/i);

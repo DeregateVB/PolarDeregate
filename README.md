@@ -1,7 +1,7 @@
 # PolarDeregate - Dispatch Advisor for polarlogix.de
 
 A Tampermonkey userscript for the browser game [polarlogix.de](https://polarlogix.de) that keeps your idle trucks busy:
-it accepts the best-paying offer that arrives on time and sends the truck, with a random 2-4.5 s pause between clicks
+it accepts the best-paying offer that arrives on time and sends the truck, with a random 2-4.5 s pause between clicks that load its server
 (the game's developer allows scripts as long as they are not hyper-automated).
 
 ## Install

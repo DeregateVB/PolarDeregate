@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 - 2026-12-12
+- The 2-4.5 s pause applies only to clicks that load the server; toggles, closing an offer and Cancel are not held back.
+
 ## 0.5.0 - 2026-12-12
 - One Start/Stop button and a status line; all other buttons, settings and the offer list are gone.
 - Every free truck gets a job: any offer that makes money and arrives on time (no profit floors or reserve; caps only as backstop).
