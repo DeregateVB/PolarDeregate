@@ -72,6 +72,7 @@ Market: 5 % seller fee, listings 7 days, max 5 open, min 10 t, buyer fetches.
 - Each buyer takes up to 400 t per good, +40 t/h (some 800 t). One level-1 quarry makes 30 t/h, so one buyer covers ~1.3 quarries.
 - At least 50 gravel buyers within 100 km of Quarry 1 (list shows 10 + 'Load more (40 left)', probably a display cap). Construction sites take gravel, sand, limestone (60 % share for limestone).
 - Gravel Dec 12: Route 4 buyer 12.43 (0.5 km, 98.48 %); Muelheim site 3 km 14.32 (112 %); Kanalhafen 14.76 (7.1 km, 800 t).
+- 16:50: about 50 buyers within 8 km of Quarry 1 (gravel 10.88-14.76, sand 9.29-12.40, limestone 4.45-5.97). Far ones (5-7 km, up to 14.62) lose: the lap passes 20 min and one tipper then carries less than the quarry makes.
 
 ## Profit per day, level 1 (ceiling: 24 h running, all sold at NRW price, before truck costs)
 `per day = 24 x (units/h x price - cycle costs/h) - upkeep`

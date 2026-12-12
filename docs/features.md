@@ -5,7 +5,7 @@ Keep it up to date with every change. Current version: 0.15.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
-- Panel stays minimal: **three buttons** (jobs, recurring, bus), no settings. New functions go under an existing button or run by themselves.
+- Panel stays minimal: **four buttons** (jobs, recurring, bus, routes), no settings. New functions go under an existing button or run by themselves.
 - Every action shows in the log within seconds. Silence after a press is a bug.
 - Keeps working in a background tab. Runs in one tab only.
 - Never: terminate, sell, buy, upgrade, demolish, relocate, spend coins, send goods (the `forbidden` check blocks these clicks).

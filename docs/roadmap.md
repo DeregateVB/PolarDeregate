@@ -1,5 +1,8 @@
 # Roadmap
 
+## Done up to v0.15.0 (Dec 12)
+- Advisor window (0.12-0.14), goods routes button (0.15.0). See CHANGELOG.md.
+
 ## Done (v0.11.0, Dec 12)
 - Bulk jobs with tippers (0.10.0), activity log and auto-opening Contracts on a button press (0.11.0). Watched live: one-off jobs sent by the script, bus line PLA created. Not yet seen: the script taking a bulk job itself.
 - Third button **bus** (one line `PLA`, buys nothing); jobs count only idle trucks; ready for Tampermonkey in the user's own browser.
@@ -10,7 +13,6 @@
 - Goods routes (0.15.0): check Route 4 earnings at the new buyer after a day; once a concrete plant (and sand source) exists, run `routes()` dry first and watch the first Supply route.
 - Offers (0.14.0): after a day of the jobs button, read "new offers per hour" in the Advisor and decide: more tippers (bulk clogs the slots) or depot level 4 / offer skills.
 - Advisor (0.13.0, recommend only) ran live on Dec 12: next step another quarry; see whether truck verdicts make sense after some hours of idle samples; later add other chains, projects, market.
-- Route watch (0.12.0, now part of the advisor) ran live on Dec 12: Route 4 has a better buyer 3 km away (about +EUR 1,000/day, estimate). After the user switches, check the real lap against the estimate (~20 min).
 - Bus button: creating and saving line PLA and re-checking it ran live (Dec 12, 0.11.0). Never ran: changing an existing line, adding stops and reordering, pausing, tuning. Check after a full day with both directions.
 - Next bus stops (user, Dec 12): pick them to raise satisfaction too, not only demand (stop page shows the penalties: travel time vs car with walk and parking, full bus, crowded stop, comfort).
 - Bus service hours could follow each stop's hourly demand table (now fixed 06-22).

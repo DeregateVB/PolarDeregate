@@ -1,0 +1,20 @@
+# Working in the game from a Claude session (learned Dec 12)
+
+## Browser
+- Use the desktop built-in browser (`mcp__remote-devices__Claude_Browser__*`), tab "seed", logged in by the user. Research in a second tab so the jobs script keeps running; close it afterwards.
+- `navigate` reloads and removes the injected script; clicking the game's own links keeps it.
+- Load it: `(0,eval)(localStorage.getItem('plaAdvisor.src'))`, then `__plaAdvisor.start()`. Button states persist in localStorage.
+- Before a reload check `__plaAdvisor.state()`: `busy` false and `waiting` 0. A reload during a dispatch leaves an accepted job without a truck (happened once).
+- The script runs in one tab only (lock); a second tab with it injected takes over when the first is reloaded.
+- `javascript_tool` calls time out after about 45 s: start long work, store the result on `window`, poll. `const`/`let` do not survive between calls; use `window.x`.
+
+## Updating the script in the browser
+The stored copy cannot be fetched from the private repo. Send only the changed lines:
+1. `python3 tools/deploy-ops.py <rev the browser has>` prints the line operations and the expected hash.
+2. In the page: split `localStorage['plaAdvisor.src']` into lines, `splice` the operations in reverse order, compare SHA-256, store only on a match.
+3. For large blocks use ``String.raw`...`.split('\n')`` so backslashes survive. Keep trailing comments exactly (a dropped one broke the hash once; compare hashes per 40 lines, then per line, to find it).
+
+## Clicking by hand
+- "Send vehicles" exists on recurring contracts too: click the one inside the list item that says "Waiting for a vehicle". The picker pre-ticks suitable trucks; check "N pallets of N pallets" and condition >= 30 %.
+- Read the visible `[role=tabpanel]`; text in capitals on screen may be CSS only, so match case-insensitively.
+- Do not call the game's `/api/` directly (needs tokens; use the UI).

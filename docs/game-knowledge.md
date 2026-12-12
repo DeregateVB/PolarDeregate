@@ -63,7 +63,7 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Depot skill points per contract (next at 253 contracts); HQ skill next at level 13.
 
 ## Routes / standing orders / production
-- Route 4 = gravel loop Depot 1 -> Quarry 1 -> construction site near Mülheim a.d. Ruhr -> Quarry 1 (lap ~14:49).
+- Route 4 = gravel loop Depot 1 -> Quarry 1 -> construction site near Mülheim a.d. Ruhr -> Quarry 1, tipper #16. Since Dec 12 16:59 it sells to the site 3 km away at EUR 14.32 (lap 17:08); before: 0.5 km at 12.43 (lap 14:49). Several buyers share that name.
 - Quarry 1 (level 1): 10 t gravel per 20 min, output room 250 t. Level 2 costs EUR 100,000 (poor value). One tipper outruns one quarry; a second quarry is the better lever.
 - Market (/play/market): gravel base EUR 12 x 1.05 (NRW) = EUR 12.60, allowed EUR 8.82-18.90, 5 % seller fee, listed units stay reserved, listings expire after 7 days, max 5 open listings, min 10 t.
   Route 4's buyer paid EUR 14.76/t first, later EUR 12.44/t. Test listings at 12.60 / 14.76 / 18.90 had not sold after ~12 min.
@@ -108,7 +108,8 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Stop actions: Collect (from a building's output), Supply (into its input stock, as far as it fits; the rest stays aboard, written off only if still aboard at the depot), Sell. A factory stop has Collect and Supply (not seen live yet).
 - The editor's "Add a stop" list shows every buyer with today's price per good, km and demand. A buyer that is also a contract/project site is listed by name only (distance then from the "Ship" panel). Many buyers share a name.
 - "A lap takes about ..." in the editor is exact and updates with each stop and vehicle. Route 4: 0.5 km buyer 14:49, 2.1 km 16:41, 3 km 17:08. Load 5 min, unload 8 min.
-- After an edit the vehicle drives back to the depot and starts again.
+- After an edit the vehicle drives back to the depot and starts again (Route 4: on its way to stop 1 again 9 min after saving). What it had aboard may be written off (not checked).
+- A repository push prints "This repository moved": the address is github.com/DeregateVB/PolarDeregate (pushes still work).
 
 ## Routes
 - Modes: Loop (even interval, runs on), Daily schedule (ONE vehicle per departure time; skipped = missed), Every N minutes (between two Berlin times, may cross midnight).

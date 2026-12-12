@@ -3,6 +3,19 @@
 Design: every pass compares what the game shows with what should be there and fixes the difference, so a reload,
 a crash or a deleted route is repaired next time. Anything it cannot read or does not understand: do nothing, show it in red.
 
+## Goods routes (button "routes", v0.15.0)
+| Case | What the script does |
+|---|---|
+| Buyer listed by name only (also a contract/project site) | Distance from the Ship panel; picked by name, then the price is checked |
+| Many buyers with the same name | Told apart by distance and prices; after saving the sell price is read back |
+| Saved route differs from the plan | Button turns itself off, red warning |
+| Route with another shape (several buyers, warehouse, project) | Left alone |
+| No idle vehicle for a new route | Nothing created, says so |
+| Recipe or price not readable | Nothing changed |
+| Factory without a source for every input | Not fed |
+
+Open: Supply stops and factory recipes never seen live; new route never saved for real; a route the user paused is resumed while the button is on.
+
 ## Handled
 | Case | What the script does |
 |---|---|
