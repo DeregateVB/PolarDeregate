@@ -25,7 +25,8 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 | One departure sends only one truck | One departure per truck load; checks departures x trucks, not just trucks |
 | Truck on two routes | Simulated with the game's rule (lowest-numbered ready truck); a departure left without a truck shows red and blocks new accepts |
 | Not enough free trucks or night too short | Offer is not accepted; an uncovered contract shows in red and blocks new accepts |
-| Route truck busy on a day job at departure | Picker drops trucks marked "back after its next departure"; no day job that is not home by 00:30 |
+| Route truck busy on a one-off job at departure | Per truck, from the game's answer: home 10 min before its next departure or no job (0.23.0); the picker drops trucks that would not be. Unreadable answer: box trucks only take jobs home by 00:30 |
+| Truck on no route still out when a route is built at night | Not used until it is back (`plaAdvisor.away`, per browser; a job sent by hand is not noted) |
 | Worn or workshop truck | Day jobs skip trucks below 30 %; see Open for the night |
 | Night already too late / clock change | All trucks home by 05:45, no departure 02:00-03:00, offers accepted only 07:00-22:00 Berlin time |
 | Period would end short | Red `SHORT x/y ... send by hand` |

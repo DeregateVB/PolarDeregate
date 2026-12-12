@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.22.1.
+Keep it up to date with every change. Current version: 0.23.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -15,13 +15,15 @@ Keep it up to date with every change. Current version: 0.22.1.
 ## Jobs (button)
 **Intention:** the player is short of cash and contracts are the main income, so no truck should stand idle.
 **Does:** counts idle trucks (not buses), opens the best-looking offers to read the real calculation, accepts one that pays and arrives on time, sends trucks, repeats. General cargo with box trucks (15 pallets, max 2), bulk with tippers (10 t, max 4).
-**Choosing:** any profitable on-time job is good enough; ranked by profit per delivery minute and truck. Skips trucks below 30 % condition. Keeps day jobs clear of tonight's departures.
+**Choosing:** any profitable on-time job is good enough; ranked by profit per delivery minute and truck. Skips trucks below 30 % condition. Keeps each truck clear of its own route departures (below).
 **Limits:** max 40/h and 500/day (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
 **Seen live:** bulk job with two tippers sent Dec 12 17:11.
 
 **Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`.
 **Recovery (v0.16.0):** waiting jobs are sent after 60 s; errors are retried, not fatal.
 **Live (Dec 12 17:46):** #6 serviced by the jobs button at 39 % for EUR 765.50 (42 min, page shows "In service until ..."), next pass said "#6 is in the workshop", jobs went on. **Not run live:** the other 0.16.0 recovery paths (waiting job without a truck, retry after an error).
+
+**Night routes, truck by truck (v0.23.0, user Dec 12: "fix night blocking problem"):** intention: a truck that is on no route, or is back in time, earns at night. The vehicles answer (read when an offer is opened) gives for each route truck `routes`, `nextDepartureAt` and `backInSeconds`. `missesRoute`: back + 10 min > time to the next departure (unknown figure = misses). `freeFit` accepts an offer only if free trucks that do not miss their route cover it, arrive with 8 min to spare and are at 40 % or more; the picker never ticks a truck that would miss. If the answer cannot be read, or names no route although night routes exist, box trucks fall back to the old clock rule (`blockOneOff`). Jobs note until when each truck is out (`plaAdvisor.away`); the night planner leaves a truck on no route out of a new or repaired route while it is still away at the first departure.
 
 **Follow-ups (v0.22.0, user Dec 12: "build follow ups"):** intention: bulk loads bigger than the free tippers, and less empty driving home, by sending a busy tipper straight from its drop-off. Only after `pickBest` found nothing (or all trucks are busy). `followWorth` picks one offer from its row (at most one a minute, the same one again after 5 min); opening it makes the page load `/contracts/<id>/vehicles`, which the script reads as it passes (wrapped `fetch`, no own request). `followPlan`: free first, then the soonest busy; eta + 2 x handling + drive + 10 min <= deadline (the game gives drive 0 when nothing is free: then km at 4/min); condition >= 45; not reserved or in service; `followProfit` (0.75/km incl. the way home) >= EUR 100 per truck. After Accept exactly these trucks are ticked (`pickRow` reads "FOLLOW-UP" and the minutes); if they no longer fit, the normal fallbacks send something and follow-ups pause for 1 h (`plaAdvisor.followOff`). The plan is kept in `plaAdvisor.follow` for retries after a reload. Tippers only: box trucks share their nights with the recurring routes.
 

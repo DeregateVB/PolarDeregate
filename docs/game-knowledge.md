@@ -158,3 +158,4 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Before this the script never chained: 135 back-to-back jobs, none sent before the truck was home. Trip log Dec 12: 13,003 km, 60 % empty (5,003 to pickup, 2,836 home).
 - Seen live Dec 12 22:05: a job can be all follow-ups (3 of 4 tippers), shown as "Under way" with "Follow-up, after its current job | Stoltra Kiesel #N | Take back" per truck. In the vehicles answer `estimate.driveSeconds` is 0 when no truck is free.
 - Confirmed in the trip log (Dec 12): #24's job before its follow-up has no Home leg; the next trip's "To the pickup" (48.4 km) starts at the drop-off.
+- Vehicles answer, route trucks (seen Dec 12 22:14): each also has `routes` [{id, name, number, nextDepartureAt}], `nextDepartureAt` (UTC) and `backInSeconds` (home after this job, follow-up included). Trucks on no route have none of them. Every opening of an offer asks the server again.

@@ -3,7 +3,8 @@
 ## Follow-ups (built in v0.22.0, Dec 12)
 - First live one, 22:05: 38 t, EUR 2,524, tippers #18 #19 #21 #23 planned before accept, ticked as planned. Home leg skip is confirmed (#24). Still to check: it was delivered in time (due about 23:31), and the 12 t job (due about 22:57).
 - Watch real ones: delivered on time, no drive home in between (trip log), and the picker still read correctly.
-- Not yet: box trucks (needs the night-route side), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
+- Night rule is per truck since 0.23.0; check the Dec 12/13 log that box trucks on no route kept working and no departure was missed.
+- Not yet: box truck follow-ups (possible now the route times are read), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
 ## Next: read the offer log (v0.21.0, running in the built-in browser since Dec 12 21:47)
 - After several busy hours: `__plaAdvisor.offers()` -> new offers per hour, share taken / ran out / vanished, bulk sizes. Decides Express vs Heavy haul, depot level 4, more tippers or trailers.
@@ -30,7 +31,7 @@
 - Stop only acts in the tab where it is pressed (flags are read once when a tab takes over).
 - Advisor's buyer comparison can contradict the routes button (different drive model).
 - Routes: check the 6 h hold before probing buyers. Bus: the line loses money, keep the button off.
-- Advisor level-2 formula uses the quarry's cycle cost for every building. Night cutoff 00:30 also blocks box trucks on no route.
+- Advisor level-2 formula uses the quarry's cycle cost for every building. 
 
 ## Done up to v0.15.0 (Dec 12)
 - Advisor window (0.12-0.14), goods routes button (0.15.0). See CHANGELOG.md.

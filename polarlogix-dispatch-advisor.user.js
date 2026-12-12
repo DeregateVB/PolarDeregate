@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.22.1
+// @version      0.23.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.22.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.23.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -632,17 +632,22 @@
   }
   // ---------------- follow-ups (pure, unit-tested): a busy truck takes the next job straight from its drop-off
   // The page's own answer to "which vehicles" for one offer (read when the game loads it, never requested by us)
-  PARSE.vehicles = function (j) {
+  PARSE.vehicles = function (j, now = Date.now()) {
     const e = j && j.estimate, list = j && j.vehicles;
     if (!e || !Array.isArray(list) || !(e.amount > 0 && e.deadlineSeconds > 0 && e.driveSeconds >= 0)) return null;
-    const trucks = [];
+    const trucks = [], routed = list.some(x => x && Array.isArray(x.routes) && x.routes.length > 0);
     for (const x of list) {
       const v = x && x.vehicle;
       if (!v || x.dispatchable !== true || !(x.etaSeconds >= 0) || !(x.capacity > 0) || !x.handling || !(x.handling.seconds >= 0)) continue;
+      // a truck on a route says when that route next leaves and how long until the truck would be home after this job
+      const routes = Array.isArray(x.routes) ? x.routes : [];
+      const leaves = [x.nextDepartureAt, ...routes.map(r => r && r.nextDepartureAt)].filter(Boolean).map(t => Date.parse(t) || 0);   // unreadable = now
       trucks.push({ num: v.number, capacity: x.capacity, eta: x.etaSeconds, handling: x.handling.seconds, busy: !!(v.onJob || x.returning),
+        queued: !!(x.followUp && x.followUp.freeInSeconds > 0), onRoute: routes.length > 0, departIn: leaves.length ? (Math.min(...leaves) - now) / 1000 : null,
+        back: x.backInSeconds >= 0 ? x.backInSeconds : null,
         freeIn: (x.followUp && x.followUp.freeInSeconds) || 0, condition: v.conditionBp / 100, blocked: !!(v.reserved || v.inService || v.mayBreakDown) });
     }
-    return { amount: e.amount, deadline: e.deadlineSeconds, drive: e.driveSeconds, trucks };
+    return { amount: e.amount, deadline: e.deadlineSeconds, drive: e.driveSeconds, routed, trucks };
   };
   // one truck row of the "Which vehicles?" list: "Stoltra Kiesel #24 / FOLLOW-UP / 21 min 40 s / Condition 97%"
   PARSE.pickRow = function (text) {
@@ -653,12 +658,28 @@
   };
   const FOLLOW = { marginSec: 600, lateMarginSec: 120, minCondition: 45, minProfit: 100, costPerKm: { t: 0.75 }, kmPerMin: 5, slowKmPerMin: 4, everySec: 60, againMin: 5, offMin: 60 };
   const finishOf = (t, drive) => t.eta + 2 * t.handling + drive;
+  // with no truck free at all the game reports a driving time of 0: then work it out from the distance, on slow roads
+  const driveOf = (info, km) => info.drive > 0 ? info.drive : Math.round(km / FOLLOW.slowKmPerMin * 60);
+  // ---- night routes, truck by truck: may it take a job and still make its route's next departure?
+  const ROUTE = { marginSec: 600, spareSec: 480, minCondition: 40, unknownAwaySec: 7200 };
+  const missesRoute = t => t.departIn !== null && (t.back === null || t.back + ROUTE.marginSec > t.departIn);
+  // the trucks free now that can take the job. ok: they cover it. route: only route departures stand in the way
+  function freeFit(info, maxTrucks, km) {
+    const drive = driveOf(info, km), room = list => [...list].sort((a, b) => b.capacity - a.capacity).slice(0, maxTrucks).reduce((n, t) => n + t.capacity, 0);
+    const able = info.trucks.filter(t => !t.queued && !t.blocked && t.condition >= ROUTE.minCondition && finishOf(t, drive) + ROUTE.spareSec <= info.deadline);
+    const ok = room(able.filter(t => !missesRoute(t))) >= info.amount;
+    return { ok, route: !ok && room(able) >= info.amount };
+  }
+  // until when a truck sent now is out, for the night planner (route trucks: the game's own figure)
+  const awaySec = (t, info, km) => t.back !== null ? t.back : finishOf(t, driveOf(info, km)) + Math.round(km / FOLLOW.slowKmPerMin * 60) + ROUTE.marginSec;
+  // is it still out when tonight's first departure is due (or now, during the night)?
+  const outTonight = (until, now, minutes) => until > now + (minutes >= NIGHT.first && minutes < NIGHT.end ? 0 : (NIGHT.first - minutes + 1440) % 1440) * 60000;
   // Who takes the job: free trucks first, then the busy ones that get there soonest. null if the load cannot be
   // covered in time with 10 minutes to spare, or if free trucks alone would do (the normal way handles that).
   function followPlan(info, maxTrucks, km) {
-    // with no truck free at all the game reports a driving time of 0: then work it out from the distance, on slow roads
-    const drive = info.drive > 0 ? info.drive : Math.round(km / FOLLOW.slowKmPerMin * 60);
-    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, drive) + FOLLOW.marginSec <= info.deadline)
+    const drive = driveOf(info, km);
+    const ready = info.trucks.filter(t => !t.blocked && t.condition >= FOLLOW.minCondition && finishOf(t, drive) + FOLLOW.marginSec <= info.deadline
+      && !missesRoute(t) && !(t.onRoute && t.departIn === null))
       .sort((a, b) => (a.busy - b.busy) || (a.eta - b.eta));
     const trucks = []; let carried = 0;
     for (const t of ready) { if (carried >= info.amount || trucks.length >= maxTrucks) break; trucks.push(t); carried += t.capacity; }
@@ -732,7 +753,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -844,6 +865,7 @@
   async function deepRead(o) {
     await closeOffer(o);
     log('Jobs: checking ' + dest(o.route));
+    const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
     if (!await waitFor(() => isOpen(findOffer(o)))) return false;
     await sleep(1000);
@@ -853,18 +875,23 @@
     }
     const c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
     if (!findOffer(o)) return false;
-    book.set(o.key, { c, at: Date.now(), freed });
+    const info = await waitFor(() => answerFor(o, since), 3000);
+    // box trucks: an answer naming no route at all, although night routes exist, is not trusted
+    const fit = info && (o.unit !== 'pallets' || info.routed || !hasNight()) ? freeFit(info, CARGO[o.unit].maxTrucks, o.km) : null;
+    if (fit && fit.route) log('Jobs: ' + dest(o.route) + ' left, the free trucks would miss their route departure');
+    book.set(o.key, { c, at: Date.now(), freed, fit, info });
     return true;
   }
   // any job that makes money and arrives on time is good enough: a parked truck earns nothing
-  // night routes only use box trucks, so a tipper job never collides with them
+  // Night routes: decided truck by truck from the game's answer. Only if that cannot be read, the blunt clock rule.
+  const answerFor = (o, since) => replies.find(r => r.at >= since && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1);
   const nightBlocks = (o, delivery) => o.unit === 'pallets' && blockOneOff(berlinMinutes(new Date()), delivery, hasNight());
-  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !nightBlocks(o, o.delivery);
+  const blocked = o => o.fit ? !o.fit.ok : nightBlocks(o, o.delivery);
+  const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !blocked(o);
   function worthOpening(o, free) {
     const kind = CARGO[o.unit];
     if (o.cargo.toLowerCase() !== kind.name.toLowerCase() || o.trucks > kind.maxTrucks || o.trucks > free[o.unit]) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
-    if (nightBlocks(o, o.estMin * 0.7)) return false;
     const e = book.get(o.key);
     if (!e) return o.estProfit > -60;
     return good(o) || freed > e.freed;
@@ -888,7 +915,7 @@
     if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
       const e = book.get(o.key);
-      if (e && e.c) { Object.assign(o, e.c); o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
+      if (e && e.c) { Object.assign(o, e.c); o.fit = e.fit; o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
     }
     return parsed.sort((a, b) => b.score - a.score);
   }
@@ -916,7 +943,9 @@
     if (!await click(() => buttonIn(item(), /Send vehicles/i))) return 'no Send vehicles button';
     if (!await waitFor(getPicker)) return 'picker did not open';
     const covered = () => { const p = getPicker(), cv = p && PARSE.cover(txt(p)); return cv && cv.sent === cv.need && boxes(p).some(c => c.checked) ? p : null; };
-    const bad = c => due(c) || late(c);
+    // trucks that would not make their route's next departure with 10 minutes to spare (the game marks only the tighter cases)
+    const tight = new Set(job.info ? job.info.trucks.filter(missesRoute).map(t => t.num) : []);
+    const bad = c => due(c) || late(c) || tight.has((pickRow(c) || {}).num);
     // a follow-up was planned before accepting: tick exactly those trucks, as long as each still gets there in time
     const plan = job.plan;
     let planned = false;
@@ -950,9 +979,21 @@
     await sleep(800);
     const p = covered();
     if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
+    const sent = boxes(p).filter(c => c.checked).map(c => (pickRow(c) || {}).num).filter(Boolean);
     if (!await click(() => buttonIn(getPicker(), /^Dispatch$/))) return 'Dispatch button not usable';
+    noteAway(job, sent);
     if (!await waitFor(() => !jobItem(job, /Which vehicles\?/i) && jobItem(job, /Under way|Follow-up, after/i))) return 'dispatch not confirmed';
     return true;
+  }
+  // the night planner must not put a truck on a route while it is still out on a job
+  function noteAway(job, nums) {
+    const now = Date.now(), away = load('away', {});
+    for (const k in away) if (away[k] < now) delete away[k];
+    for (const num of nums) {
+      const t = job.info && job.info.trucks.find(x => x.num === num);
+      away[num] = now + (t ? awaySec(t, job.info, job.km) : ROUTE.unknownAwaySec) * 1000;
+    }
+    save('away', away);
   }
   // a failure does not stop the jobs button: the job stays "waiting" and is tried again (sendWaiting)
   async function dispatch(job) {
@@ -1216,6 +1257,7 @@
   }
   async function readNightFleet(routes) {
     const fleet = [], reserved = await readReserved();
+    const away = load('away', {}), out = num => outTonight(away[num] || 0, Date.now(), berlinMinutes(new Date()));
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     try {
       await openEditor(null); await scheduleMode();
@@ -1224,7 +1266,7 @@
         for (const t of await editorTrucks()) {             // all of them, so every route's trucks are known
           const u = usage(t.others, routes);
           // only box trucks get night work, and only ones the Fleet page lists as not reserved
-          fleet.push({ num: t.num, depot, on: u.on, reserved: !!reserved.get(t.num), usable: u.clean && NIGHT.capacity[t.model] === 15 && reserved.get(t.num) === false });
+          fleet.push({ num: t.num, depot, on: u.on, reserved: !!reserved.get(t.num), usable: u.clean && NIGHT.capacity[t.model] === 15 && reserved.get(t.num) === false && (u.on.length > 0 || !out(t.num)) });
         }
       }
     } finally { await closeEditor(); }
@@ -2119,7 +2161,7 @@
     return take(best);
   }
   const followOn = () => Date.now() >= load('followOff', 0);
-  async function take(best, plan) {
+  async function take(best, plan, info = (book.get(best.key) || {}).info) {
     if (!await click(() => runDay && buttonIn(findOffer(best), /^Accept$/))) {
       if (runDay) { log('Jobs: cannot accept ' + dest(best.route) + ', ' + (PARSE.blocked((findOffer(best) || {}).innerText) || 'Accept is not available')); book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); passed.set(best.key, Date.now()); }
       return;
@@ -2135,7 +2177,7 @@
       all[[best.route, best.units, best.pay].join('|')] = plan;
       save('follow', all);
     }
-    const job = { route: best.route, units: best.units, unit: best.unit, pay: best.pay, plan };
+    const job = { route: best.route, units: best.units, unit: best.unit, pay: best.pay, km: best.km, plan, info };
     const a = acceptsLog(); a.push(lastAccept); save('accepted', a);
     if (!await waitFor(() => jobItem(job, /Waiting for a vehicle|Under way/i))) { book.set(best.key, { c: null, at: Date.now(), freed: Infinity }); return log('!! Accept clicked but the job did not show up - check Your contracts'); }
     if (!await dispatch(job)) {
@@ -2166,7 +2208,7 @@
     log('Jobs: follow-up? ' + dest(o.route));
     const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
-    const info = await waitFor(() => replies.find(r => r.at >= since && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1), 8000);
+    const info = await waitFor(() => answerFor(o, since), 8000);
     const plan = info && followPlan(info, CARGO[o.unit].maxTrucks, o.km);
     if (!plan || followProfit(o.pay, o.km, plan, o.unit) < FOLLOW.minProfit * plan.trucks.length) {
       log('Jobs: no follow-up for ' + dest(o.route) + (info ? ', not in time or not worth it' : ', truck times not readable'));
@@ -2174,7 +2216,7 @@
       return false;
     }
     if (!runDay || !await waitFor(() => isOpen(findOffer(o)), 4000)) return false;
-    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: plan.drive, finish: plan.finish });
+    return take(o, { trucks: plan.trucks.map(t => ({ num: t.num, busy: t.busy, handling: t.handling })), deadline: info.deadline, drive: plan.drive, finish: plan.finish }, info);
   }
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game

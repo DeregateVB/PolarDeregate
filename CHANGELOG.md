@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 - 2026-12-12
+- Night routes no longer block every box truck. Each truck is judged from the game's own figures: one on no route may work all night; a route truck may take a job if it is home 10 minutes before its route leaves. Before, all box truck jobs stopped by the clock (from 00:00 to 06:00, and earlier for jobs that would run past 00:30).
+- A truck still out when the first departure is due is not put on a route.
+- Tippers and follow-ups are checked against their routes the same way.
+
 ## 0.22.1 - 2026-12-12
 - Follow-ups: with no truck free the game reports a driving time of 0, so the loaded leg was missing from the time check. It is now worked out from the distance (seen on the first live follow-up, which still had plenty of time).
 

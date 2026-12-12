@@ -567,3 +567,62 @@ test('follow-up: picker rows', () => {
   assert.deepStrictEqual(PARSE.pickRow('Stoltra Kiesel #20 7 min 56 s Condition 94% Loads in 8 min'), { num: 20, followUp: false, eta: 476, condition: 94 });
   assert.strictEqual(PARSE.pickRow('All depots'), null);
 });
+
+// ---------------- night routes, truck by truck (field names and values as the game sent them, Dec 12 22:14)
+const NOW = Date.parse('2026-12-12T21:14:00Z');                       // 22:14 Berlin, departures at 00:30
+const onRoute = (number, backInSeconds, over = {}) => truck(number, 500, Object.assign({ backInSeconds, nextDepartureAt: '2026-12-12T23:30:00Z',
+  routes: [{ name: 'PLA Zons', number: 12, nextDepartureAt: '2026-12-12T23:30:00Z' }] }, over));
+const fitOf = (vehicles, amount = 6, maxTrucks = 2, now = NOW, deadlineSeconds = 2760) =>
+  PLAN.freeFit(PARSE.vehicles({ vehicles, estimate: { amount, deadlineSeconds, driveSeconds: 480 } }, now), maxTrucks, 33);
+const box = (number, over = {}) => truck(number, 500, Object.assign({ capacity: 15 }, over));
+
+test('night: a truck on no route is never held back', () => {
+  for (const at of ['2026-12-12T21:14:00Z', '2026-12-12T23:25:00Z', '2026-12-13T01:00:00Z'])
+    assert.deepStrictEqual(fitOf([box(12)], 6, 2, Date.parse(at)), { ok: true, route: false });
+});
+
+test('night: a route truck goes only if it is home 10 minutes before its departure', () => {
+  const left = 8160;                                                     // 22:14 to 00:30
+  const one = back => fitOf([onRoute(8, back, { capacity: 15 })]);
+  assert.strictEqual(one(1949).ok, true);
+  assert.strictEqual(one(left - 600).ok, true);
+  assert.deepStrictEqual(one(left - 599), { ok: false, route: true });
+  assert.deepStrictEqual(one(undefined), { ok: false, route: true });   // no figure: assume the worst
+  assert.strictEqual(fitOf([onRoute(8, 1949, { capacity: 15, nextDepartureAt: 'soon', routes: [{}] })]).ok, false);
+});
+
+test('night: the earliest departure of any of its routes counts', () => {
+  const info = PARSE.vehicles({ vehicles: [onRoute(8, 1949, { nextDepartureAt: undefined, routes: [{ nextDepartureAt: '2026-12-13T02:00:00Z' }, { nextDepartureAt: '2026-12-12T21:30:00Z' }] })], estimate: { amount: 6, deadlineSeconds: 2760, driveSeconds: 480 } }, NOW);
+  assert.strictEqual(info.trucks[0].departIn, 960);
+  assert.strictEqual(PLAN.missesRoute(info.trucks[0]), true);
+  assert.strictEqual(info.routed, true);
+});
+
+test('night: a free truck off route is enough even if route trucks cannot; queued and worn ones do not count', () => {
+  assert.strictEqual(fitOf([onRoute(8, 9000, { capacity: 15 }), box(12)]).ok, true);
+  assert.strictEqual(fitOf([box(12, { followUp: { freeInSeconds: 60 } })]).ok, false);
+  assert.strictEqual(fitOf([box(12, { followUp: { freeInSeconds: 0 } })]).ok, true);
+  assert.strictEqual(fitOf([box(12, { vehicle: { number: 12, conditionBp: 3900 } })]).ok, false);
+  assert.strictEqual(fitOf([box(12)], 6, 2, NOW, 1700).ok, false);      // would not arrive with 8 minutes to spare
+  assert.strictEqual(fitOf([box(12), onRoute(8, 9000, { capacity: 15 })], 20).ok, false);
+  assert.strictEqual(fitOf([box(12), box(11)], 20).ok, true);
+});
+
+test('night: follow-ups skip trucks that would miss their route', () => {
+  const plan = vehicles => PLAN.followPlan(PARSE.vehicles({ vehicles, estimate: { amount: 10, deadlineSeconds: 3600, driveSeconds: 480 } }, NOW), 4, 30);
+  const q = over => onRoute(24, 2000, Object.assign({ followUp: { freeInSeconds: 100 }, vehicle: { number: 24, conditionBp: 9700, onJob: true } }, over));
+  assert.ok(plan([q()]));
+  assert.strictEqual(plan([q({ backInSeconds: 9000 })]), null);
+  assert.strictEqual(plan([q({ nextDepartureAt: undefined, routes: [{ name: 'loop' }] })]), null);
+});
+
+test('night planner: a truck still out at 00:30 is not put on a route', () => {
+  const at = m => Date.parse('2026-12-12T23:00:00Z') + m * 60000;           // m minutes after 00:00 Berlin
+  assert.strictEqual(PLAN.outTonight(at(20), at(-90), 22 * 60 + 30), false);   // back 00:20
+  assert.strictEqual(PLAN.outTonight(at(40), at(-90), 22 * 60 + 30), true);    // back 00:40
+  assert.strictEqual(PLAN.outTonight(at(5), at(10), 10), false);
+  assert.strictEqual(PLAN.outTonight(at(125), at(120), 120), true);
+  assert.strictEqual(PLAN.outTonight(0, at(120), 120), false);
+  assert.strictEqual(PLAN.awaySec({ back: 1949 }, {}, 30), 1949);
+  assert.strictEqual(PLAN.awaySec({ back: null, eta: 500, handling: 600 }, { drive: 480 }, 40), 500 + 1200 + 480 + 600 + 600);
+});
