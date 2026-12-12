@@ -121,6 +121,13 @@ test('recurring offer, collapsed and opened', () => {
   assert.strictEqual(open.key, o.key);
 });
 
+test('running contract with an unknown countdown is still read, as ending now', () => {
+  const r = PARSE.recurring(raw('recurring-running.txt').replace('ends in 7 hours', 'ends now'));
+  assert.strictEqual(r.running, true);
+  assert.strictEqual(r.period, 2);
+  assert.strictEqual(r.endsMin, 0);
+});
+
 test('broken recurring text is null, never a half result', () => {
   assert.strictEqual(PARSE.recurring('75 pallets per 24 h · General cargo\nsomething new'), null);
   assert.deepStrictEqual(PARSE.count('CONTRACT OFFERS 8 / 15'), { shown: 8, total: 15 });

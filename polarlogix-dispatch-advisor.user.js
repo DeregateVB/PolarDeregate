@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.18.1
+// @version      0.18.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.18.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.18.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -110,12 +110,14 @@
     if (!head || !pay || !route || route.split(' → ').length !== 2) return null;
     const [from, to] = route.split(' → ');
     const r = { units: +head[1], unit: head[2].startsWith('pallet') ? 'pallets' : 't', cargo: head[3], unitPay: parseFloat(pay[1].replace(/,/g, '')), from, to, pair: from + ' → ' + to };
-    const run = all.match(/Period (\d+) of (\d+) · ends in (\d+) (second|minute|hour|day)/);
+    const run = all.match(/Period (\d+) of (\d+)/);
+    // the countdown may be worded differently around a period change: unknown counts as "ending now"
+    const left = all.match(/ends in (\d+) (second|minute|hour|day)/);
     const got = all.match(/(\d+) delivered · (\d+) on the way · (\d+) assigned · (\d+) required/);
     const off = all.match(/(\d+) periods? of 24 h · ([\d.,]+) km/);
     if (run && got) {
       r.running = true; r.period = +run[1]; r.periods = +run[2];
-      r.endsMin = +run[3] * ({ second: 1 / 60, minute: 1, hour: 60, day: 1440 })[run[4]];
+      r.endsMin = left ? +left[1] * ({ second: 1 / 60, minute: 1, hour: 60, day: 1440 })[left[2]] : 0;
       [r.delivered, r.onway, r.assigned, r.required] = got.slice(1).map(Number);
     } else if (off) {
       r.running = false; r.periods = +off[1]; r.km = parseFloat(off[2].replace(/,/g, '')); r.expiresMin = PARSE.expires(all);
@@ -935,11 +937,13 @@
   // a list is only trusted when it shows as many entries as its heading says
   function readList(title, running) {
     const h = [...panel().querySelectorAll('h2')].find(e => title.test(txt(e)));
-    const items = recItems(running).map(li => PARSE.recurring(li.innerText));
+    const els = recItems(running), items = els.map(li => PARSE.recurring(li.innerText));
     if (!h) { need(!items.length, 'recurring list without heading'); return []; }
     const n = need(PARSE.count(txt(h)), 'count not readable');
     need(n.shown === n.total, 'a filter hides recurring entries');
-    need(items.length === n.shown && items.every(Boolean), 'recurring entries not readable');
+    const bad = els[items.indexOf(null)];
+    need(!bad, 'recurring entry not readable: ' + (bad && txt(bad).slice(0, 220)));
+    need(items.length === n.shown, 'recurring entries not readable: heading says ' + n.shown + ', found ' + items.length);
     return items;
   }
   function readContracts() {
@@ -1254,6 +1258,7 @@
     catch (e) {
       // a night problem never stops the day jobs; it is shown in red and tried again later
       nightWarn = e.message;
+      nightSig = '';          // unchanged contracts must not skip the pass that clears the warning
       // cheap read errors happen before any click and may retry at once; anything later waits 5 minutes
       if (actions.length || ownForm || !onContracts() || !/filter|readable|heading/.test(e.message)) retryAt = Date.now() + 5 * 60000;
       log('Recurring: ' + e.message);

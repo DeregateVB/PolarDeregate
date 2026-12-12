@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.2 - 2026-12-12
+- "recurring entries not readable": a running contract whose countdown is worded differently (suspected at a period change, wording not yet seen) is still read. The error now names the entry, or how many were expected and found.
+- A one-off Recurring error no longer stays in red for up to 10 minutes: the next check runs in full and clears it.
+
 ## 0.18.1 - 2026-12-12
 - Recurring leaves "Reserved" vehicles alone (read from the Fleet page; the route editor does not mark them). A night route that has one is re-planned without it.
 
