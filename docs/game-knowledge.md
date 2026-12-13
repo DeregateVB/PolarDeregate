@@ -216,3 +216,8 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Fare: EUR 0.15 per person-km.
 - Quarry after skills: 10 t every 14 min 24 s, EUR 16.20 a cycle. Route 4 lap 16 min 28 s (one tipper, ~36 t/h): stock slowly fills (170/250 t at 10:46), then production waits.
 
+## Market: sells at the price cap (Dec 13 10:53)
+- The user's test listings of 10 t at EUR 12.60, 14.76 and 18.90 (the cap, 150 % of the state price) all sold. After the 5 % fee EUR 18.90 is EUR 17.96/t against EUR 14.46 at Route 4's buyer, and the buyer fetches: no truck time. Demand beyond 10 t lots is unknown.
+- Listing: form on Market -> LIST GOODS (min 10 units, max 5 open, price between 70 % and 150 % of the state price); submitting jumps to MY LISTINGS ("Open: N left until ..."). `Withdraw` -> `Withdraw now` frees the stock at no cost (tried with 10 t).
+- Building stock with a listing: "Gravel: 160 of 250 t" then a line "10 reserved for a shipment". The total includes the reserved units.
+

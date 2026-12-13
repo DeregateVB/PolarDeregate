@@ -73,7 +73,11 @@ Keep it up to date with every change. Current version: 0.24.5.
 **Dry run:** `await __plaAdvisor.routes()`; `routes({fresh: true})` plans as if no route existed.
 
 ## Advisor (own window, no button; v0.13.0, grew out of the route watch of 0.12.0)
-**Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. **Recommends only:** it never buys, builds, repays or changes anything.
+**Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. It never buys, builds, repays or resets anything.
+**Acts first (v0.25.0, user Dec 13: "check for skill points and then use them ... check production buildings ... put a market listing for the highest possible price"):**
+- Skills: reads each building's free points (panel) and HQ's (Company page); learns in the order of `SKILL_ORDER` (from skills.md). A planned skill that needs more points is waited for. Drawback skills are not in the list; a branch is only picked on truck depots (Heavy haul).
+- Market: any output stock at 90 % of its room or more: lists `free - 50 % of room` (so 40-50 %) at the form's top price, not alliance-only; max 5 open listings, min 10 units. Listed units stay in the stock until the buyer fetches them, so a listing makes no room by itself.
+Both show under "Done by this check". Only on "check now".
 **Runs:** only on "check now" in the window (user, Dec 12: it must not start with the buttons or interrupt them; 0.17.2). If the script is busy, after the current step. "hide/show" collapses it. The last result is kept after a reload.
 **Window:** Next step; Free to do now; Spend money on? (YES / NO / WAIT with cost, EUR/day, payback days, how sure, reason); Facts used.
 **Reads:** Routes and Buildings tabs, each production building (status, stock, skill points, level-2 table, "Ship <good>" buyers), the route editor price (then Cancel), Finances (profit and loss table), Bank (loans, rate), balance and level in the header, its own idle-truck samples.

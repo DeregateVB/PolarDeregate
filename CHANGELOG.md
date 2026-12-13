@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0 - 2026-12-13
+- Advisor "check now" now acts before it advises (user): (1) learns free skill points of every depot, bus depot, quarry and HQ in the order of the game plan, keeping points for a dearer planned skill; it never picks a branch except Heavy haul on truck depots. (2) A production stock at 90 % or more is listed on the market at the highest allowed price, keeping 50 %.
+- Building stock is still read when a listing adds a "reserved" line.
+
 ## 0.24.5 - 2026-12-13
 - Bus: a line on "Time bands" keeps its timetable. Before, the next check would have replaced the rush-hour bands with "Every N minutes". Stops, round trip and ticked buses are still looked after.
 

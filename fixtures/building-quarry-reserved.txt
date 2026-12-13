@@ -1,0 +1,16 @@
+All buildings
+Quarry 1
+Quarry level 1
+Running. The next 10 t of Gravel arrive on Dec 13, 2026, 10:59 AM.
+Recipe
+10 t of Gravel every 14 min 24 s for €16.20 a cycle
+Upkeep €80.00/day
+Skills
+0 skill points to spend
+Open the skill tree
+Stock
+Out
+Gravel: 160 of 250 t
+10 reserved for a shipment
+Sand: 40 of 250 t
+Ship Gravel

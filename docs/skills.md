@@ -16,7 +16,7 @@ Pages: `/play/depots/<id>/skills`, `/play/production/<id>/skills`, HQ: `/play/co
 ## Order for future points (as paths allow)
 - **Depot 1** (19 left): Quick checks -> Kerb markings -> Trailer yard -> Drop yard (when more than 4 trailer spaces are needed), then Bulk supplies, Grease pit, Spare parts, Workshop crew, Coupling drill. Leave Skeleton crew (+8 % load) and Overhaul bay (+8 % km) unless that drawback no longer matters.
 - **Depot 2**: Yard lease (1) -> Night shift (3) -> Mega yard (3, +1 slot; its +10 % load is then inside the cap) -> Tidy, Eco, Fleet tuning, Tyre -> trailer skills after level 4.
-- **Bus depot** (all 12 fit): All-door boarding -> Fuel cards -> Lean overheads -> Workshop shifts -> Wide yard (when the depot is full) -> Dense network, Rush-hour grid (near the 25-stop limit).
+- **Bus depot** (all 12 fit): All-door boarding -> Fuel cards -> Lean overheads -> Workshop shifts -> Wide yard (when the depot is full) -> Dense network, Rush-hour timetable (near the 25-stop limit).
 - **HQ**: Customer desk (2, +1 offer every depot) -> Franchise network (3, +1 slot every depot, +8 % km) -> Treasury (2) -> Shift planning (1) -> Cost discipline only if load is far past the cap.
 - **Quarry**: output (41.7 t/h) already exceeds what one tipper carries (~36 t/h), so more speed/yield adds nothing yet. Next: Site office (2, upkeep -6 %, gate to Loader fleet), stock skills. High output (Loader fleet -> Heavy stockpile -> Second loader) once hauling keeps up. Mixed face (1) only for a concrete chain.
 

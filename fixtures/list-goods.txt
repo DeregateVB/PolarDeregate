@@ -1,0 +1,8 @@
+List goods from a building's output stock. They stay in the stock, reserved, until they sell, expire or you withdraw the listing.
+Building
+Good
+Amount
+At least 10, at most 160 units.
+Unit price (€)
+Base price €12.00 × 105% in Nordrhein-Westfalen = €12.60. The unit price must lie between €8.82 and €18.90.
+The sale fee is 5% of the price, paid by the seller.

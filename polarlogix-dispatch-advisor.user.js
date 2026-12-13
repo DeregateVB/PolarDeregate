@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.24.5
+// @version      0.25.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.24.5'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.25.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -385,7 +385,7 @@
     for (let i = out + 1; out >= 0 && i < L.length; i++) {
       const m = L[i].match(/^(.+?): ([\d,]+(?:\.\d+)?) of ([\d,]+(?:\.\d+)?) (t|pallets)$/);
       if (m) stock.push({ good: m[1], have: num(m[2]), room: num(m[3]), unit: m[4] });
-      else if (!/^Ship /.test(L[i])) break;
+      else if (!/^Ship |^[\d,]+ reserved /.test(L[i])) break;
     }
     const points = String(text).match(/(\d+) skill points? to spend/);
     return { status: L[head + 1], makes: recipe && recipe.outputs[0] || null, recipe, stock, skillPoints: points ? +points[1] : 0, upgrade: PARSE.upgrade(text) };
@@ -491,13 +491,47 @@
       && !names.includes(stops[stops.length - 1].name) && /^Sell\b/.test(stops[stops.length - 1].action);
   }
 
-  // ---------------- advisor (pure, unit-tested): where should the money go next? It only recommends.
+  // ---------------- advisor (pure, unit-tested): where should the money go next? Spending money stays a recommendation.
   const num = s => parseFloat(String(s).replace(/,/g, ''));
   // the level-2 table of a building: cost, batch and upkeep now and after
   PARSE.upgrade = function (text) {
     const t = String(text || ''), cost = t.match(/Costs €([\d,.]+) and takes (\d+ h)/), batch = t.match(/Batch per cycle\s+(\d+)%\s+(\d+)%/), up = t.match(/Upkeep per day\s+€([\d,]+)\s+€([\d,]+)/);
     return cost && batch && up ? { cost: num(cost[1]), takes: cost[2], batch: num(batch[2]) / num(batch[1]) - 1, upkeep: num(up[2]) - num(up[1]) } : null;
   };
+  // ---------------- advisor actions (user, Dec 13): learn free skill points, sell a nearly full stock (pure, unit-tested)
+  // Orders follow docs/game-plan.md and docs/skills.md. Skills whose drawback cancels the gain are left out.
+  const SKILL_ORDER = {
+    depot: ['Crew briefing', 'Pallet jacks', 'Loading lanes', 'Dispatch desk', 'Long bay row', 'Diesel contract', 'Yard lease', 'Night shift', 'Mega yard', 'Tidy yard', 'Eco driving', 'Fleet tuning', 'Tyre service', 'Quick checks', 'Kerb markings', 'Trailer yard', 'Bulk supplies', 'Grease pit', 'Spare parts shelf', 'Workshop crew', 'Coupling drill'],
+    bus: ['Depot routine', 'Quick doors', 'All-door boarding', 'Fuel cards', 'Lean overheads', 'Workshop shifts', 'Wide yard', 'Dense network', 'Rush-hour timetable'],
+    hq: ['Customer desk', 'Franchise network', 'Treasury', 'Shift planning'],
+    quarry: ['Crusher tuning', 'Drill pattern', 'Jaw crusher', 'Round-the-clock blasting', 'Loading ramp', 'Sand screening', 'Site office', 'Stockyard', 'Spoil heap', 'Weighbridge', 'Bunker bays', 'Shift rota', 'Haul roads'],
+  };
+  // only a truck depot has its branch fixed by the plan (Heavy haul); elsewhere picking one is left to the user
+  const PICKS_BRANCH = { depot: true };
+  // labels: the tree's nodes, "Night shift, short of points" / "Long bay row, can be learned, picks a branch"
+  function nextSkill(kind, labels) {
+    const nodes = labels.map(l => String(l).match(/^(.+?), (learned|can be learned|locked|closed|short of points)(, picks a branch)?$/)).filter(Boolean);
+    for (const name of SKILL_ORDER[kind] || []) {
+      const n = nodes.find(m => m[1] === name);
+      if (!n || !/^(can be learned|short of points)$/.test(n[2]) || (n[3] && !PICKS_BRANCH[kind])) continue;
+      return n[2] === 'can be learned' ? { learn: name } : { save: name };   // save: do not spend on something further down
+    }
+    return null;
+  }
+  PARSE.points = function (text) { const m = String(text || '').match(/(\d+) (?:skill )?points? to spend/); return m ? +m[1] : null; };
+  // stock 90 % full or more: list what lies above half the room
+  const SELL = { fullAt: 0.9, keep: 0.5, maxListings: 5 };
+  function listAmount(have, room, free, min) {
+    if (have < room * SELL.fullAt) return 0;
+    const amount = Math.floor(free - room * SELL.keep);
+    return amount >= min ? amount : 0;
+  }
+  // the "List goods" form: how much is free and the highest price the game allows
+  PARSE.listForm = function (text) {
+    const t = String(text || '').replace(/\s+/g, ' '), units = t.match(/At least ([\d,]+), at most ([\d,]+) units/), price = t.match(/between €([\d,]+\.\d\d) and €([\d,]+\.\d\d)/);
+    return units && price ? { min: num(units[1]), free: num(units[2]), top: num(price[2]) } : null;
+  };
+  PARSE.openListings = text => (String(text || '').match(/Open: [\d,]+ left/g) || []).length;
   // "Depot 1 · level 3 · 10/11" (trucks / places) and the same for bus depots
   PARSE.depots = function (text) {
     const list = re => lines(text).map(l => l.match(re)).filter(Boolean).map(m => ({ level: +m[1], used: +m[2], places: +m[3] }));
@@ -816,7 +850,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1879,11 +1913,117 @@
   }
   const bulkPool = () => load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] }));
   const journal = hours => journalSummary(load('journal', []), load('followLooks', []), Date.now(), hours);
+  // ---------------------------------------------------------------- advisor actions: learns skills, lists surplus stock
+  const pageText = () => (document.querySelector('main') || document.body).innerText;
+  const linkTo = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+  const skillNodes = () => [...document.querySelectorAll('main g[role=button][aria-label]')];
+  const labels = () => skillNodes().map(g => g.getAttribute('aria-label'));
+  // on an open skill tree: follow the plan until the points are gone or the next planned skill needs more
+  async function learnHere(kind, where, did) {
+    need(await waitFor(() => skillNodes().length && PARSE.points(pageText()) !== null), where + ': skill tree did not load');
+    for (let n = 0; n < 15; n++) {
+      const left = PARSE.points(pageText()), next = nextSkill(kind, labels());
+      if (!left) return;
+      if (!next) { did.push(where + ': ' + left + ' skill point(s) free, nothing in the plan for them - your choice'); return; }
+      if (next.save) { did.push(where + ': keeping ' + left + ' point(s) for ' + next.save); return; }
+      const node = () => skillNodes().find(g => g.getAttribute('aria-label').startsWith(next.learn + ', '));
+      const learn = () => [...document.querySelectorAll('main button')].find(b => /^Learn · \d+ points?$/.test(txt(b)));
+      node().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await sleep(900);
+      need(await waitFor(learn, 8000) && await click(learn), where + ': cannot learn ' + next.learn);
+      need(await waitFor(() => node() && /, learned/.test(node().getAttribute('aria-label'))), where + ': ' + next.learn + ' not confirmed');
+      did.push(where + ': learned ' + next.learn); log('Advisor: ' + where + ' learned ' + next.learn);
+      await sleep(900);
+    }
+  }
+  async function learnSkills(did) {
+    const before = did.length;
+    await buildingsList();
+    const text = panel().innerText;
+    const owned = [...text.matchAll(/^(Depot \d+|Bus depot \d+) · level/gm)].map(m => ({ name: m[1], kind: /^Bus/.test(m[1]) ? 'bus' : 'depot' }))
+      .concat(PARSE.production(text).map(b => ({ name: b.name, kind: /^Quarry/.test(b.name) ? 'quarry' : 'other' })));
+    for (const b of owned) {
+      await buildingsList();
+      need(await click(() => [...panel().querySelectorAll('button')].find(x => txt(x).startsWith(b.name + ' · '))), 'cannot open ' + b.name);
+      const tree = () => [...panel().querySelectorAll('a')].find(a => /\/skills$/.test(a.getAttribute('href') || ''));
+      const seen = need(await waitFor(() => { const p = panel() && tree() ? PARSE.points(panel().innerText) : null; return p === null ? null : { points: p }; }), b.name + ': skill points not readable');
+      if (!seen.points) continue;
+      need(await click(tree), b.name + ': cannot open the skill tree');
+      await learnHere(b.kind, b.name, did);
+      await toMap();
+    }
+    // HQ: its points are only shown on the Company page
+    need(await click(linkTo('/play/company')), 'no Company link');
+    const hq = () => [...document.querySelectorAll('main a, main button')].find(a => /^HQ skills$/i.test(txt(a)));
+    need(await waitFor(hq) && await click(hq), 'HQ skills not found');
+    await learnHere('hq', 'HQ', did);
+    await toMap();
+    if (did.length === before) did.push('Skills: no free points');
+  }
+  // one listing at the highest allowed price for what lies above half the room
+  async function listGoods(f) {
+    const what = f.building + ': ' + f.good + ' ' + f.have + ' of ' + f.room + ' ' + f.unit;
+    const marketTab = re => () => [...document.querySelectorAll('main [role=tab], main button')].find(b => re.test(txt(b)));
+    const goTo = async re => need(await waitFor(marketTab(re)) && await click(marketTab(re), false), 'market tab not found');
+    need(await click(linkTo('/play/market')), 'no Market link');
+    await goTo(/^My listings$/i);
+    need(await waitFor(() => /Your listings|listed|no listing/i.test(pageText())), 'your listings not readable');
+    await sleep(1500);
+    const open = PARSE.openListings(pageText());
+    if (open >= SELL.maxListings) return what + ', but ' + open + ' listings are open already (the most allowed)';
+    await goTo(/^List goods$/i);
+    const form = () => [...document.querySelectorAll('main form')].find(x => /Unit price/i.test(x.innerText));
+    need(await waitFor(form), 'the listing form did not open');
+    for (const [i, start] of [[0, f.building + ' · '], [1, f.good + ' (']]) {
+      const select = () => form().querySelectorAll('select')[i];
+      const option = () => select() && [...select().options].find(o => o.text.startsWith(start));
+      need(await waitFor(option, 8000), start + 'not offered in the listing form');
+      if (select().value !== option().value) setValue(select(), option().value);
+      await sleep(900);
+    }
+    const lim = need(await waitFor(() => PARSE.listForm(form().innerText)), 'listing limits not readable');
+    const amount = listAmount(f.have, f.room, lim.free, lim.min);
+    if (!amount) return what + ': enough is listed or reserved already (' + lim.free + ' free)';
+    const [units, price] = form().querySelectorAll('input[type=number]');
+    setValue(units, String(amount)); setValue(price, lim.top.toFixed(2));
+    const alliance = form().querySelector('input[type=checkbox]');
+    if (alliance && alliance.checked) alliance.click();
+    const submit = () => buttonIn(form(), /^List goods$/);
+    need(await waitFor(() => submit() && !submit().disabled, 8000) && await click(submit), 'cannot press List goods');
+    await sleep(1500);
+    if (!form()) await sleep(500); else await goTo(/^My listings$/i);
+    need(await waitFor(() => PARSE.openListings(pageText()) > open), 'the listing was not confirmed - look at Market, My listings');
+    return f.building + ': listed ' + amount + ' ' + f.unit + ' ' + f.good + ' at EUR ' + lim.top.toFixed(2);
+  }
+  async function sellSurplus(did) {
+    await buildingsList();
+    const full = [];
+    for (const b of PARSE.production(panel().innerText)) {
+      const { info } = await readBuilding(b.name, false);
+      for (const s of info.stock) if (s.have >= s.room * SELL.fullAt) full.push({ building: b.name, ...s });
+    }
+    if (!full.length) did.push('Market: no stock at ' + SELL.fullAt * 100 + ' % or more');
+    for (const f of full) {
+      const note = await listGoods(f);
+      did.push(note); log('Advisor: ' + note);
+      await toMap();
+    }
+  }
+  async function act() {
+    const did = [];
+    for (const [what, run] of [['Skills', learnSkills], ['Market', sellSurplus]]) {
+      try { await run(did); }
+      catch (e) { did.push(what + ' failed: ' + e.message); log('Advisor: ' + what + ' failed, ' + e.message); }
+      try { await toMap(); await toContracts(); } catch (e) {}
+    }
+    return did;
+  }
   async function watch() {
     let done = null;
     try {
       need(!form() && !lineForm(), 'an editor is open - close it');
       log('Advisor: checking');
+      const did = await act();   // first act, so the advice sees the new state
       const check = await watchPass();
       const { pnl, loans } = await readMoney();
       await toContracts();
@@ -1906,6 +2046,7 @@
       done.facts.push(...offerLines(offerStats(load('offers', null), Date.now())));
       done.facts.push(...journalLines(journal(), t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })));
       done.at = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      done.did = did;
       advice = done; save('advice', done);
       log('Advisor: ' + done.next);
     }
@@ -2152,6 +2293,7 @@
     let h = '<div data-drag style="font-weight:700;cursor:move">Advisor' + (advice ? ' · ' + esc(advice.at) : '') + link('now', 'check now') + link('toggle', open ? 'hide' : 'show') + '</div>';
     if (open && !advice) h += '<div>No check yet. Press "check now".</div>';
     if (open && advice) {
+      if (advice.did && advice.did.length) h += head('Done by this check') + advice.did.map(x => '<div>• ' + esc(x) + '</div>').join('');
       h += head('Next step') + '<div>' + esc(advice.next) + '</div>';
       if (advice.doNow.length) h += head('Free to do now') + advice.doNow.map(x => '<div>• ' + esc(x) + '</div>').join('');
       h += head('Spend money on?') + advice.options.map(o => {
@@ -2437,7 +2579,7 @@
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the route manager: reads, fills editors and cancels them; {fresh: true} plans as if no route existed
     routes: async o => { if (busy) return null; busy = true; try { return await goods(true, !!(o && o.fresh)); } finally { busy = false; } },
-    // advisor check now (it only reads)
+    // advisor check now: learns free skill points, lists stock at 90 % or more, then advises
     advise: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
     // dry run of the truck service: reads the depots and each due truck's page, presses nothing
     service: async () => { if (busy) return null; busy = true; try { return await service(true); } finally { busy = false; } },

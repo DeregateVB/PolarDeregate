@@ -684,3 +684,33 @@ test('a line with new stops keeps its interval for a full service day', () => {
   assert.strictEqual(PLAN.tune(Object.assign({}, fresh, { fresh: false }), 4, -100).action, 'change');
 });
 
+
+test('building stock: a listing adds a "reserved" line that must not hide the next good', () => {
+  const b = PARSE.building(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'building-quarry-reserved.txt'), 'utf8'));
+  assert.deepStrictEqual(b.stock.map(s => [s.good, s.have, s.room]), [['Gravel', 160, 250], ['Sand', 40, 250]]);
+});
+
+test('list goods form: free units and the highest price', () => {
+  assert.deepStrictEqual(PARSE.listForm(fx('list-goods.txt')), { min: 10, free: 160, top: 18.9 });
+  assert.strictEqual(PARSE.openListings('0 of 10 t €18.90 Open: 10 left until x 10 of 10 t €18.90 Sold out Withdrawn'), 1);
+});
+
+test('surplus: from 90 % full, list what lies above half the room', () => {
+  assert.strictEqual(PLAN.listAmount(224, 250, 224, 10), 0);
+  assert.strictEqual(PLAN.listAmount(225, 250, 225, 10), 100);
+  assert.strictEqual(PLAN.listAmount(250, 250, 250, 10), 125);
+  assert.strictEqual(PLAN.listAmount(250, 250, 125, 10), 0);   // already listed
+});
+
+test('skill points follow the plan and are kept for the next planned skill', () => {
+  assert.strictEqual(PARSE.points('Bus depot skills 0 points to spend'), 0);
+  assert.strictEqual(PARSE.points('3 skill points to spend'), 3);
+  assert.strictEqual(PARSE.points('nothing'), null);
+  assert.deepStrictEqual(PLAN.nextSkill('depot', ['Yard lease, can be learned', 'Night shift, can be learned', 'Fast lane, can be learned, picks a branch']), { learn: 'Yard lease' });
+  assert.deepStrictEqual(PLAN.nextSkill('depot', ['Yard lease, learned', 'Night shift, short of points', 'Tidy yard, can be learned']), { save: 'Night shift' });
+  assert.deepStrictEqual(PLAN.nextSkill('depot', ['Long bay row, can be learned, picks a branch']), { learn: 'Long bay row' });
+  assert.strictEqual(PLAN.nextSkill('bus', ['Quick doors, can be learned, picks a branch']), null);   // a new bus depot: the user picks
+  assert.deepStrictEqual(PLAN.nextSkill('hq', ['Customer desk, short of points', 'Shift planning, can be learned']), { save: 'Customer desk' });
+  assert.strictEqual(PLAN.nextSkill('quarry', ['Loader fleet, can be learned, picks a branch', 'Contract crews, can be learned']), null);
+  assert.strictEqual(PLAN.nextSkill('other', ['Anything, can be learned']), null);
+});

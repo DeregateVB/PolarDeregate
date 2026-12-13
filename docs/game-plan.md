@@ -3,7 +3,7 @@
 Goal: earn as much as possible long term. Three engines, in this order of money today:
 1. **Contracts** (needs the PC and the jobs button): main income. Dec 12: EUR 137,643 of EUR 145,000. Grows with truck slots, trailers, more depots (slots bind more than open offers: the log often says all trucks are busy).
 2. **Buses** (run server-side, also with the PC off): the user's priority for growth. Grows with demand covered (stops), buses per band, then a second bus depot (company level 15).
-3. **Night recurring routes and production goods** (server-side): recurring button, quarry Route 4, later sand/gravel -> concrete.
+3. **Night recurring routes and production goods** (server-side): recurring button, quarry Route 4, later sand/gravel -> concrete. Gravel also sells on the market at the price cap (EUR 18.90, Dec 13): the Advisor lists surplus from 90 % stock. If market sales stay fast, check whether the Route 4 tipper earns more on bulk contracts.
 
 ## Building choices (permanent; a reset costs money, never press it)
 | Building | Branch | Why |
@@ -15,7 +15,7 @@ Goal: earn as much as possible long term. Three engines, in this order of money 
 | Quarry 1 | not picked yet; High output when hauling keeps up | +EUR 80/h at level 1 vs +13 for Lean |
 New depots: Heavy haul unless the offer list (not the trucks) is what runs out. A second bus depot: decide then (City, or Long distance if it is for coaches).
 
-Skill orders for future points: `docs/skills.md`. Learn further points when the user asks.
+Skill orders for future points: `docs/skills.md`. The Advisor's "check now" learns free points in that order (user, Dec 13).
 
 ## Next steps (each purchase only when the user asks)
 1. Buses: judge line 2 (6 stops, 3 buses) after a full day, then more stops / a second line (`docs/roadmap.md`, Bus plan).
