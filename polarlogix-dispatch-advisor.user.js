@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.25.0
+// @version      0.25.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.25.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.25.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -385,7 +385,8 @@
     for (let i = out + 1; out >= 0 && i < L.length; i++) {
       const m = L[i].match(/^(.+?): ([\d,]+(?:\.\d+)?) of ([\d,]+(?:\.\d+)?) (t|pallets)$/);
       if (m) stock.push({ good: m[1], have: num(m[2]), room: num(m[3]), unit: m[4] });
-      else if (!/^Ship |^[\d,]+ reserved /.test(L[i])) break;
+      else if (stock.length && /^[\d,]+ reserved /.test(L[i])) stock[stock.length - 1].reserved = num(L[i].split(' ')[0]);
+      else if (!/^Ship /.test(L[i])) break;
     }
     const points = String(text).match(/(\d+) skill points? to spend/);
     return { status: L[head + 1], makes: recipe && recipe.outputs[0] || null, recipe, stock, skillPoints: points ? +points[1] : 0, upgrade: PARSE.upgrade(text) };
@@ -519,12 +520,12 @@
     return null;
   }
   PARSE.points = function (text) { const m = String(text || '').match(/(\d+) (?:skill )?points? to spend/); return m ? +m[1] : null; };
-  // stock 90 % full or more: list what lies above half the room
-  const SELL = { fullAt: 0.9, keep: 0.5, maxListings: 5 };
-  function listAmount(have, room, free, min) {
-    if (have < room * SELL.fullAt) return 0;
-    const amount = Math.floor(free - room * SELL.keep);
-    return amount >= min ? amount : 0;
+  // market (user, Dec 13): the route lives off new production, so all above a small cushion is listed at the top price.
+  // Listed units are locked until sold; buyers may take any part; a lot under minLot would waste one of the 5 places.
+  const SELL = { cushion: 30, minLot: 20, maxListings: 5 };
+  function listAmount(free, min = 10) {
+    const amount = Math.floor(free - SELL.cushion);
+    return amount >= Math.max(min, SELL.minLot) ? amount : 0;
   }
   // the "List goods" form: how much is free and the highest price the game allows
   PARSE.listForm = function (text) {
@@ -1960,7 +1961,7 @@
     await toMap();
     if (did.length === before) did.push('Skills: no free points');
   }
-  // one listing at the highest allowed price for what lies above half the room
+  // one listing at the highest allowed price for everything above the cushion
   async function listGoods(f) {
     const what = f.building + ': ' + f.good + ' ' + f.have + ' of ' + f.room + ' ' + f.unit;
     const marketTab = re => () => [...document.querySelectorAll('main [role=tab], main button')].find(b => re.test(txt(b)));
@@ -1982,8 +1983,8 @@
       await sleep(900);
     }
     const lim = need(await waitFor(() => PARSE.listForm(form().innerText)), 'listing limits not readable');
-    const amount = listAmount(f.have, f.room, lim.free, lim.min);
-    if (!amount) return what + ': enough is listed or reserved already (' + lim.free + ' free)';
+    const amount = listAmount(lim.free, lim.min);
+    if (!amount) return what + ': only ' + lim.free + ' free, nothing to list';
     const [units, price] = form().querySelectorAll('input[type=number]');
     setValue(units, String(amount)); setValue(price, lim.top.toFixed(2));
     const alliance = form().querySelector('input[type=checkbox]');
@@ -2000,9 +2001,9 @@
     const full = [];
     for (const b of PARSE.production(panel().innerText)) {
       const { info } = await readBuilding(b.name, false);
-      for (const s of info.stock) if (s.have >= s.room * SELL.fullAt) full.push({ building: b.name, ...s });
+      for (const s of info.stock) if (listAmount(s.have - (s.reserved || 0))) full.push({ building: b.name, ...s });
     }
-    if (!full.length) did.push('Market: no stock at ' + SELL.fullAt * 100 + ' % or more');
+    if (!full.length) did.push('Market: nothing above the ' + SELL.cushion + ' cushion to list');
     for (const f of full) {
       const note = await listGoods(f);
       did.push(note); log('Advisor: ' + note);
@@ -2579,7 +2580,7 @@
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the route manager: reads, fills editors and cancels them; {fresh: true} plans as if no route existed
     routes: async o => { if (busy) return null; busy = true; try { return await goods(true, !!(o && o.fresh)); } finally { busy = false; } },
-    // advisor check now: learns free skill points, lists stock at 90 % or more, then advises
+    // advisor check now: learns free skill points, lists surplus stock on the market, then advises
     advise: async () => { if (busy) return null; busy = true; try { return await watch(); } finally { busy = false; } },
     // dry run of the truck service: reads the depots and each due truck's page, presses nothing
     service: async () => { if (busy) return null; busy = true; try { return await service(true); } finally { busy = false; } },

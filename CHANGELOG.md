@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.25.1 - 2026-12-13
+- Advisor market rule (user): no more "90 % full, keep half". Each "check now" lists everything above a 30 t cushion at the top price (lots of at least 20 t). The route keeps living off new production.
+
 ## 0.25.0 - 2026-12-13
 - Advisor "check now" now acts before it advises (user): (1) learns free skill points of every depot, bus depot, quarry and HQ in the order of the game plan, keeping points for a dearer planned skill; it never picks a branch except Heavy haul on truck depots. (2) A production stock at 90 % or more is listed on the market at the highest allowed price, keeping 50 %.
 - Building stock is still read when a listing adds a "reserved" line.

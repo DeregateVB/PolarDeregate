@@ -687,7 +687,7 @@ test('a line with new stops keeps its interval for a full service day', () => {
 
 test('building stock: a listing adds a "reserved" line that must not hide the next good', () => {
   const b = PARSE.building(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'building-quarry-reserved.txt'), 'utf8'));
-  assert.deepStrictEqual(b.stock.map(s => [s.good, s.have, s.room]), [['Gravel', 160, 250], ['Sand', 40, 250]]);
+  assert.deepStrictEqual(b.stock.map(s => [s.good, s.have, s.room, s.reserved || 0]), [['Gravel', 160, 250, 10], ['Sand', 40, 250, 0]]);
 });
 
 test('list goods form: free units and the highest price', () => {
@@ -695,11 +695,11 @@ test('list goods form: free units and the highest price', () => {
   assert.strictEqual(PARSE.openListings('0 of 10 t €18.90 Open: 10 left until x 10 of 10 t €18.90 Sold out Withdrawn'), 1);
 });
 
-test('surplus: from 90 % full, list what lies above half the room', () => {
-  assert.strictEqual(PLAN.listAmount(224, 250, 224, 10), 0);
-  assert.strictEqual(PLAN.listAmount(225, 250, 225, 10), 100);
-  assert.strictEqual(PLAN.listAmount(250, 250, 250, 10), 125);
-  assert.strictEqual(PLAN.listAmount(250, 250, 125, 10), 0);   // already listed
+test('surplus: everything above the 30 cushion, in lots of 20 or more', () => {
+  assert.strictEqual(PLAN.listAmount(160), 130);
+  assert.strictEqual(PLAN.listAmount(50), 20);
+  assert.strictEqual(PLAN.listAmount(49), 0);
+  assert.strictEqual(PLAN.listAmount(0), 0);
 });
 
 test('skill points follow the plan and are kept for the next planned skill', () => {
