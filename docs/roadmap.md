@@ -86,6 +86,6 @@
 - Explore other pages in a NEW browser tab: loading another page in tab "seed" removes the running script.
 
 ## Bus: check after a full day (from Dec 14 morning)
-- 5 stops since Dec 13 08:53; upkeep now EUR 205/day (2 stops were about 145 with depot; +20 per stop). Judge profit and satisfaction from the line statistics after 16 service hours; the bus button keeps the 20 min interval until then.
+- 5 stops since Dec 13 08:53; upkeep now EUR 205/day (2 stops were about 145 with depot; +20 per stop). Judge profit and satisfaction from the line statistics after 16 service hours; interval set to 10 min by hand on Dec 13 09:16 (see game-knowledge); bus button off.
 - Compare against EUR 45,000 spent. Candidates if satisfaction stays low: shorter interval (more buses), a minibus.
-
+- Bus button: do not offer an interval below lap time / number of buses; take waiting riders into account.

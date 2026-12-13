@@ -187,3 +187,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Baseline when the stops opened: total profit EUR -49.66, satisfaction 55 (old 2-stop figures). Waiting at 09:01: Helmholtz 84, Kasernen 31, Ottweiler 18, Nettelbeck 5, Krupp 0.
 - Stop positions can be read from the game map: source `stops` (label, waiting, coordinates).
 
+## Bus demand is far above one bus (Dec 13 09:14-09:40, first 5-stop laps)
+- Interval set to 10 min by hand at 09:16 (was 20). A lap with 5 stops round trip: 21.2 km incl. depot legs, 8 min 29 s, about EUR 15.3 running + maintenance.
+- Laps 09:20 and 09:30: about 340 boardings and EUR 160 revenue each (about EUR 0.47 per rider). Waiting peaks 128-177 per stop, satisfaction fell to 37 (crowded, riders lost).
+- Expected demand on the statistics page rose with the new stops: up to about 4,100 riders in the 17:00 hour; one bus every 10 min carries about 2,000 an hour.
+- Buses (live shop): Pendlerbus 14+6 places EUR 8,000; Stadtbus 32+60 EUR 15,000; Gelenkbus 45+100 EUR 22,000 (needs bus depot level 3: EUR 12,000, 12 h).
+- The bus button tunes on profit only and may try 5 min with one bus (lap 8.5 min, departures would be missed): keep the interval at or above lap time / buses.
+
