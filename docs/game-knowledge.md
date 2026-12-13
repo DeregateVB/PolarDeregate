@@ -237,3 +237,9 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Route 17 (new): Quarry 1 collect all -> construction site near Mettmann (1.9 km, gravel EUR 14.32) , loop, skips the depot, tipper #16, lap 17 min 3 s (about 35 t/h against 41.7 t/h made: the surplus goes on the market).
 - Quarry 2 (Dornap) has no route yet: ready Dec 14 01:18, its 250 t store is full about 8 h later.
 - Preview data: `/api/production-buildings/preview` and `/api/placement/reach` answer every click on the map while building (read them from the page's own requests, never call them).
+
+## Dec 13 18:10: line 2 with 7 stops
+- Order: Ottweiler - Nettelbeck - Leopold - Kasernen - Helmholtz - Krupp - Gerresheimer (round trip = there and back). Editor lap 7 min 23 s (6 min 22 s with 6 stops). Leopold at the far end: 7:21, between Krupp and Gerresheimer: 7:29, Kasernen-Helmholtz: 7:48, first pair: 8:41.
+- Bands: 05-06 1, 06-07 4, 07-09 8, 09-15 6, 15-19 8, 19-21 4, 21-23 2.
+- Bus depot 1 stands at Ottweilerstrasse (first stop); level 3 ready Dec 14 05:53.
+- Watch on Dec 14: peak waiting and lost riders (lap is 16 % longer, still 8 buses).
