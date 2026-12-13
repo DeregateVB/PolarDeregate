@@ -92,7 +92,7 @@
 
 ## Maximize buses (user, Dec 13)
 1. After the first 16-19 rush with two buses: profit per day, waiting peaks, lost riders, satisfaction.
-2. From the trip log: do banded buses skip the depot between laps? (21.2 km per lap, about 6.5 km of it depot legs.)
+2. Banded buses return to the depot every lap (6.5 of 21.2 km). Ask the user about moving the bus depot next to Kruppstrasse (deadline Dec 13 19:55).
 3. Then, each only when the user asks: third bus or articulated bus (bus depot level 3, EUR 12,000), more stops (5 of 25), the free bus depot skill point (agree first).
 4. Script: let the bus button choose buses per band from waiting and lost riders.
 

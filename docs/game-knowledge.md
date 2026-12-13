@@ -195,4 +195,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - The bus button tunes on profit only and may try 5 min with one bus (lap 8.5 min, departures would be missed): keep the interval at or above lap time / buses.
 - **Second Stadtbus #25 bought Dec 13 09:45** (user asked; EUR 15,000). Line 2 now on **Time bands**: 06-07 one bus, 07-09 two, 09-16 one, 16-19 two, 19-22 one.
 - Time bands: you set buses per band, not minutes; they leave evenly spaced (one bus = every 8 min, two = every 4 min). Between bands the line does not run; an unneeded bus waits at the bus depot.
+- Banded buses still return to the depot after every lap (trip log 09:49): 10 legs, 21.2 km, of which 2.4 km out and 4.1 km back are depot legs. A lap with boarding took 9 min 33 s, so one bus leaves about every 9 min.
+- **Lever:** stop 1 (Kruppstrasse) is both start and end of the round trip. A bus depot next to it would cut about 6 km per lap. The depot is movable for the land price difference until Dec 13 19:55.
+- Today up to 09:55: bus revenue EUR 668, running + maintenance EUR 133; 0 missed departures.
 
