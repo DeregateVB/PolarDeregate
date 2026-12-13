@@ -164,3 +164,13 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Confirmed in the trip log (Dec 12): #24's job before its follow-up has no Home leg; the next trip's "To the pickup" (48.4 km) starts at the drop-off.
 - Vehicles answer, route trucks (seen Dec 12 22:14): each also has `routes` [{id, name, number, nextDepartureAt}], `nextDepartureAt` (UTC) and `backInSeconds` (home after this job, follow-up included). Trucks on no route have none of them. Every opening of an offer asks the server again.
 - A truck driving home shows `returning: true` and `onJob: true` with no `followUp` (or `freeInSeconds` 0): it counts as free. Seen live Dec 12 22:16.
+
+## Bus research, Dec 13 08:30 (read only, nothing built)
+- **Trip score (game's text):** 100 less: time against the car (with the car's walk and parking), full bus, crowded stop, the bus's comfort; gave up or put off = 0. Satisfied stops draw more riders. Minibus: "cheap and comfortable"; standing riders in big buses are less happy.
+- **Our stops:** satisfaction Kasernenstrasse 54 (travel time -28, comfort -13, gave up -4.1), Helmholtzstrasse 51 (-29, -13, -6.8). Both pairs: bus 13 min vs car 3 min (interval 20 min, so likely mostly waiting).
+- **Line PLA, 7 d view:** 619 riders, 1,219 person-km, revenue 184.86, running+maintenance 221.53 over 306.7 km (0.72/km), shown profit -49.71. Average aboard 4.0; driving alone needs 4.8. Per lap 5.1 of 9 km are depot legs.
+- **"Return to the depot after each lap"** can be unticked only in Loop mode, which runs non-stop (24 h) - too costly for a 3 min lap.
+- **Leaders' stop spacing** (public profile maps, straight-line distance to the nearest stop, median): Alex Logix 1.31 km (25 stops, 3 bus depots), NEVERGREEN 0.93 (63, Braunschweig-Wolfsburg), SpiderTransport 0.81 (41, Munich), Lasterpaule 0.91 (17), Barnside 1.15 (20). Catchment is 400 m, so they avoid overlap.
+- Alex Logix carried 2,790,377 riders since founding Nov 15: at least ~100,000 a day.
+- Limits now: 2 of 25 stops, bus depot level 2 with 1 of 7 buses.
+
