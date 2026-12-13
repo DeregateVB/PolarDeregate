@@ -98,8 +98,8 @@
 
 
 ## Bus plan (proposed Dec 13, needs the user's yes before any purchase)
-1. Move the bus depot next to Kruppstrasse before Dec 13 19:55 (+EUR 4,765).
+1. DONE Dec 13: bus depot moved onto the Ottweilerstrasse stop (+EUR 7,077.50).
 2. Time bands: 2 buses 09-16 (free test, compare revenue/h); hours 05-23.
 3. Third Stadtbus for the 07-09 and 15-19 peaks.
-4. Second line West-East: Oberkassel - Kasernenstrasse (hub) - Oststrasse - Flingern Birkenstrasse, with 1-2 buses.
+4. Second line West-East: Oberkassel - Kasernenstrasse (hub) - Oststrasse - Flingern Birkenstrasse (start it next to the depot, e.g. from Ottweilerstrasse via Theodor-Heuss bridge), with 1-2 buses.
 5. Level 15: second bus depot, own cluster (south: Unterbilk/Bilk/Kirchfeld, or Neuss).

@@ -88,7 +88,8 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 
 ## Bus strategy research (Dec 13, ~10:15)
 - Time bands: buses return to the depot every lap. Editor lap 7:16; Loop with "Return to the depot after each lap" unticked 5:34 (21.2 -> about 14.7 km, -31 % km). Loop runs 24 h (night with 2 buses loses money).
-- Depot move preview to 6.8026,51.2147 (next to stop 1, Kruppstrasse): pays back EUR 4,765; offer ends Dec 13 19:55. Keeps the night stop and gets most of the Loop saving. Not moved.
+- **Depot moved Dec 13 10:2x** onto the Ottweilerstrasse stop (6.780873,51.246512; land EUR 7,922.50, paid back EUR 7,077.50). Line order reversed to start at Ottweilerstrasse. Editor lap 7:16 -> 5:37 with time bands. Can be moved again until Dec 13 19:55.
+- How to choose a depot spot: the game's road legs equal OSRM's (checked: 2.39 / 4.09 km both ways). fetch https://router.project-osrm.org/table/v1/driving/... works from the game page. Put the depot on the line's first stop; compare land price only between spots with near-zero legs (100 m extra costs about as much per day as EUR 70). Relocate preview shows the price, the payback and an "access" point; Cancel is free.
 - Demand expected on line 2 per hour: 07h 4,700, 09-15h 2,000-2,500, 16h 5,900, 17h 5,400, 19h 2,100, 22h 650, 00-04h ~200; about 47,000 per day (06-22). Boarded so far (2 days): 2,685. Capacity-limited.
 - Money Dec 13: revenue about EUR 920 by 10:14 (about EUR 700-800/h this morning), costs about EUR 115/h.
 - Time bands now: 06-07 1 bus, 07-09 2, 09-16 1, 16-19 2, 19-22 1 (the second bus idles midday).
