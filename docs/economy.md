@@ -22,8 +22,8 @@ Quarry needs quarry land, farm needs farm land, forestry needs forest (outlined 
 | Mill | 22,500 | 10 h | 110 | 3 |
 | Sawmill | 25,000 | 10 h | 120 | 2 |
 | Concrete plant | 25,000 | 12 h | 120 | 3 |
-| Dairy | 27,500 | 12 h (inferred) | 130 | 2 |
-| Cement works | 27,500 | 12 h | 140 | 2 |
+| Dairy | 27,500 | 12 h (inferred) | 130 | 3 |
+| Cement works | 27,500 | 12 h | 140 | 3 |
 | Warehouse | land only | 12 h | not read | 2 |
 | Depot (level 1) | land only | 12 h | see Depots | 5 (company level) |
 

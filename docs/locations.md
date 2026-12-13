@@ -4,11 +4,11 @@
 - **Land type:** quarry -> quarry land, farm -> farm land, forestry -> forest (outlined on the map while building). Concrete plant, mill, dairy, sawmill, cement works: anywhere with a truck road.
 - **Spacing between two of your buildings of the SAME kind** (quarry tested): refused at 2.21 km, accepted at 5.67 km. The exact limit is unknown (likely 5 km, not verified): keep same kinds **>= 6 km apart**. Error text does not name the minimum. So a hub holds ONE of each kind; second and third copies need their own hub. Different kinds: no limit seen (not tested closely).
 - The server checks land type before spacing. Bus stops: >= 250 m. Depots and warehouses have their own spacing.
-- **Max now (company level 15):** quarry 3, farm 3, mill 3, concrete 3, cement 3 (shown 0/3), dairy 3 per the game's type list (menu said 0/3), forestry 2, sawmill 2, warehouse 2. More at level 16 (quarry, farm, forestry, sawmill), 17 (concrete, mill), 18 (dairy, cement).
+- **Max now (company level 15):** quarry, farm, mill, concrete plant, dairy, cement works 3 each; forestry, sawmill, warehouse 2 each. More at company level 16 (quarry, farm, forestry, sawmill), 17 (concrete plant, mill), 18 (dairy, cement works).
 - **Moving a building:** instant, keeps stock and skills, you pay or get back the land price difference, only until 48 h after placing (not offered while under construction). Refused while a route stops there (`route_stop`; after deleting a route this lasts until its vehicle has finished the lap, up to ~20 min) and while goods are listed or bought on the market (`production_building_reserved`; withdraw listings first, relist after).
 - Level-1 build: quarry 20,000 + land, 8 h; farm 17,500 + land, 8 h; forestry 20,000 + land, 8 h; concrete 25,000, 12 h; mill 22,500, 10 h; sawmill 25,000, 10 h; dairy 27,500, 12 h; cement works 27,500, 12 h.
 
-## The hubs (lat/lon as lon,lat)
+## The hubs (coordinates are lon,lat)
 Order of counts = construction / retailers / industrial within 30 min truck drive.
 | Hub | Why | Counts | Land factor |
 |---|---|---|---|
