@@ -1,4 +1,50 @@
-# Where to build (researched Dec 12 2026, nothing built)
+# Where to build (hub plan, Dec 13 2026 ~17:25; all spots checked with the free build preview)
+
+## Rules and caveats (verified unless marked)
+- **Land type:** quarry -> quarry land, farm -> farm land, forestry -> forest (outlined on the map while building). Concrete plant, mill, dairy, sawmill, cement works: anywhere with a truck road.
+- **Spacing between two of your buildings of the SAME kind** (quarry tested): refused at 2.21 km, accepted at 5.67 km. The exact limit is unknown (likely 5 km, not verified): keep same kinds **>= 6 km apart**. Error text does not name the minimum. So a hub holds ONE of each kind; second and third copies need their own hub. Different kinds: no limit seen (not tested closely).
+- The server checks land type before spacing. Bus stops: >= 250 m. Depots and warehouses have their own spacing.
+- **Max now (company level 15):** quarry 3, farm 3, mill 3, concrete 3, cement 3 (shown 0/3), dairy 3 per the game's type list (menu said 0/3), forestry 2, sawmill 2, warehouse 2. More at level 16 (quarry, farm, forestry, sawmill), 17 (concrete, mill), 18 (dairy, cement).
+- **Moving a building:** instant, keeps stock and skills, you pay or get back the land price difference, only until 48 h after placing (not offered while under construction). Refused while a route stops there; after deleting a route, wait until its vehicle has finished the lap (>5 min).
+- Level-1 build: quarry 20,000 + land, 8 h; farm 17,500 + land, 8 h; forestry 20,000 + land, 8 h; concrete 25,000, 12 h; mill 22,500, 10 h; sawmill 25,000, 10 h; dairy 27,500, 12 h; cement works 27,500, 12 h.
+
+## The hubs (lat/lon as lon,lat)
+Order of counts = construction / retailers / industrial within 30 min truck drive.
+| Hub | Why | Counts | Land factor |
+|---|---|---|---|
+| **A Erkrath** (main) | quarry, forest, farm within 0.7 km; 12 km from Depot 1 | 731 / 1307 / 2759 | x1.13 |
+| **B Dornap** (Wuppertal west) | 2.4 km2 quarry land (limestone area), forest, farm; 7.3 km from A | 785 / 1424 / 3234 (at 7.036,51.239), 599 / 1132 / 2573 (at 7.041,51.243) | x1.0-1.03 |
+| **C Kaarst** (third) | quarry + farm + forest; 10 km from Duesseldorf | 571 / 952 / 2321 | x1.09 |
+| D Dormagen (spare) | most construction sites, only a tiny quarry patch (0.08 km2) | 972 / 1715 / 3560 | x1.04 |
+
+| Hub | Quarry | Farm | Forestry |
+|---|---|---|---|
+| A Erkrath | 6.951,51.232 (Quarry 1 target) | 6.956,51.2302 (EUR 20,335) | 6.9423,51.2289 (EUR 22,678) |
+| B Dornap | 7.0525,51.2485 (**Quarry 2, built Dec 13, ready Dec 14 01:18**) | 7.0363,51.2543 (EUR 20,090) | 7.06,51.2458 (EUR 22,568) |
+| C Kaarst | 6.633,51.245 | 6.6402,51.245 (EUR 20,008) | 6.6504,51.2513 (EUR 22,533) |
+| D Dormagen | 6.79,51.101 (not previewed) | 6.7961,51.0972 (EUR 20,090) | - |
+
+Spacing check between hubs: A-B 7.3 km, A-C 22 km, B-C 29 km, A-D 18 km: all fine.
+
+## What goes where (maximise cash per km: plant next to its supplier, sell close)
+- A: Quarry 1 (aggregate mix = exactly the concrete recipe) -> concrete plant next to it; farm -> mill; forestry -> sawmill; later dairy.
+- B: Quarry 2 (gravel/sand; later limestone -> cement works -> cement binder for a concrete plant); farm 2; forestry 2.
+- C: quarry 3, farm 3, mill 3.
+- Plants: place on any road spot within ~200 m of the supplier's access point (preview first).
+- Logs and timber are heavy cargo (low-loader, level 4 depot); milk needs a tank trailer; dairy products a reefer; flour goes by box truck.
+
+## Rejected
+- Muelheim (old Quarry 1 spot): patch holds one quarry, farm land 2.7 km, 538 construction sites, land x1.50.
+- Wuelfrath (7.028,51.312): huge quarry land but only 131 construction sites within 30 min.
+- Garzweiler pit (6.477,51.066): no road near the pit centre. Cologne ring: 76-672 construction sites.
+- Moers (6.563,51.481) 566 / Rheinhausen (6.575,51.427) 631: fine, but farther from the depots.
+
+## How this was measured
+Game landuse layer (quarry/farmland/forest) swept over Cologne - Duisburg - Hagen; reach counts from the build preview. Farm and forestry skills/buyers are unknown until one is owned.
+
+## Older background
+
+### Dec 12 research
 
 ## What surroundings change - and what they don't
 - **Land price** only: `2,500 x (1 + 0.001 x buildings + 0.005 x businesses)` in that square km (the game caps the factor; cap value not read).
@@ -22,7 +68,7 @@ Conclusion: cheap land near the Rhine-Ruhr core still reaches hundreds of buyers
 Forestry (Meerbusch): 76 quarries, 0 timber yards within 30 min, 8 within 60.
 
 ## Land-bound buildings (outlined on the map while building)
-- Quarry: rare. Patches seen: Muelheim (Quarry 1), large ones at Wuelfrath/Velbert, small ones W of Kaarst.
+- Quarry: rare. Patches seen (Dec 12): Muelheim (Quarry 1), large ones at Wuelfrath/Velbert, small ones W of Kaarst.
 - Farm and forest land: plentiful west of Duesseldorf.
 - Plants (mill, concrete, sawmill, dairy, cement), warehouses, depots: anywhere with a truck road in a licensed state (NRW = home).
 
