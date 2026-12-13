@@ -164,3 +164,11 @@ So an own goods route with a buyer next door earns about twice as much per km as
 - Fare per boarding = 7,307 / 18,144 = **EUR 0.40**; per person-km = **EUR 0.124** (the older "0.15" was too high); trip 3.25 km; cost per bus km (838 + 206) / 1,515 = **EUR 0.69**.
 - Boarded per hour with 3-6 buses: 09 h 788, 10 h 1,407, 11 h 2,669, 12 h 3,044, i.e. about EUR 1,200 an hour at midday (not yet a full day; no rush hour measured with 6 buses).
 - Not known: the extra revenue of one more bus or stop. Measure before the next purchase: fares of a full day, lost riders and peak waiting per stop.
+
+## Investment research, Dec 13 ~15:45 (one day of data)
+- Route statistics `Demand per hour` -> "Boarded a day (mean)" averages over the days with buses (Dec 12 and 13): for Dec 13 daytime hours double it (sum matches 36,772 boarded).
+- Line 2, Dec 13 actual boardings/h: 13h ~6,200, 14h ~6,900 (4 buses, demand 7,300), 15h ~7,300 by 15:42 (6 buses). So one Stadtbus carries about 1,700 an hour = about EUR 680 in fares; running cost about EUR 45 an hour.
+- Expected demand: 07-09 13,300-14,400, 16-18 15,200-16,500, midday 6,000-7,300, ~139,000 a day. Six buses carry about 10,000 an hour, so the peaks are short (not yet measured).
+- Fares Dec 13 by 15:42: EUR 14,634. Operating profit EUR 116,229.
+- Bus depot 1 level 2: 8 slots, 6 used. Level 3: 10 slots, EUR 12,000, 12 h, upkeep 70 -> 110, allows articulated bus. 1 skill point free. Company level 15: second bus depot allowed (1 of 2), 6 of 25 stops.
+- Ranking given to the user: S second bus network (~EUR 170,000, guess 20,000-30,000/day) and trucks for new depot slots; A buses 7+8 (~EUR 2,000-2,500/day each) and quarry 2 + tipper (~EUR 36,000, ~8,000/day); B bus depot level 3 + articulated, more stops on line 2, concrete; C farm/mill, forestry/sawmill, dairy; D warehouse.
