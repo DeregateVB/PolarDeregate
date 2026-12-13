@@ -9,7 +9,7 @@ Pages: `/play/depots/<id>/skills`, `/play/production/<id>/skills`, HQ: `/play/co
 |---|---|---|---|
 | Depot 1 | 21/40 | 434 contracts (416) | Crew briefing, Pallet jacks, Loading lanes, Night shift; Tidy yard, Eco driving, Fleet tuning, Tyre service; Dispatch desk, Long bay row, Diesel contract, Yard lease, Mega yard. Load -40 % (cap), km -27 %, upkeep +6 % |
 | Depot 2 | 9/40 | 114 contracts (108) | Crew briefing, Pallet jacks, Loading lanes, Dispatch desk, Long bay row, Diesel contract. Load -35 %, km -11 % |
-| Bus depot | 3/12 | about passenger 7,000+ (re-read) | Depot routine, Quick doors (City), All-door boarding (learned by the script, Dec 13 11:02) |
+| Bus depot | 3/12 (1 point free at 12:08; "check now" learns it) | re-read | Depot routine, Quick doors (City), All-door boarding (learned by the script, Dec 13 11:02) |
 | HQ | 13/24 | company level 15 | Standard procedures, Service network, Handling academy, Central control, Bulk buying, Fuel cards, Route planning, Regional partners, Expansion plan |
 | Quarry 1 | 9/40 | 1,200 units (1,090) | Crusher tuning, Drill pattern, Jaw crusher, Round-the-clock blasting, Loading ramp, Sand screening. 10 t / 14 min 24 s, EUR 16.20 a cycle |
 

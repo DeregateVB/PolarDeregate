@@ -128,3 +128,39 @@ Deliver goods (own or bought) within 3 days of accepting, bonus 20-30 % on goods
 Seen effects: Crusher tuning -4 % cycle, Drill pattern -4 %, Jaw crusher -8 %, Round-the-clock blasting -12 %, Shift rota -5 %, Haul roads -4 %, Site fuel tank -5 %, Efficient loaders -8 %, Contract crews -15 %, Loading ramp -10 %, Stockyard/Spoil heap +5 %, Bunker bays +10 %, Mountain stockpile +20 %, Site office -6 %, Weighbridge -4 %, Heavy stockpile +15 %, Loader fleet/Second loader +5 %, Full-face mining +12 %, Controlled blasting -8 %, Lean site -5 %, Used equipment -5 %, Skeleton site -15 %, plus recipes. "High output" and "Lean operation" are pick-one branches. Sand screening: 1 point, needs a neighbouring skill first. Skills of other buildings: not read (visible once owned).
 
 Where to build and how surroundings matter: `docs/locations.md`.
+
+## Measured results (snapshot Dec 13 2026, ~13:30; improve as more days come in)
+Company level 14 (64,500 / 97,310 XP), reputation 1,089, balance about EUR 4,100.
+
+| P&L | Dec 9 | Dec 10 | Dec 11 | Dec 12 | Dec 13 (to 13:30) |
+|---|---|---|---|---|---|
+| Contract revenue | 7,465 | 38,887 | 80,151 | 137,643 | 73,048 |
+| Goods sales | - | - | - | 6,947 | 5,542 |
+| Fares | - | - | - | 166 | 7,130 |
+| Operating costs | 938 | 3,909 | 8,402 | 18,966 | 12,462 |
+| Operating profit | 6,527 | 34,978 | 71,749 | 126,252 | 73,258 |
+
+**Bank** (`/play/bank`): credit limit = 5,000 + 50 % of company value = 5,000 + 0.5 x 328,868 = 169,434. Open loans 161,436 -> 1.5 % = **EUR 2,422 interest a day**; available 7,998. Company value counts paid-for assets (486,163) less loans, so buying raises the limit by about half the price.
+
+**Depots, all time** (profit = revenue - running costs, without investments)
+| Depot | Revenue | Costs | Profit | Profit/km | Loaded/empty km | Use | Invested |
+|---|---|---|---|---|---|---|---|
+| Depot 1 (L3) | 264,541 | 31,271 | 233,029 | 4.60 | 20,362 / 30,296 | 49.6 % | 149,351 |
+| Depot 2 (L3) | 85,141 | 10,069 | 75,072 | 5.12 | 6,475 / 8,190 | 51 % | 120,000 |
+| Bus depot 1 (L2) | 7,324 | 1,175 | 6,149 | 3.93 | - / 1,564 | 32.1 % | 103,923 |
+
+**Per vehicle, all time** (bought on different days, so compare profit/km and use, not totals)
+| Kind | Profit/km | Use | Example |
+|---|---|---|---|
+| Box truck (contracts) | 4.0-6.4 | 44-60 % | #5: profit 36,706, 5,822 km (40 % of them loaded) |
+| Tipper on bulk contracts | 4.1-5.5 | 41-55 % | #18: profit 10,047, 1,981 km |
+| Tipper on a goods route (#16, Route 4) | **10.8** | 99.9 % | revenue 12,489, profit 11,636 |
+| Stadtbus on line 2 | 4.1-4.5 | - | #17: profit 3,599, 882 km |
+
+So an own goods route with a buyer next door earns about twice as much per km as contracts.
+
+**Bus line 2, measured** (almost all from Dec 13, 09:00-13:30)
+- Profit 6,250 = fares 7,307 - running 838 - maintenance 206 - line upkeep 13. 18,144 boarded, 59,028 person-km of 125,633 (load 47 %), 1,515 km, satisfaction 58.
+- Fare per boarding = 7,307 / 18,144 = **EUR 0.40**; per person-km = **EUR 0.124** (the older "0.15" was too high); trip 3.25 km; cost per bus km (838 + 206) / 1,515 = **EUR 0.69**.
+- Boarded per hour with 3-6 buses: 09 h 788, 10 h 1,407, 11 h 2,669, 12 h 3,044, i.e. about EUR 1,200 an hour at midday (not yet a full day; no rush hour measured with 6 buses).
+- Not known: the extra revenue of one more bus or stop. Measure before the next purchase: fares of a full day, lost riders and peak waiting per stop.

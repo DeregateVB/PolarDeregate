@@ -10,7 +10,7 @@ it accepts the best-paying offer that arrives on time and sends the truck, runs 
 3. Tampermonkey icon -> **Create a new script** -> delete the template -> paste all of `polarlogix-dispatch-advisor.user.js` -> Ctrl+S.
 4. Log in at https://polarlogix.de, open the map and the **Contracts** tab. The panel appears top-left (reload once if not).
 
-Update: paste the new file over the old script and save, then reload the game. The panel title shows the version.
+Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.25.1**).
 
 Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
@@ -19,7 +19,7 @@ Run it in **one browser only**: two browsers would accept and send everything tw
 
 **Start routes** manages the routes of your production buildings: best buyer, or your own factory first when that pays more.
 
-An **Advisor** window (bottom left) checks when you click "check now": what to improve on production routes and what to spend money on next, with the facts behind it. It only recommends. What each feature is for: `docs/features.md`.
+An **Advisor** window (bottom left) acts when you click "check now": it learns free skill points (order in `docs/skills.md`) and lists production stock above 30 t on the market at the highest price, then says what to improve and what to spend money on next. It never buys or builds. What each feature is for: `docs/features.md`.
 
 With **Start recurring** on, it accepts recurring contracts it can serve at night and keeps a route named `PLA ...` for each; it never edits your own routes. What can go wrong: `docs/failure-cases.md`.
 

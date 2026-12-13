@@ -18,7 +18,7 @@ New depots: Heavy haul unless the offer list (not the trucks) is what runs out. 
 Skill orders for future points: `docs/skills.md`. The Advisor's "check now" learns free points in that order (user, Dec 13).
 
 ## Next steps (each purchase only when the user asks)
-1. Buses: judge line 2 (6 stops, 3 buses) after a full day, then more stops / a second line (`docs/roadmap.md`, Bus plan).
+1. Buses: judge line 2 (6 stops, 6 buses since Dec 13 13:11) after a full day, then more stops / a second line (`docs/roadmap.md`, Bus plan).
 2. Depot 1 level 4 (bought Dec 13): 4 trailer spaces. **Teach the jobs button trailers before buying trailers or semis.**
 3. Depot 2 level 4: more slots, 4 trailer spaces, +3 open offers.
 4. Company level 15: second bus depot with its own stop cluster; HQ point (save 2 for Customer desk).

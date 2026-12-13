@@ -223,3 +223,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - A buyer picks how many units (1 to all that is left), so lot size does not matter.
 - Building stock with a listing: "Gravel: 160 of 250 t" then a line "10 reserved for a shipment". The total includes the reserved units.
 
+## Statistics pages and buses (seen Dec 13 ~13:30)
+- Pages: finances `/play/pnl` (button `Table` = one column per day) and `/play/bank`; statistics `/play/fleet/{routes,depots,stops,production,contracts,trips}` (VEHICLES tab there too). `/play/finances` and `/play/depots/<id>` are 404 (depot pages exist as `.../skills` and `.../shop`).
+- Route statistics has `Demand per hour of day` -> `Show as table`: Expected an hour, Boarded a day, Most waiting. Expected at 07 h read 4,700 in the morning and 13,495 at 13:30 (later, with more buses and a sixth stop); why is not verified, so don't build a calculation on it alone.
+- Stop statistics, all time to 13:30 (boarded / peak waiting / lost / satisfaction): Kasernen 5,416/177/28/52; Helmholtz 3,060/154/371/54; Krupp 2,521/136/43/57; Nettelbeck 2,736/173/182/60; Ottweiler 3,080/128/2/57; Gerresheimer 1,287/56/0/63. Helmholtz and Nettelbeck lose the most riders.
+- A scheduled session (fresh, no memory) could play through the built-in browser: three buses bought and put into the time bands (11:40, 12:08, 13:11), notes in that browser's `localStorage['plaAdvisor.investLog']`.
+- Line 2 bands after the third purchase: 05-06 1, 06-07 4, 07-09 6, 09-15 4, 15-19 6, 19-21 4, 21-23 2 buses. Six Stadtbusses (#17, #25-#29), bus depot 6 of 7 places.
+- The bus button leaves time bands as they are; the number of buses per band is set by hand.

@@ -105,3 +105,9 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 3. DONE Dec 13: third Stadtbus #26; sixth stop Gerresheimer Strasse on line 2.
 4. Second line West-East: Oberkassel - Kasernenstrasse (hub) - Oststrasse - Flingern Birkenstrasse (start it next to the depot, e.g. from Ottweilerstrasse via Theodor-Heuss bridge), with 1-2 buses.
 5. Level 15: second bus depot, own cluster (south: Unterbilk/Bilk/Kirchfeld, or Neuss).
+
+## State Dec 13, ~13:30 (the user now plays with the script in their own browser)
+- Line 2: 6 stops, 6 buses, depot 6/7. Scheduled investing runs are gone (not in the task list).
+- Next measurement (from Dec 14): a full day of line 2 (fares, lost riders, peak waiting, satisfaction), then decide: 7th bus (15,000), bus depot level 3 (12,000, +2 places), second line / more stops (15,000 each).
+- Calculation to improve: marginal fare per extra bus and per stop (compare days before and after one change at a time).
+- Open script ideas: bus button choosing buses per band from waiting and lost riders; jobs button trailers.
