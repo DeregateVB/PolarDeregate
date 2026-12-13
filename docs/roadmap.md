@@ -7,6 +7,12 @@
 - Night rule is per truck since 0.23.0; check the Dec 12/13 log that box trucks on no route kept working and no departure was missed.
 - Not yet: box truck follow-ups (possible now the route times are read), chaining normal one-truck jobs onto a returning tipper when the free ones could also take them.
 
+## Overnight check, Dec 13 08:16
+- Worked: night routes left 00:30, all 7 recurring contracts 100 % delivered (Greiwing EUR 6,074); the four tight follow-ups paid in full.
+- Failed: the built-in browser stopped at 22:39:23 (cause unknown, computer unreachable 00:45), so no day jobs from about 22:54 to 08:16. 0.24.2 logs such gaps; keeping it alive needs an open page on an awake computer (better: the user's own browser).
+- Bank 08:19: open loans EUR 114,297 = EUR 1,714/day interest, balance EUR 22,690. Asked the user about repaying Loan 11 (EUR 20,000).
+- Recurring button off: two offers expire about 14:00; route `PLA Moers` must be removed when its contract ends (about Dec 14, 16:00) - the recurring button does both.
+
 ## Full checkup Dec 12 22:30 (0.24.1)
 - Ran live: jobs (two sends), recurring (7 covered), bus, routes, service pass, Advisor. No script errors.
 - Not exercised live: accepting a recurring contract (07-22 only), creating/editing a bus line or goods route (nothing to change), paying a service (no truck below 40 %), skipping an unreadable offer (none seen).
