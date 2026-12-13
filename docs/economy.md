@@ -172,3 +172,14 @@ So an own goods route with a buyer next door earns about twice as much per km as
 - Fares Dec 13 by 15:42: EUR 14,634. Operating profit EUR 116,229.
 - Bus depot 1 level 2: 8 slots, 6 used. Level 3: 10 slots, EUR 12,000, 12 h, upkeep 70 -> 110, allows articulated bus. 1 skill point free. Company level 15: second bus depot allowed (1 of 2), 6 of 25 stops.
 - Ranking given to the user: S second bus network (~EUR 170,000, guess 20,000-30,000/day) and trucks for new depot slots; A buses 7+8 (~EUR 2,000-2,500/day each) and quarry 2 + tipper (~EUR 36,000, ~8,000/day); B bus depot level 3 + articulated, more stops on line 2, concrete; C farm/mill, forestry/sawmill, dairy; D warehouse.
+
+## Spending, Dec 13 16:00-16:15 (user: "spend all my cash as efficiently as possible")
+- Bought Stadtbus #31 and #32 (EUR 30,000). Bus depot 1 full (8/8). Line 2 bands now: 05-06 1, 06-07 4, 07-09 8, 09-15 5, 15-19 8, 19-21 4, 21-23 2.
+- Next: Quarry 2 (8 h build), then a tipper in Depot 2's free slot for its route, then bus depot level 3 (+2 slots, articulated bus).
+- Correction: company value = paid-for assets + balance - loans, so buying or borrowing does NOT raise the credit limit; only earnings do (EUR 1 earned = EUR 0.50 more limit).
+- Fares Dec 13: 14,634 at 15:42 -> 16,724 at 16:11 (~EUR 4,300 an hour with 6, then 8 buses).
+
+### Quarry 2 site (previewed, not built)
+- A second quarry can't stand 0.3 km from Quarry 1 (its patch is taken).
+- Quarry patches (area 1,000 m2, lon,lat): 6.951,51.232 (293, Erkrath side); 6.633,51.245 (355, Kaarst); 7.028,51.312 (1,596) and 7.04,51.241 (1,200, Wuppertal side).
+- 6.951,51.232: land 2,835 + 20,000 = EUR 22,835; within 30 min 731 construction sites, 1,307 retailers (Quarry 1 area is much thinner). Pick this.
