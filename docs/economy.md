@@ -183,3 +183,9 @@ So an own goods route with a buyer next door earns about twice as much per km as
 - A second quarry can't stand 0.3 km from Quarry 1 (its patch is taken).
 - Quarry patches (area 1,000 m2, lon,lat): 6.951,51.232 (293, Erkrath side); 6.633,51.245 (355, Kaarst); 7.028,51.312 (1,596) and 7.04,51.241 (1,200, Wuppertal side).
 - 6.951,51.232: land 2,835 + 20,000 = EUR 22,835; within 30 min 731 construction sites, 1,307 retailers (Quarry 1 area is much thinner). Pick this.
+
+## Dec 13 17:50: buses chosen over a concrete plant
+- Line 2, Dec 13 to ~17:50: revenue EUR 27,588, running + maintenance EUR 3,318, profit EUR 24,270 (68,651 boarded, EUR 0.40 each). Boarded matched expected demand in the 16 h hour once 8 buses ran.
+- Concrete plant: about EUR 6,500/day over selling its inputs (ceiling), needs Quarry 1 on aggregate mix (ends the gravel-only supply) and tippers to sell. A bus stop pays far faster.
+- Bought: stop Leopoldstrasse (6.7925,51.2265; home 355, destination 143; EUR 15,000, ready 18:07) and bus depot level 3 (EUR 12,000, ready Dec 14 05:53; 10 slots, articulated bus; depot keeps working meanwhile).
+- Next: 2 more buses (slots from Dec 14 05:53), Gelenkbus or Stadtbus by peak waiting. Bus depot 1 already stands next to the first stop (Ottweilerstrasse): no depot legs to save by moving it.
