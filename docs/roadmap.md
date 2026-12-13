@@ -96,3 +96,10 @@
 3. Then, each only when the user asks: third bus or articulated bus (bus depot level 3, EUR 12,000), more stops (5 of 25), the free bus depot skill point (agree first).
 4. Script: let the bus button choose buses per band from waiting and lost riders.
 
+
+## Bus plan (proposed Dec 13, needs the user's yes before any purchase)
+1. Move the bus depot next to Kruppstrasse before Dec 13 19:55 (+EUR 4,765).
+2. Time bands: 2 buses 09-16 (free test, compare revenue/h); hours 05-23.
+3. Third Stadtbus for the 07-09 and 15-19 peaks.
+4. Second line West-East: Oberkassel - Kasernenstrasse (hub) - Oststrasse - Flingern Birkenstrasse, with 1-2 buses.
+5. Level 15: second bus depot, own cluster (south: Unterbilk/Bilk/Kirchfeld, or Neuss).

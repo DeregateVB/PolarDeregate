@@ -86,6 +86,16 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Candidate ring (all non-overlapping, ~0.8-1.6 km apart): hub -> Graf-Adolf-Straße (369/124) or Philipp-Reis/"…ogstraße" -> Konrad-Adenauer-Platz/Hbf (205/319, 2 stations) -> "…rstraße" (317/170, station + town hall) -> back.
 - Top bus players (Alex Logix AG, 25 stops, 3 bus depots) cluster stops in chains with a depot in the middle (Essen/Gelsenkirchen/Bottrop).
 
+## Bus strategy research (Dec 13, ~10:15)
+- Time bands: buses return to the depot every lap. Editor lap 7:16; Loop with "Return to the depot after each lap" unticked 5:34 (21.2 -> about 14.7 km, -31 % km). Loop runs 24 h (night with 2 buses loses money).
+- Depot move preview to 6.8026,51.2147 (next to stop 1, Kruppstrasse): pays back EUR 4,765; offer ends Dec 13 19:55. Keeps the night stop and gets most of the Loop saving. Not moved.
+- Demand expected on line 2 per hour: 07h 4,700, 09-15h 2,000-2,500, 16h 5,900, 17h 5,400, 19h 2,100, 22h 650, 00-04h ~200; about 47,000 per day (06-22). Boarded so far (2 days): 2,685. Capacity-limited.
+- Money Dec 13: revenue about EUR 920 by 10:14 (about EUR 700-800/h this morning), costs about EUR 115/h.
+- Time bands now: 06-07 1 bus, 07-09 2, 09-16 1, 16-19 2, 19-22 1 (the second bus idles midday).
+- Stop previews, home+destination value (no overlap unless noted): Neuss Markt 61+535, Oststrasse (6.7885,51.2232) 338+232, Unterbilk (6.7665,51.2125) 405+150, Oberkassel (6.7560,51.2305) 477+70, Grafenberg (6.8140,51.2310) 428+106, Gerresheim 421+95, Duesseltal 454+62, Flingern Birkenstr. (6.8085,51.2272) 435+69, Kirchfeld 361+135, Bilk 308+150, Stadtmitte 273+162. Overlapping an own stop: Derendorf 342+220, Hbf 153+329, Koenigsallee 59+413, Altstadt 150+254. Weak: Uni 174, Wersten 190, Neuss Nord 63, Heerdt 241.
+- Top carriers: Alex Logix 25 stops/3 bus depots (median nearest stop 1.3 km), NEVERGREEN 63/3 (0.9 km), SpiderTransport 47/3 (0.7 km). Each runs separate clusters or one wide network; depots sit next to stops.
+- Stop limit comes from bus depots. Next bus depot: company level 15.
+
 ## Finance
 - Loans (Bank): 1.5 % interest PER DAY (fixed at the day taken), limit = EUR 5,000 + 50 % of company value; repay any part anytime. ~EUR 80,000 open on Dec 12 = ~EUR 1,200/day interest.
 - Coins only from achievements and the advent calendar; rerolling offers costs coins - don't use.
