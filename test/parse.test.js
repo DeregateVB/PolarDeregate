@@ -661,3 +661,10 @@ test('journal: repeats collapse, size is limited, the summary counts jobs, follo
   for (const quiet of ['Jobs: checking X', 'Jobs: All trucks are busy', 'Jobs: 1 truck(s), 0 tipper(s) free, no job right now', 'Jobs: no follow-up for X']) assert.match(quiet, PLAN.JOURNAL.quiet);
   for (const kept of ['Sent: A', '!! x', 'Jobs: accepted X, sending', 'Jobs: on']) assert.doesNotMatch(kept, PLAN.JOURNAL.quiet);
 });
+
+test('a standstill is reported only after 10 minutes without the loop', () => {
+  const t = 1e12;
+  assert.strictEqual(PLAN.awayMinutes(0, t), 0);                 // nothing was on before
+  assert.strictEqual(PLAN.awayMinutes(t - 9 * 60000, t), 0);     // a long step is not a standstill
+  assert.strictEqual(PLAN.awayMinutes(t - 577 * 60000, t), 577);
+});

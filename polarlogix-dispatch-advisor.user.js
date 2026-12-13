@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.24.1
+// @version      0.24.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.24.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.24.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -700,6 +700,9 @@
     if (!extra && last && last.msg === msg) return list;
     return list.concat(Object.assign({ t, msg }, extra)).slice(-JOURNAL.max);
   }
+  // the loop notes the time while a button is on; minutes it stood still (0 = none worth telling)
+  const BEAT = { everyMs: 30000, gapMs: 10 * 60000 };
+  const awayMinutes = (last, now) => last && now - last > BEAT.gapMs ? Math.round((now - last) / 60000) : 0;
   // looks: [time, why no follow-up came of it: 'late', 'pay', 'unread', or 'sent']
   function journalSummary(list, looks, now, hours = 12) {
     const from = now - hours * 36e5, mine = list.filter(e => e.t >= from), sent = mine.filter(e => e.pay !== undefined);
@@ -790,7 +793,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { followReady, followRoom, followOrder, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2278,6 +2281,15 @@
   const inGame = () => /^\/play(\/|$)/.test(location.pathname);
   // the game may redraw the page after the script started, and the site is also matched outside the game
   function attach() { for (const e of [box, win]) { if (!e.isConnected) document.body.appendChild(e); e.style.display = inGame() ? '' : 'none'; } }
+  // a closed page or a sleeping computer stops everything without a word: say so when it runs again
+  function beat() {
+    const now = Date.now(), last = load('alive', 0);
+    if (!(runDay || runNight || runBus || runGoods)) { if (last) save('alive', 0); return; }
+    const min = awayMinutes(last, now);
+    if (min) log('!! not running ' + hm(last) + ' to ' + hm(now) + ' (' + Math.floor(min / 60) + ' h ' + min % 60 + ' min): page closed or computer asleep?');
+    if (!last || now - last >= BEAT.everyMs) save('alive', now);
+  }
+  const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   async function loop() {
     otherTab = false;
     // a tab that had to wait takes over with the switches as they are now
@@ -2285,6 +2297,7 @@
     render();
     for (;;) {
       attach();
+      beat();
       if ((runDay || runNight || runBus || runGoods || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;

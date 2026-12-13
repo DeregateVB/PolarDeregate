@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.2 - 2026-12-13
+- Says when it stood still: if a button was on and nothing ran for more than 10 minutes (page closed, computer asleep), the next start logs "!! not running 22:39 to 08:16 ...". It also shows under problems in "check now" and the journal.
+
 ## 0.24.1 - 2026-12-12 (full checkup)
 - Recurring: the Fleet page (Reserved trucks) is read once every 30 minutes, not on every pass - opening it made the game prefetch about 65 pages each time. Pressing "Start recurring" reads it again.
 - A follow-up plan is forgotten once its job is sent, so a later job with the same route, size and pay cannot pick up the old plan.
