@@ -22,6 +22,7 @@ Skill orders for future points: `docs/skills.md`. The Advisor's "check now" lear
 2. Depot 1 level 4 (bought Dec 13): 4 trailer spaces. **Teach the jobs button trailers before buying trailers or semis.**
 3. Depot 2 level 4: more slots, 4 trailer spaces, +3 open offers.
 4. Company level 15: second bus depot with its own stop cluster; HQ point (save 2 for Customer desk).
+Production hubs: `docs/locations.md` (A Erkrath, B Dornap, C Kaarst). Next buildings: concrete plant next to Quarry 1; Quarry 2 needs a route and a tipper from Dec 14 morning.
 5. Haul capacity for the quarry (second tipper or a trailer on Route 4), then High output; concrete chain.
 
 ## Not worth it (so far)

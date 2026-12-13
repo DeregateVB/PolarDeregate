@@ -230,3 +230,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - A scheduled session (fresh, no memory) could play through the built-in browser: three buses bought and put into the time bands (11:40, 12:08, 13:11), notes in that browser's `localStorage['plaAdvisor.investLog']`.
 - Line 2 bands after the third purchase: 05-06 1, 06-07 4, 07-09 6, 09-15 4, 15-19 6, 19-21 4, 21-23 2 buses. Six Stadtbusses (#17, #25-#29), bus depot 6 of 7 places.
 - The bus button leaves time bands as they are; the number of buses per band is set by hand.
+
+## Production building rules and hub move (Dec 13 17:05-17:40)
+- Same-kind spacing, moving rules and hub spots: `docs/locations.md`.
+- Quarry 1 moved from Muelheim to Erkrath (6.951,51.232), EUR 905 back, stock and skills kept. Route 4 was deleted for it.
+- Route 17 (new): Quarry 1 collect all -> construction site near Mettmann (1.9 km, gravel EUR 14.32) , loop, skips the depot, tipper #16, lap 17 min 3 s (about 35 t/h against 41.7 t/h made: the surplus goes on the market).
+- Quarry 2 (Dornap) has no route yet: ready Dec 14 01:18, its 250 t store is full about 8 h later.
+- Preview data: `/api/production-buildings/preview` and `/api/placement/reach` answer every click on the map while building (read them from the page's own requests, never call them).

@@ -1,11 +1,11 @@
-# Where to build (hub plan, Dec 13 2026 ~17:25; all spots checked with the free build preview)
+# Where to build (hub plan, Dec 13 2026 ~17:40; all spots checked with the free build preview)
 
 ## Rules and caveats (verified unless marked)
 - **Land type:** quarry -> quarry land, farm -> farm land, forestry -> forest (outlined on the map while building). Concrete plant, mill, dairy, sawmill, cement works: anywhere with a truck road.
 - **Spacing between two of your buildings of the SAME kind** (quarry tested): refused at 2.21 km, accepted at 5.67 km. The exact limit is unknown (likely 5 km, not verified): keep same kinds **>= 6 km apart**. Error text does not name the minimum. So a hub holds ONE of each kind; second and third copies need their own hub. Different kinds: no limit seen (not tested closely).
 - The server checks land type before spacing. Bus stops: >= 250 m. Depots and warehouses have their own spacing.
 - **Max now (company level 15):** quarry 3, farm 3, mill 3, concrete 3, cement 3 (shown 0/3), dairy 3 per the game's type list (menu said 0/3), forestry 2, sawmill 2, warehouse 2. More at level 16 (quarry, farm, forestry, sawmill), 17 (concrete, mill), 18 (dairy, cement).
-- **Moving a building:** instant, keeps stock and skills, you pay or get back the land price difference, only until 48 h after placing (not offered while under construction). Refused while a route stops there; after deleting a route, wait until its vehicle has finished the lap (>5 min).
+- **Moving a building:** instant, keeps stock and skills, you pay or get back the land price difference, only until 48 h after placing (not offered while under construction). Refused while a route stops there (`route_stop`; after deleting a route this lasts until its vehicle has finished the lap, up to ~20 min) and while goods are listed or bought on the market (`production_building_reserved`; withdraw listings first, relist after).
 - Level-1 build: quarry 20,000 + land, 8 h; farm 17,500 + land, 8 h; forestry 20,000 + land, 8 h; concrete 25,000, 12 h; mill 22,500, 10 h; sawmill 25,000, 10 h; dairy 27,500, 12 h; cement works 27,500, 12 h.
 
 ## The hubs (lat/lon as lon,lat)
@@ -19,7 +19,7 @@ Order of counts = construction / retailers / industrial within 30 min truck driv
 
 | Hub | Quarry | Farm | Forestry |
 |---|---|---|---|
-| A Erkrath | 6.951,51.232 (Quarry 1 target) | 6.956,51.2302 (EUR 20,335) | 6.9423,51.2289 (EUR 22,678) |
+| A Erkrath | 6.951,51.232 (**Quarry 1, moved here Dec 13 17:35**) | 6.956,51.2302 (EUR 20,335) | 6.9423,51.2289 (EUR 22,678) |
 | B Dornap | 7.0525,51.2485 (**Quarry 2, built Dec 13, ready Dec 14 01:18**) | 7.0363,51.2543 (EUR 20,090) | 7.06,51.2458 (EUR 22,568) |
 | C Kaarst | 6.633,51.245 | 6.6402,51.245 (EUR 20,008) | 6.6504,51.2513 (EUR 22,533) |
 | D Dormagen | 6.79,51.101 (not previewed) | 6.7961,51.0972 (EUR 20,090) | - |
