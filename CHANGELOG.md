@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.5 - 2026-12-13
+- Bus: a line on "Time bands" keeps its timetable. Before, the next check would have replaced the rush-hour bands with "Every N minutes". Stops, round trip and ticked buses are still looked after.
+
 ## 0.24.4 - 2026-12-13
 - Bus: new stops are placed by their position on the map (shortest straight path). Before, neighbours were swapped while the game's lap got shorter; the lap includes the depot legs, so line 2 ended up going south and then back north.
 

@@ -17,6 +17,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - Loans (user, Dec 13 2026, replaces 'keep modest, repay early'): interest is not a concern while the borrowed money earns more than it costs (1.5 %/day). Don't suggest repaying. Borrowing for something that clearly pays off is fine; say the amount taken. Buying and building still only when asked.
 - The user's PC is off at night (Dec 13): day jobs stop then, and that is expected. Only night routes and goods routes earn overnight.
 - Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Not shown yet.
+- **Buses are the priority (user, Dec 13 2026):** "we are going to work on maximizing buses" because the game runs lines by itself, also with the PC off. First full-stop laps were clearly profitable (docs/game-knowledge.md); confirm with a full day. Buying and building still only when asked.
 - The game Terms ("Fair play") forbid scripts and bots; the user says the developer allows non-hyper-automated ones. Told on Dec 12, asked to get it in writing.
 - Bus lines (user, Dec 12): the bus button checks all existing lines and may edit or replace them to make them efficient. The next bus stops should also raise passenger satisfaction.
 - Build/buy only when the user explicitly asks (state the cost; bus stops cost EUR 15,000). Previewing a bus stop is free - always cancel the preview.

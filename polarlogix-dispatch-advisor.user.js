@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.24.4
+// @version      0.24.5
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.24.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.24.5'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1689,6 +1689,17 @@
     const added = await addStops(line.stops);
     if (added) { changes.push('add ' + added + ' stop(s)'); if (await orderStops()) changes.push('stops in map order'); }
     if (await tickRoundTrip()) changes.push('round trip on');
+    // "Time bands" is a timetable set by hand (rush hours get more buses): stops and buses are kept right, the times stay
+    const banded = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Time bands/.test(labelOf(i)));
+    if (banded && banded.checked) {
+      const n = await tickBuses(only);
+      if (n) changes.push('tick ' + n + ' bus(es)');
+      if (!dry && changes.length) await submitLine();
+      else await closeLine();
+      delete trials[line.number];
+      done.push(...changes.map(c => tag + c));
+      return { note: tag + 'time bands · total EUR ' + stats.profit.toFixed(0) + (stats.satisfaction === undefined ? '' : ' · satisfaction ' + stats.satisfaction), rate: null };
+    }
     const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
     const now = Date.now();

@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.24.4.
+Keep it up to date with every change. Current version: 0.24.5.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -26,6 +26,8 @@ Keep it up to date with every change. Current version: 0.24.4.
 **Night routes, truck by truck (v0.23.0, user Dec 12: "fix night blocking problem"):** intention: a truck that is on no route, or is back in time, earns at night. The vehicles answer (read when an offer is opened) gives for each route truck `routes`, `nextDepartureAt` and `backInSeconds`. `missesRoute`: back + 10 min > time to the next departure (unknown figure = misses). `freeFit` accepts an offer only if free trucks that do not miss their route cover it, arrive with 8 min to spare and are at 40 % or more; the picker never ticks a truck that would miss. If the answer cannot be read, or names no route although night routes exist, box trucks fall back to the old clock rule (`blockOneOff`). Jobs note until when each truck is out (`plaAdvisor.away`); the night planner leaves a truck on no route out of a new or repaired route while it is still away at the first departure.
 
 **Follow-ups (v0.22.0, user Dec 12: "build follow ups"):** intention: bulk loads bigger than the free tippers, and less empty driving home, by sending a busy tipper straight from its drop-off. Only after `pickBest` found nothing (or all trucks are busy). `followWorth` picks one offer from its row (at most one a minute, the same one again after 5 min); opening it makes the page load `/contracts/<id>/vehicles`, which the script reads as it passes (wrapped `fetch`, no own request). `followPlan`: free first, then the soonest busy; eta + 2 x handling + drive + 10 min <= deadline (the game gives drive 0 when nothing is free: then km at 4/min); condition >= 45; not reserved or in service; `followProfit` (0.75/km incl. the way home) >= EUR 100 per truck. After Accept exactly these trucks are ticked (`pickRow` reads "FOLLOW-UP" and the minutes); if they no longer fit, the normal fallbacks send something and follow-ups pause for 1 h (`plaAdvisor.followOff`). The plan is kept in `plaAdvisor.follow` for retries after a reload. Tippers only: box trucks share their nights with the recurring routes.
+
+**Bus, time bands (v0.24.5, Dec 13):** intention: more buses at rush hour, set by hand, must survive the bus button. On a `Time bands` line it only adds stops, keeps round trip and ticks buses; it does not tune the times. Buses are now a priority (user: they run in the game by themselves).
 
 **Bus, stop order (v0.24.4, Dec 13):** intention: every ride direct. Positions come from the game map's `stops` source; if it cannot be read the order is left alone and the log says so. The game's lap time is not used: it includes the depot legs, so a zigzag past the depot looked 38 s shorter than the straight line.
 

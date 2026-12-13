@@ -193,4 +193,6 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Expected demand on the statistics page rose with the new stops: up to about 4,100 riders in the 17:00 hour; one bus every 10 min carries about 2,000 an hour.
 - Buses (live shop): Pendlerbus 14+6 places EUR 8,000; Stadtbus 32+60 EUR 15,000; Gelenkbus 45+100 EUR 22,000 (needs bus depot level 3: EUR 12,000, 12 h).
 - The bus button tunes on profit only and may try 5 min with one bus (lap 8.5 min, departures would be missed): keep the interval at or above lap time / buses.
+- **Second Stadtbus #25 bought Dec 13 09:45** (user asked; EUR 15,000). Line 2 now on **Time bands**: 06-07 one bus, 07-09 two, 09-16 one, 16-19 two, 19-22 one.
+- Time bands: you set buses per band, not minutes; they leave evenly spaced (one bus = every 8 min, two = every 4 min). Between bands the line does not run; an unneeded bus waits at the bus depot.
 
