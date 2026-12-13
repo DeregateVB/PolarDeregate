@@ -1,5 +1,7 @@
 # Roadmap
 
+Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a trailer or semi is bought (Depot 1 level 4 bought Dec 13).
+
 ## Follow-ups (built in v0.22.0, Dec 12)
 - First live one, 22:05: 38 t, EUR 2,524, tippers #18 #19 #21 #23 planned before accept, ticked as planned. Home leg skip is confirmed (#24). Still to check: it was delivered in time (due about 23:31), and the 12 t job (due about 22:57).
 - 22:31: a third live one (EUR 1,678, #23 #19 #21 all after their jobs, only 12 min to spare): check it arrived in time.
@@ -97,9 +99,9 @@
 4. Script: let the bus button choose buses per band from waiting and lost riders.
 
 
-## Bus plan (proposed Dec 13, needs the user's yes before any purchase)
+## Bus plan (Dec 13; each purchase only when the user asks)
 1. DONE Dec 13: bus depot moved onto the Ottweilerstrasse stop (+EUR 7,077.50).
-2. Time bands: 2 buses 09-16 (free test, compare revenue/h); hours 05-23.
-3. Third Stadtbus for the 07-09 and 15-19 peaks.
+2. DONE Dec 13: hours 05-23, 2 buses 09-15, 3 in peaks (07-09, 15-19).
+3. DONE Dec 13: third Stadtbus #26; sixth stop Gerresheimer Strasse on line 2.
 4. Second line West-East: Oberkassel - Kasernenstrasse (hub) - Oststrasse - Flingern Birkenstrasse (start it next to the depot, e.g. from Ottweilerstrasse via Theodor-Heuss bridge), with 1-2 buses.
 5. Level 15: second bus depot, own cluster (south: Unterbilk/Bilk/Kirchfeld, or Neuss).

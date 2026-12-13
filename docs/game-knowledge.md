@@ -210,3 +210,9 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - **Lever:** stop 1 (Kruppstrasse) is both start and end of the round trip. A bus depot next to it would cut about 6 km per lap. The depot is movable for the land price difference until Dec 13 19:55.
 - Today up to 09:55: bus revenue EUR 668, running + maintenance EUR 133; 0 missed departures.
 
+## Dec 13 10:30-10:46: third bus, sixth stop, skills
+- Bought: Stadtbus #26 (EUR 15,000; bus depot 3/7) and stop Gerresheimer Strasse (6.805,51.2255; home 440, destination 167; EUR 15,000; ready 10:44). Stoltra shop radio default is the Minibus: check the button text before buying.
+- Line 2 (added 10:45): Ottweiler - Nettelbeck - Kasernen - Helmholtz - Krupp - Gerresheimer, round trip; editor lap 6 min 33 s (5:37 before). 6 of 25 stops. Bands: 05-06 1, 06-07 2, 07-09 3, 09-15 2, 15-19 3, 19-21 2, 21-23 1. The editor lists a new stop only after it is built.
+- Fare: EUR 0.15 per person-km.
+- Quarry after skills: 10 t every 14 min 24 s, EUR 16.20 a cycle. Route 4 lap 16 min 28 s (one tipper, ~36 t/h): stock slowly fills (170/250 t at 10:46), then production waits.
+

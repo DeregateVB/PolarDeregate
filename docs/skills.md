@@ -1,34 +1,26 @@
-# Skill trees and late game (read Dec 12 2026, 21:35; nothing learned or reset)
+# Skill trees (spent all points Dec 13 2026, ~10:45; plan in game-plan.md)
 
-Learning is a user decision; a reset costs money. Never press "Reset tree".
+Never press "Reset tree" (depot EUR 250/point, HQ 500, quarry 3,000; 24 h cooldown). Re-read a tree before learning: nodes need a learned neighbour.
+Read a tree fast: the SVG nodes are `g[role=button]` with `aria-label="<name>, learned|can be learned|locked"`; click one, then `Learn · N point(s)`.
+Pages: `/play/depots/<id>/skills`, `/play/production/<id>/skills`, HQ: `/play/company` -> link "HQ SKILLS".
 
-## Depot tree (per depot, max 40 points = 30 shared + one 10-point branch)
-Edges are the only paths ("learn a neighbouring skill first"). Start: Crew briefing.
-| Group | Skills (cost: effect) |
-|---|---|
-| Loading | Crew briefing 1: -4 % load; Pallet jacks 1: -4 %; Loading lanes 2: -8 %; Night shift 3: -15 %, +10 % upkeep |
-| Service | Quick checks 1: -6 % service; Grease pit 1, Spare parts shelf 1: -6 %; Workshop crew 2: -10 %; Overhaul bay 3: -20 %, +8 % km cost |
-| Cost | Tidy yard 1: -4 % upkeep; Bulk supplies 1: -4 % upkeep; Eco driving 1: -4 % km; Fleet tuning 2: -8 % km; Tyre service 1: -4 % km; Skeleton crew 3: -15 % upkeep, +8 % load time |
-| Trailers | Kerb markings 1: +1 space; Coupling drill 1: -5 % trailer wear; Trailer yard 2: +1 space |
-| Gateway | Dispatch desk 2: +1 open offer (does NOT pick a branch) |
-| Express | Fast lane 1: -5 % load (picks); Courier desk 2: +1 offer; Turnaround crew 1: -5 % load; Rush hub 3: -15 % load, +10 % km; Dispatch bridge 3: +1 offer, +10 % km (only after Rush hub) |
-| Heavy haul | Long bay row 2: +1 slot (picks); Diesel contract 1: -5 % km; Yard lease 1: -5 % upkeep; Mega yard 3: +1 slot, +10 % load time; Drop yard 3: +2 trailer spaces, +10 % upkeep |
+## State after Dec 13
+| Building | Spent/max | Next point | Learned |
+|---|---|---|---|
+| Depot 1 | 21/40 | 434 contracts (416) | Crew briefing, Pallet jacks, Loading lanes, Night shift; Tidy yard, Eco driving, Fleet tuning, Tyre service; Dispatch desk, Long bay row, Diesel contract, Yard lease, Mega yard. Load -40 % (cap), km -27 %, upkeep +6 % |
+| Depot 2 | 9/40 | 114 contracts (108) | Crew briefing, Pallet jacks, Loading lanes, Dispatch desk, Long bay row, Diesel contract. Load -35 %, km -11 % |
+| Bus depot | 2/12 | 4,737 passengers (3,917) | Depot routine, Quick doors (City). Dwell -8 % |
+| HQ | 13/24 | company level 15 | Standard procedures, Service network, Handling academy, Central control, Bulk buying, Fuel cards, Route planning, Regional partners, Expansion plan |
+| Quarry 1 | 9/40 | 1,200 units (1,090) | Crusher tuning, Drill pattern, Jaw crusher, Round-the-clock blasting, Loading ramp, Sand screening. 10 t / 14 min 24 s, EUR 16.20 a cycle |
 
-Paths: Crew > Pallet jacks / Quick checks > Loading lanes > Night shift. Crew > Dispatch desk > Tidy yard > (Bulk supplies / Eco driving) > Fleet tuning > Skeleton crew; Eco > Tyre service > Grease pit / Workshop crew.
-Quick checks > Spare parts > Grease pit / Workshop > Overhaul; Quick checks > Kerb markings > Coupling drill / Trailer yard.
-Desk > Fast lane > Courier > Turnaround > Rush hub > Bridge. Desk > Long bay > Diesel > Yard lease > Mega yard > Drop yard.
+## Order for future points (as paths allow)
+- **Depot 1** (19 left): Quick checks -> Kerb markings -> Trailer yard -> Drop yard (when more than 4 trailer spaces are needed), then Bulk supplies, Grease pit, Spare parts, Workshop crew, Coupling drill. Leave Skeleton crew (+8 % load) and Overhaul bay (+8 % km) unless that drawback no longer matters.
+- **Depot 2**: Yard lease (1) -> Night shift (3) -> Mega yard (3, +1 slot; its +10 % load is then inside the cap) -> Tidy, Eco, Fleet tuning, Tyre -> trailer skills after level 4.
+- **Bus depot** (all 12 fit): All-door boarding -> Fuel cards -> Lean overheads -> Workshop shifts -> Wide yard (when the depot is full) -> Dense network, Rush-hour grid (near the 25-stop limit).
+- **HQ**: Customer desk (2, +1 offer every depot) -> Franchise network (3, +1 slot every depot, +8 % km) -> Treasury (2) -> Shift planning (1) -> Cost discipline only if load is far past the cap.
+- **Quarry**: output (41.7 t/h) already exceeds what one tipper carries (~36 t/h), so more speed/yield adds nothing yet. Next: Site office (2, upkeep -6 %, gate to Loader fleet), stock skills. High output (Loader fleet -> Heavy stockpile -> Second loader) once hauling keeps up. Mixed face (1) only for a concrete chain.
 
-State: Depot 1 = Heavy haul (16 spent, 3 free, 19/40). Depot 2 = no branch (crew, pallet, lanes; 3 free, 7/40).
-
-## HQ tree (all depots; max 24, about 1 point per company level; branch Scale already chosen)
-Learned 12: load -19 %, service -7 %, km -3 %, upkeep +5 %, +1 slot. Left (12): Customer desk 2: +1 offer at EVERY depot (next to learned nodes); Franchise network 3: +1 slot every depot, +8 % km; Shift planning 1: -3 % load; Fuel cards 1: -3 % km; Treasury 2: -6 % upkeep; Cost discipline 3: -15 % upkeep, +8 % load time.
-
-## Reading of it
-- Load/unload reduction is capped at -40 %. Depot loading skills (31) + HQ (19-22) exceed it, so Express loading skills are mostly wasted, and Mega yard's +10 % is absorbed only if Night shift is learned.
-- Heavy haul: +2 slots for 7 points, all cheap. Express: +1 offer for 3 points; the second needs 6 more points and +20 % km cost.
-
-## Late game evidence (Dec 12)
-- Company value = balance + paid for assets - open loans (exact: 23,682.73 + 328,240 - 120,497 = 231,425.73).
-- Rankings: company value, level, contracts completed, persons carried. XP: contract 400-1,100, 10 t gravel sold 20, passenger 1.
-- #1 value NEVERGREEN: EUR 14.0M, level 23, 9,396 contracts, 8 depots, 0 warehouses, 3 bus depots, 63 stops. #2 Alex Logix: EUR 12.0M, level 24, 5,036 contracts, 8 depots, 2 warehouses, 25 stops; sells logs, timber, flour on the market. Profiles do not list production buildings.
-- We: #52 by value, level 13, 417 contracts, founded Dec 9.
+## Facts that drive this
+- Load/unload reduction is capped at -40 %. Depot shared loading skills + HQ reach it without Express.
+- Shared nodes + one branch = the point cap on depot, bus depot and HQ, so only branch choice is permanent; order is what matters.
+- Trailer spaces come with depot level 4 (4 spaces), so trailer skills can wait until those are filled.
