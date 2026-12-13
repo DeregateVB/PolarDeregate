@@ -174,3 +174,16 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Alex Logix carried 2,790,377 riders since founding Nov 15: at least ~100,000 a day.
 - Limits now: 2 of 25 stops, bus depot level 2 with 1 of 7 buses.
 
+## Bus stops built Dec 13 08:40 (ready 08:53, EUR 15,000 each)
+| Stop | home | destination | position (lon, lat) |
+|---|---|---|---|
+| Kruppstrasse (Oberbilk) | 357 | 158 | 6.8020, 51.2150 |
+| Helmholtzstrasse | 383 | 142 | 6.7881, 51.2154 |
+| Kasernenstrasse | 212 | 523 | 6.7756, 51.2244 |
+| Nettelbeckstrasse (Pempelfort) | 471 | 210 | 6.7835, 51.2368 |
+| Ottweilerstrasse (Derendorf) | 481 | 150 | 6.7800, 51.2465 |
+- Line `PLA` (line 2) runs them in that order, round trip, every 20 min 06:00-22:00, 1 bus (Stoltra #17). 5 of 25 stops.
+- **The editor's lap time includes the depot legs** (depot next to Kasernenstrasse): the zigzag Kasernen-Helmholtz-Krupp-Nettelbeck-Ottweiler showed 6 min 38 s, the straight chain 7 min 16 s (reverse direction 7 min 43 s). Order stops by position, not by lap time.
+- Baseline when the stops opened: total profit EUR -49.66, satisfaction 55 (old 2-stop figures). Waiting at 09:01: Helmholtz 84, Kasernen 31, Ottweiler 18, Nettelbeck 5, Krupp 0.
+- Stop positions can be read from the game map: source `stops` (label, waiting, coordinates).
+
