@@ -45,7 +45,7 @@
 - Bulk recurring for tippers at night (today general cargo only).
 - Stop only acts in the tab where it is pressed (flags are read once when a tab takes over).
 - Advisor's buyer comparison can contradict the routes button (different drive model).
-- Routes: check the 6 h hold before probing buyers. Bus: the line loses money, keep the button off.
+- Routes: check the 6 h hold before probing buyers. Bus: the 2-stop line lost money; 5 stops since Dec 13, not judged yet (see the bus section below).
 - Advisor level-2 formula uses the quarry's cycle cost for every building. 
 
 ## Done up to v0.15.0 (Dec 12)

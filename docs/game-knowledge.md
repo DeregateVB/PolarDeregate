@@ -172,7 +172,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - **"Return to the depot after each lap"** can be unticked only in Loop mode, which runs non-stop (24 h) - too costly for a 3 min lap.
 - **Leaders' stop spacing** (public profile maps, straight-line distance to the nearest stop, median): Alex Logix 1.31 km (25 stops, 3 bus depots), NEVERGREEN 0.93 (63, Braunschweig-Wolfsburg), SpiderTransport 0.81 (41, Munich), Lasterpaule 0.91 (17), Barnside 1.15 (20). Catchment is 400 m, so they avoid overlap.
 - Alex Logix carried 2,790,377 riders since founding Nov 15: at least ~100,000 a day.
-- Limits now: 2 of 25 stops, bus depot level 2 with 1 of 7 buses.
+- Limits (Dec 13, 08:30, before the three new stops): 2 of 25 stops, bus depot level 2 with 1 of 7 buses. Now 5 of 25.
 
 ## Bus stops built Dec 13 08:40 (ready 08:53, EUR 15,000 each)
 | Stop | home | destination | position (lon, lat) |
