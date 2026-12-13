@@ -1,5 +1,30 @@
 # Roadmap
 
+## State at handoff, Dec 13 18:15 (read this first; everything below "Older notes" is history)
+**Script:** v0.25.1, moved to the user's own browser. Built-in browser: all buttons off, no scheduled tasks.
+**Company:** level 15, balance about EUR 11,200, open loans EUR 206,106 (EUR 3,092 interest a day), 20 trucks (9 tippers), 15 of 15 one-off contracts under way at 18:14, 8 recurring contracts.
+**Today (Dec 13 to 17:50):** income EUR 171,313 (contracts 136,099, fares 27,358, goods 7,856), operating costs 22,798, operating profit 148,515.
+**Buses:** line 2, 7 stops, 8 Stadtbusses, bands 05-06 1, 06-07 4, 07-09 8, 09-15 6, 15-19 8, 19-21 4, 21-23 2. Bus depot level 3 ready Dec 14 05:53.
+**Production:** Quarry 1 (Erkrath) on Route 17; Quarry 2 (Dornap) ready Dec 14 01:18, no route yet; 180 t gravel listed at EUR 18.90 until Dec 20.
+
+## Do next (buying only when the user asks)
+1. **Recurring button** on in the user's browser before night; it also removes `PLA Moers` when its contract ends (about Dec 14 16:00).
+2. **Quarry 2** needs a route and a tipper before its 250 t store is full (about 09:00 Dec 14). The routes button creates one with an idle tipper, but creating a new route has **never run live**: check the result (stops, truck, sell price).
+3. **2 more buses** once the depot is level 3: Gelenkbus (EUR 22,000, 145 places) if the shop allows it (reputation requirement not checked), else Stadtbus (15,000, 92). Add them to the peak bands.
+4. Judge a full day of line 2 (Dec 14): fares, peak waiting, lost riders, satisfaction per stop. The 7-stop lap is 16 % longer with the same buses, so peaks may be short.
+5. Later: more stops / second bus depot and line (company level 15 allows it), concrete plant next to Quarry 1 (needs Quarry 1 on "aggregate mix", which ends gravel-only supply; `docs/locations.md`).
+
+## Script improvements (not built; evidence from Dec 13)
+- **Follow-ups:** of 142 looks only 27 were sent, 111 "not in time": more or faster tippers matter more than the rules.
+- **Offers** (4.4 h watched): box about 16 new/h, usually 11 pallets for EUR 424, 91 % taken; bulk 16/h, 23 t for EUR 923, 66 % taken, 32 % expired (EUR 24,131). Bulk capacity is the bottleneck (loads needing 1/2/3/4 tippers: 29/34/39/33).
+- **Advisor:** still recommends "Repay loans" (user: don't suggest it); bus advice compares yesterday's fares only and is out of date; it knows no hub or concrete numbers.
+- **Bus button:** does not choose buses per time band (by hand today); its stop ordering is shortest straight path, not passenger convenience.
+- **Jobs button:** no trailers or semis yet (teach before buying them). One logged error: "Cannot read properties of undefined (reading 'parentElement')" around 17:00 (retried by itself, cause not found). "Service: cannot open depot 2" logged at 17:36 (not investigated; the depot was upgrading).
+- Routes 11 and 16 show "2 departure conflicts" (not investigated).
+
+---
+# Older notes (history)
+
 Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a trailer or semi is bought (Depot 1 level 4 bought Dec 13).
 
 ## Follow-ups (built in v0.22.0, Dec 12)

@@ -18,3 +18,8 @@ The stored copy cannot be fetched from the private repo. Send only the changed l
 - "Send vehicles" exists on recurring contracts too: click the one inside the list item that says "Waiting for a vehicle". The picker pre-ticks suitable trucks; check "N pallets of N pallets" and condition >= 30 %.
 - Read the visible `[role=tabpanel]`; text in capitals on screen may be CSS only, so match case-insensitively.
 - Do not call the game's `/api/` directly (needs tokens; use the UI).
+
+## Reading game data for research (Dec 13)
+- `tools/game-helpers.js`: request recorder, map handle, free previews, page changes without reload, setting React inputs, bus editor lap time. Paste it, then e.g. `await preview(6.7925,51.2265)` with the bus stop build mode open.
+- Stop the jobs button while using editors: it goes back to Contracts after 60 s without real user input.
+- Journal, offer log, advice and button states live in that browser's `localStorage` (`plaAdvisor.*`). They do **not** move with the script to another browser; the Dec 13 findings are written down in `roadmap.md` and `economy.md`.

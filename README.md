@@ -12,6 +12,8 @@ it accepts the best-paying offer that arrives on time and sends the truck, runs 
 
 Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.25.1**).
 
+**Moving from another browser:** stop every button there first. Button states, journal and offer log are per browser; press the buttons you want in the new one. Night routes, bus lines and goods routes keep running in the game.
+
 Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
 ## Use

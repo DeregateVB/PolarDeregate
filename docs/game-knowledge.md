@@ -243,3 +243,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Bands: 05-06 1, 06-07 4, 07-09 8, 09-15 6, 15-19 8, 19-21 4, 21-23 2.
 - Bus depot 1 stands at Ottweilerstrasse (first stop); level 3 ready Dec 14 05:53.
 - Watch on Dec 14: peak waiting and lost riders (lap is 16 % longer, still 8 buses).
+
+## Where to look first (newer facts replace older ones above)
+- Fare: about EUR 0.40 per boarding / 0.124 per person-km (the 0.15 above is too high). Production: Route 4 no longer exists, Quarry 1 is at Erkrath on Route 17.
+- **Bus line editor:** "Round trip" means there and back along the stop list, not a ring; in Time bands buses return to the depot after every lap. Lap time updates live with `Move X up/down`, so compare orders before saving. A newly built stop appears in "Add a stop" once ready (15 min). Saving a changed line with buses running works.
+- **Bus depot:** stands on the first stop (Ottweilerstrasse). An upgrade keeps working at the old level (12 h for level 3, EUR 12,000, refund 6,000).
+- **Capacity:** one Stadtbus carries about 1,700 boardings an hour on this line; with 8 buses and 6 stops, boardings in the 16 h hour matched expected demand (about 16,400).
+- **Research without spending:** bus stop and building previews are free (`tools/game-helpers.js`). The upgrade and build buttons spend at once or after one confirm dialog.
