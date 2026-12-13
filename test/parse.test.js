@@ -668,3 +668,11 @@ test('a standstill is reported only after 10 minutes without the loop', () => {
   assert.strictEqual(PLAN.awayMinutes(t - 9 * 60000, t), 0);     // a long step is not a standstill
   assert.strictEqual(PLAN.awayMinutes(t - 577 * 60000, t), 577);
 });
+
+test('a line with new stops keeps its interval for a full service day', () => {
+  const fresh = { interval: 20, profit: 0, prevRate: null, dir: -1, fresh: true };
+  assert.strictEqual(PLAN.tune(fresh, 4, -100).action, 'wait');
+  assert.strictEqual(PLAN.tune(fresh, 16, -100).action, 'change');
+  assert.strictEqual(PLAN.tune(Object.assign({}, fresh, { fresh: false }), 4, -100).action, 'change');
+});
+

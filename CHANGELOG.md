@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.3 - 2026-12-13
+- Bus: after stops are added, the interval stays for a full service day (16 h) before it is judged. Before, 3 hours of losses on brand-new stops already slowed the bus down, which lowers satisfaction.
+
 ## 0.24.2 - 2026-12-13
 - Says when it stood still: if a button was on and nothing ran for more than 10 minutes (page closed, computer asleep), the next start logs "!! not running 22:39 to 08:16 ...". It also shows under problems in "check now" and the journal.
 
