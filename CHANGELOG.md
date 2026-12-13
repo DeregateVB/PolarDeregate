@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.24.4 - 2026-12-13
+- Bus: new stops are placed by their position on the map (shortest straight path). Before, neighbours were swapped while the game's lap got shorter; the lap includes the depot legs, so line 2 ended up going south and then back north.
+
 ## 0.24.3 - 2026-12-13
 - Bus: after stops are added, the interval stays for a full service day (16 h) before it is judged. Before, 3 hours of losses on brand-new stops already slowed the bus down, which lowers satisfaction.
 

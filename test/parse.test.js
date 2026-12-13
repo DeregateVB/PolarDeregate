@@ -241,9 +241,7 @@ test('bus interval tuning', () => {
   assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 320).interval, 5);   // better: carry on
 });
 
-test('bus lap time, stop names and satisfaction', () => {
-  assert.strictEqual(PARSE.lap('A lap takes about 2 min 56 s.'), 176);
-  assert.strictEqual(PARSE.lap('nothing'), null);
+test('bus stop names and satisfaction', () => {
   assert.deepStrictEqual(PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\nHelmholtzstraße · home 383 · destination 142\n2 of 25 bus stops').names, ['Helmholtzstraße']);
   assert.strictEqual(PARSE.lineStats('Profit -€1.00 = revenue +€1.00 + costs -€2.00\nSatisfaction 58 of the trips').satisfaction, 58);
   assert.strictEqual(PARSE.lineStats('Profit +€3.50 = revenue +€5.50 + costs -€2.00').profit, 3.5);
@@ -261,6 +259,16 @@ test('bus line plan: all lines checked, surplus paused, every stop served', () =
   // two buses keep two different lines, a repeat of one is paused
   const two = PLAN.planLines([l(1, ['A', 'B']), l(2, ['C', 'D']), l(3, ['B', 'A'])], ['A', 'B', 'C', 'D'], 2);
   assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
+});
+
+test('bus stops are ordered along the street map, not by the game lap time', () => {
+  const at = (name, lon, lat) => ({ name, lon, lat });
+  // the order the old lap-time swapping produced on Dec 13: south, then back north (a zigzag)
+  const points = [at('Kasernen', 6.775617, 51.224406), at('Helmholtz', 6.788088, 51.215438), at('Krupp', 6.802, 51.215), at('Nettelbeck', 6.7835, 51.2368), at('Ottweiler', 6.78, 51.2465)];
+  const line = ['Krupp', 'Helmholtz', 'Kasernen', 'Nettelbeck', 'Ottweiler'];
+  const got = PLAN.bestPath(points);
+  assert.deepStrictEqual(got[0] === 'Krupp' ? got : got.reverse(), line);
+  assert.deepStrictEqual(PLAN.bestPath([]), []);
 });
 
 test('no function is declared twice (the later one would silently replace the earlier)', () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.24.3
+// @version      0.24.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.24.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.24.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -290,11 +290,6 @@
     const v = t => money(t.replace('+', ''));
     return Object.assign({ profit: v(m[1]), revenue: v(m[2]), costs: v(m[3]) }, sat ? { satisfaction: +sat[1] } : {});
   };
-  // line editor: "A lap takes about 2 min 56 s." -> seconds
-  PARSE.lap = function (text) {
-    const m = String(text || '').match(/A lap takes about (?:(\d+) h )?(?:(\d+) min)? ?(?:(\d+) s)?/);
-    return m && (m[1] || m[2] || m[3]) ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : null;
-  };
   // Buildings tab: "Bus depot 1 · level 2 · 1/7" (buses parked) and "2 of 25 bus stops"
   PARSE.busBuildings = function (text) {
     const stops = String(text || '').match(/(\d+) of \d+ bus stops/), depots = [...String(text || '').matchAll(/Bus depot \d+ · level \d+ · (\d+)\/\d+/g)];
@@ -345,6 +340,33 @@
     if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
     for (const s of loose) if (!keep[0].stops.includes(s)) keep[0].stops.push(s);
     return { keep, pause, create: null };
+  }
+
+  // stops as one open path with the shortest total length (the bus drives it there and back). Not the game's lap
+  // time: that includes the depot legs, so a zigzag past the depot can look shorter than a straight line.
+  function bestPath(points) {
+    const d = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180), a.lat - b.lat);
+    const len = p => p.reduce((sum, x, i) => i ? sum + d(p[i - 1], x) : 0, 0);
+    let best = null;
+    for (const start of points) {
+      // nearest neighbour from this end, then turn pieces around while the path gets shorter
+      const p = [start], rest = points.filter(x => x !== start);
+      while (rest.length) {
+        const last = p[p.length - 1];
+        let k = 0;
+        for (let i = 1; i < rest.length; i++) if (d(last, rest[i]) < d(last, rest[k])) k = i;
+        p.push(...rest.splice(k, 1));
+      }
+      for (let better = true; better;) {
+        better = false;
+        for (let i = 0; i < p.length - 1; i++) for (let j = i + 1; j < p.length; j++) {
+          const q = p.slice(0, i).concat(p.slice(i, j + 1).reverse(), p.slice(j + 1));
+          if (len(q) < len(p) - 1e-9) { p.splice(0, p.length, ...q); better = true; }
+        }
+      }
+      if (!best || len(p) < len(best)) best = p;
+    }
+    return (best || []).map(x => x.name);
   }
 
   // entries of the game's "vehicles free for a job" list, counted by what they carry; buses are not counted
@@ -794,7 +816,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1555,18 +1577,36 @@
     }
     return added;
   }
-  // shorter lap = less travel time (satisfaction) and fewer km: swap neighbouring stops while the lap gets shorter
-  async function shortenOrder() {
-    const lap = () => PARSE.lap(lineForm().innerText);
-    const move = async (name, dir) => click(() => [...lineForm().querySelectorAll('button[aria-label]')].find(b => b.getAttribute('aria-label') === 'Move ' + name + ' ' + dir));
+  // where the stops are, read from the game's own map; null if it cannot be read
+  function stopPoints() {
+    try {
+      const el = document.querySelector('.maplibregl-map');
+      let f = el && el[Object.keys(el).find(k => k.startsWith('__reactFiber'))];
+      for (let depth = 0; f && depth < 60; depth++, f = f.return)
+        for (let h = f.memoizedState, i = 0; h && i < 80; h = h.next, i++) {
+          const v = h.memoizedState, map = v && (v.getStyle ? v : v.current);
+          if (map && typeof map.getStyle === 'function') return map.getStyle().sources.stops.data.features
+            .map(x => ({ name: x.properties.label, lon: x.geometry.coordinates[0], lat: x.geometry.coordinates[1] }));
+        }
+    } catch (e) { /* the game changed its map: the order is left as it is */ }
+    return null;
+  }
+  // stops in map order (straight line, no zigzag): less travel time for riders. Of the two directions, the one
+  // that needs fewer moves. Returns the number of moves.
+  async function orderStops() {
+    if (lineStops().length < 3) return 0;
+    const at = stopPoints(), points = lineStops().map(n => at && at.find(p => p.name === n));
+    if (points.some(p => !p)) { log('Bus: stop positions not readable, order left as it is'); return 0; }
+    const path = bestPath(points), steps = want => { const now = lineStops(); return want.reduce((c, n) => { const k = now.indexOf(n); now.splice(k, 1); return c + k; }, 0); };
+    const back = [...path].reverse(), want = steps(back) < steps(path) ? back : path;
     let moved = 0;
-    for (let pass = 0, better = true; better && pass < 3 && lineStops().length > 2; pass++) {
-      better = false;
-      for (let k = 1; k < lineStops().length; k++) {
-        const name = lineStops()[k], before = lap();
-        if (!before || !await move(name, 'up')) return moved;
-        await sleep(1500);
-        if (lap() && lap() < before) { better = true; moved++; } else { await move(name, 'down'); await sleep(1500); }
+    for (let k = 0; k < want.length; k++) {
+      while (lineStops().indexOf(want[k]) > k) {
+        const before = lineStops().indexOf(want[k]);
+        need(await click(() => [...lineForm().querySelectorAll('button[aria-label]')].find(b => b.getAttribute('aria-label') === 'Move ' + want[k] + ' up')), 'cannot move the stop ' + want[k]);
+        await sleep(jitter(S.clickMinSec, S.clickMaxSec) * 1000);
+        need(lineStops().indexOf(want[k]) < before, 'stop not moved: ' + want[k]);
+        moved++;
       }
     }
     return moved;
@@ -1600,7 +1640,7 @@
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
     setValue(name, BUS.name); await sleep(300);
     await addStops(stops);
-    await shortenOrder();
+    await orderStops();
     await tickRoundTrip();
     await setInterval_(interval);
     await tickBuses(true);
@@ -1647,7 +1687,7 @@
     await editLine(line.number);
     const changes = [];
     const added = await addStops(line.stops);
-    if (added) { changes.push('add ' + added + ' stop(s)'); if (await shortenOrder()) changes.push('shorter stop order'); }
+    if (added) { changes.push('add ' + added + ' stop(s)'); if (await orderStops()) changes.push('stops in map order'); }
     if (await tickRoundTrip()) changes.push('round trip on');
     const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;

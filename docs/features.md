@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.24.3.
+Keep it up to date with every change. Current version: 0.24.4.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -27,6 +27,8 @@ Keep it up to date with every change. Current version: 0.24.3.
 
 **Follow-ups (v0.22.0, user Dec 12: "build follow ups"):** intention: bulk loads bigger than the free tippers, and less empty driving home, by sending a busy tipper straight from its drop-off. Only after `pickBest` found nothing (or all trucks are busy). `followWorth` picks one offer from its row (at most one a minute, the same one again after 5 min); opening it makes the page load `/contracts/<id>/vehicles`, which the script reads as it passes (wrapped `fetch`, no own request). `followPlan`: free first, then the soonest busy; eta + 2 x handling + drive + 10 min <= deadline (the game gives drive 0 when nothing is free: then km at 4/min); condition >= 45; not reserved or in service; `followProfit` (0.75/km incl. the way home) >= EUR 100 per truck. After Accept exactly these trucks are ticked (`pickRow` reads "FOLLOW-UP" and the minutes); if they no longer fit, the normal fallbacks send something and follow-ups pause for 1 h (`plaAdvisor.followOff`). The plan is kept in `plaAdvisor.follow` for retries after a reload. Tippers only: box trucks share their nights with the recurring routes.
 
+**Bus, stop order (v0.24.4, Dec 13):** intention: every ride direct. Positions come from the game map's `stops` source; if it cannot be read the order is left alone and the log says so. The game's lap time is not used: it includes the depot legs, so a zigzag past the depot looked 38 s shorter than the straight line.
+
 **Bus, new stops (v0.24.3, user built 3 stops Dec 13):** intention: a new network gets time to build demand; no interval change for 16 service hours after stops are added.
 
 **Standstill notice (v0.24.2, Dec 13: the built-in browser stopped at 22:39 and nothing said so; trucks idled until 08:18):** intention: a silent stop is visible. While any button is on the loop saves `plaAdvisor.alive` every 30 s; a gap over 10 minutes is logged once as `!! not running ...`. It cannot keep the script alive: that needs an open page on a computer that stays awake.
@@ -46,7 +48,7 @@ Keep it up to date with every change. Current version: 0.24.3.
 
 ## Bus (button)
 **Intention:** passenger income, but money goes into buses only once a line is shown to be profitable.
-**Does:** about every 30 min checks every line: round trip on, adds unserved stops, shortest order, tunes "Every N minutes" on the line's own profit, pauses lines that lose or repeat others, creates `PLA` if there is none. Buys nothing.
+**Does:** about every 30 min checks every line: round trip on, adds unserved stops and orders them by their position on the map (shortest straight path, so no zigzag), tunes "Every N minutes" on the line's own profit, pauses lines that lose or repeat others, creates `PLA` if there is none. Buys nothing.
 **Limits:** service hours fixed 06-22.
 **Open:** tuning, pausing and adding stops have not run live. On Dec 12 the check showed a small loss after upkeep.
 
