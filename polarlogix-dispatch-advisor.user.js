@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.25.1
+// @version      0.25.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.25.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.25.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -438,7 +438,7 @@
     if (!line) return null;
     const [head, tail] = line.split(/ every /), minutes = dur(tail.split(/ for /)[0]), cost = tail.match(/€([\d,]+(?:\.\d+)?)/);
     const amounts = s => [...s.matchAll(/([\d,]+(?:\.\d+)?) (t|pallets) of ([A-Z][a-z]+(?: [a-z]+)?)/g)].map(m => ({ good: m[3].replace(/ and$/, ''), unit: m[2], perHour: num(m[1]) * 60 / minutes }));
-    const parts = head.split(/ ?(?:→|->) ?/);
+    const parts = head.split(/ ?(?:→|->) ?| becomes? /);
     return minutes ? { inputs: parts.length > 1 ? amounts(parts[0]) : [], outputs: amounts(parts[parts.length - 1]), cost: cost ? num(cost[1]) * 60 / minutes : 0 } : null;
   };
   // one entry of the route editor's "Add a stop" list that is a buyer: its name, distance and price per good

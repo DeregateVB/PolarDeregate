@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.25.2 - 2026-12-14
+- Routes: factory recipes are read again (the game writes "... become ..."), so the mill and concrete plant are no longer "left alone".
+
 ## 0.25.1 - 2026-12-13
 - Advisor market rule (user): no more "90 % full, keep half". Each "check now" lists everything above a 30 t cushion at the top price (lots of at least 20 t). The route keeps living off new production.
 

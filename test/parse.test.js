@@ -379,6 +379,9 @@ test('recipes: a quarry has no inputs, a factory has inputs and outputs', () => 
   assert.deepStrictEqual(c.outputs.map(x => [x.good, x.perHour]), [['Concrete', 24]]);
   assert.strictEqual(c.cost, 72);
   assert.strictEqual(PARSE.recipe('Sand: locked.'), null);
+  const mill = PARSE.recipe('10 t of Grain become 8 pallets of Flour every 20 min for €16.00 a cycle');
+  assert.deepStrictEqual(mill.inputs.map(x => [x.good, x.perHour]), [['Grain', 30]]);
+  assert.deepStrictEqual(mill.outputs.map(x => [x.good, x.unit, x.perHour]), [['Flour', 'pallets', 24]]);
 });
 
 test('buyers in the stop list, with every good they take', () => {
