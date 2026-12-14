@@ -227,6 +227,7 @@ test('bus service minutes only count 06:00-22:00', () => {
 test('idle vehicles are counted by what they carry; buses are not', () => {
   assert.deepStrictEqual(PLAN.idleByUnit(['Stoltra Cityliner #10', 'Stoltra Stadtbus #17', 'Stoltra Kiesel #16', 'Velmar Pendlerbus #18']), { pallets: 1, t: 1 });
   assert.deepStrictEqual(PLAN.idleByUnit(['Stoltra Stadtbus #17']), { pallets: 0, t: 0 });
+  assert.deepStrictEqual(PLAN.idleByUnit(['Norrig Zugpferd #33', 'Stoltra Kiesel #16']), { pallets: 0, t: 4 });
 });
 
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.26.0 - 2026-12-14
+- Jobs: semi tractors (Norrig Zugpferd with tipper trailers) count for bulk jobs, each as three free tippers, and are serviced like the other trucks.
+
 ## 0.25.2 - 2026-12-14
 - Routes: factory recipes are read again (the game writes "... become ..."), so the mill and concrete plant are no longer "left alone".
 

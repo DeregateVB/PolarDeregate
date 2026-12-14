@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.25.2
+// @version      0.26.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.25.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.26.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -31,7 +31,8 @@
   }
   // one-off jobs: which cargo each unit is, and which of our vehicles carry it
   const CARGO = { pallets: { name: 'General cargo', size: 15, maxTrucks: 2 }, t: { name: 'Bulk', size: 10, maxTrucks: 4 } };
-  const VEHICLES = { 'Stoltra Cityliner': 'pallets', 'Stoltra Kiesel': 't' };
+  const VEHICLES = { 'Stoltra Cityliner': 'pallets', 'Stoltra Kiesel': 't', 'Norrig Zugpferd': 't' };   // the semis pull tipper trailers (user, Dec 14)
+  const WEIGHT = { 'Norrig Zugpferd': 3 };                // a 27 t semi counts as three free 10 t tippers; the picker's own figures decide
   const unitOf = u => u === 't' ? 't' : 'pallets';        // the game writes "1 pallet"
   const kmOf = s => parseFloat(String(s).replace(/,/g, ''));
   const PARSE = {
@@ -371,7 +372,7 @@
 
   // entries of the game's "vehicles free for a job" list, counted by what they carry; buses are not counted
   // skip = numbers of trucks that are due for service: they get no job
-  const idleByUnit = (names, skip = []) => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #(\d+)$/), u = m && VEHICLES[m[1]]; if (u && !skip.includes(+m[2])) c[u]++; return c; }, { pallets: 0, t: 0 });
+  const idleByUnit = (names, skip = []) => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().match(/^(.+?) #(\d+)$/), u = m && VEHICLES[m[1]]; if (u && !skip.includes(+m[2])) c[u] += WEIGHT[m[1]] || 1; return c; }, { pallets: 0, t: 0 });
   // ---------------- route watch (pure, unit-tested): is a production route still the best it can be? It only reports.
   // drive minutes = 0.5 + 1 per km (measured: 0.5 km takes about 55 s); road km = 1.3 x the shown distance; EUR per road km
   const WATCH = { everyMin: 30, baseMin: 0.5, minPerKm: 1, detour: 1.3, costPerKm: { t: 0.65, pallets: 0.45 }, minGain: 200, minShare: 0.05, fullAt: 0.9 };
