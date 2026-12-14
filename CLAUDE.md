@@ -13,9 +13,10 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 
 ## Hard rules for playing
 - **Only if the user hands the script back** to the built-in browser: leave tab "seed" on Contracts with only the **jobs** button on at the end of every reply. Do not open a second tab there (on Dec 13 that removed the running tab and jobs stood still 26 min).
-- Never enter passwords, never sell vehicles or buildings, never spend coins.
+- Never enter passwords, never sell buildings, never spend coins.
+- **Selling and replacing vehicles (user, Dec 14 2026):** allowed without asking, as long as your evaluation shows the replacement is worth more to the whole picture (contracts, recurring, buildings and their goods routes, night earnings), not contracts alone. Then you may also buy the new vehicles and trailers. State what was sold and bought. Sell only idle vehicles, and re-check no route or contract depends on them.
 - Truck service (user, Dec 12): the jobs button pays for service of any truck below 40 % by itself (12.50 per point, at most EUR 1,500 each). Approved; no need to ask per truck. Buying and building still only when asked.
-- Loans (user, Dec 13 2026, replaces 'keep modest, repay early'): interest is not a concern while the borrowed money earns more than it costs (1.5 %/day). Don't suggest repaying. Borrowing for something that clearly pays off is fine; say the amount taken. Buying and building still only when asked.
+- Loans (user, Dec 13 2026, replaces 'keep modest, repay early'): interest is not a concern while the borrowed money earns more than it costs (1.5 %/day). Don't suggest repaying. Borrowing for something that clearly pays off is fine; say the amount taken. Buying vehicles/trailers: see 'Selling and replacing'; other buying and building still only when asked.
 - The user's PC is off at night (Dec 13): day jobs stop then, and that is expected. Only night routes and goods routes earn overnight.
 - Bus spending (user, Dec 12): all cash and any loans may be used for buses, but only once they are shown to be profitable and efficient (net profit after upkeep and loan interest). Shown on Dec 13: line 2 earned about EUR 24,000 net that day (docs/economy.md).
 - **Buses are the priority (user, Dec 13 2026):** "we are going to work on maximizing buses" because the game runs lines by itself, also with the PC off. First full-stop laps were clearly profitable (docs/game-knowledge.md); confirm with a full day. Buying and building still only when asked.
