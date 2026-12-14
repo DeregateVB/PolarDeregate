@@ -189,3 +189,9 @@ So an own goods route with a buyer next door earns about twice as much per km as
 - Concrete plant: about EUR 6,500/day over selling its inputs (ceiling), needs Quarry 1 on aggregate mix (ends the gravel-only supply) and tippers to sell. A bus stop pays far faster.
 - Bought: stop Leopoldstrasse (6.7925,51.2265; home 355, destination 143; EUR 15,000, ready 18:07) and bus depot level 3 (EUR 12,000, ready Dec 14 05:53; 10 slots, articulated bus; depot keeps working meanwhile).
 - Next: 2 more buses (slots from Dec 14 05:53), Gelenkbus or Stadtbus by peak waiting. Bus depot 1 already stands next to the first stop (Ottweilerstrasse): no depot legs to save by moving it.
+
+## Dec 14 16:45: market re-checked (not worth it as a sales channel)
+- Own gravel at the cap (EUR 18.90): 340 t listed, 20 t sold in ~23 h on the oldest lot. Only other NRW gravel offer: 100 t at 12.77.
+- Buyers 3-4 km from Depot 1 today: gravel up to 14.69, sand up to ~12.3. Concrete ~31, flour ~24, grain ~7-8 (30-80 km).
+- Listed units stay reserved and fill storage (Q1 180 of 300 t, Q2 160 of 250 t). Sell by truck instead; Route 17 has no sell stop, so Quarry 1's surplus gravel (~5.6 t/h) backs up.
+- Proposed to the user (awaiting yes): withdraw listings, Advisor stops auto-listing, sell stop on Route 17 with a tipper semi, ship the stock.
