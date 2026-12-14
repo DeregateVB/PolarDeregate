@@ -1,16 +1,17 @@
 # Roadmap
 
-## CURRENT STATE: Dec 14 2026, 16:58 (read this first; older sections below are history)
-**Goal (user, Dec 14):** maximise production and buildings to make the most money. Building for that is asked for.
-**Script:** v0.27.0 (no market listing). Built-in browser tab "seed": jobs on, other buttons off.
-**Done today:** 5 recurring contracts with own routes 23-27 (see below), 2 articulated buses (line 2: 10 buses), 3 market listings withdrawn, Route 17 now Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide (with 10 t tipper #16, lap 24 min).
-**Buildings checked 17:10:** all movable ones stay. Bus depot 2 is at Niederkassel 6.7474,51.2376 again (a 17:10 move to the line 2 corridor was based on an outdated demand figure and was undone at no cost; movable until Dec 16 04:02). Bus options and ranking: docs/economy.md "Bus options".
+## CURRENT STATE: Dec 14 2026, 17:30 (read this first; older sections below are history)
+**Goal (user, Dec 14):** maximise production and buildings to make the most money.
+**Script:** v0.28.0. Handed to the user's OWN browser; all buttons in the built-in browser are OFF. No scheduled tasks.
+**Tested live 17:26-17:28 (v0.28.0):** recurring (removed ended route PLA Moers, accepted 43/day Wuppertal -> Hagen-Eckesey, built night route with #10 at 00:30 01:40 03:00, 13 contracts covered) and bus (line 2 time bands, 10 buses, nothing to change). Jobs ran all day. Routes button and Advisor NOT re-tested on 0.28.0.
+**Route 17** (Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide) now runs semi #36 (27 t, lap 34.5 min, ~47 t/h > 33 made); tipper #16 is free. Check that pressing Routes does not undo the sell stop or the vehicle.
+**Buildings:** movable until Dec 16 (Depot 3/4/5, bus depot 2, Quarry 2, Farm, Mill, Concrete); all checked, spots stay.
 **Open, in order:**
-1. Route 17: swap #16 for semi #36 (already set to Reserved; was still driving home at 16:57). Needs #36 idle at Depot 1. 10 t lap is 24.7 t/h against 33 t/h made, so do this first. It also drains the 200 t gravel backlog; no "Ship" needed.
-2. Build Quarry 3 at Kaarst 6.633,51.245 (preview OK: EUR 22,720, 8 h). Route it with tipper #16 once freed.
-3. Farm 2 (6.6402,51.245) + Mill 2 next to it; then Concrete plant 2 (set Quarry 1 to sand only, Quarry 2 gravel feeds both). Quarry 4 at Dormagen 6.79,51.101 (not previewed).
-4. Forestry + Sawmill only after verifying timber buyers (heavy cargo: Schwerzug + low-loader, depot 1/2 are full).
-**Money:** cash EUR 17,176 (16:57). Loan headroom was EUR 1,607; the limit is 50 % of company value, so it grows after each build. Open loans EUR 290,696 at 1.5 %/day.
+1. Line 2 night and early bands (proposed, user has not answered): ~3,300 riders expected 00-05.
+2. Second bus network from bus depot 2 (ranking: docs/economy.md "Bus options"). Buying/building only when asked. With 2 bus depots the bus button leaves loose stops alone: create the new line by hand, then the button tends it.
+3. Quarry 3 at Kaarst 6.633,51.245 (EUR 22,720, 8 h), tipper #16.
+4. Farm 2 (6.6402,51.245) + Mill 2; Concrete plant 2 (Quarry 1 to sand only); Quarry 4. Forestry + sawmill only after checking timber buyers.
+**Money:** cash EUR 7,728 at 17:28. Loan limit 50 % of company value. 1.5 %/day.
 
 ## Dec 14 07:50: depots
 Depot 3 moved to the Erkrath hub; details and depot rules: `docs/locations.md` "Truck depots". Depot 5 (ready 08:14) stays unless hub C comes first.

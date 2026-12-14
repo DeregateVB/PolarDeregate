@@ -8,7 +8,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
    - read pages as text (`document.querySelector('main').innerText` / the visible `[role=tabpanel]`), not with screenshots, unless the layout matters;
    - batch independent tool calls; don't re-read what is in the docs; no long recaps.
-3. **Who runs the script (Dec 13 18:15): the user, in their own browser under Tampermonkey (README "Install").** Don't start any button in the built-in browser unless asked (all four are off there, no scheduled tasks exist), and say so when a new version needs pasting. Never have buttons on in two browsers: everything would be accepted and sent twice.
+3. **Who runs the script (Dec 14 17:30): the user, in their own browser under Tampermonkey (README "Install").** Don't start any button in the built-in browser unless asked (all off there, no scheduled tasks), and say so when a new version needs pasting. Never have buttons on in two browsers: everything would be accepted and sent twice.
 4. The current state and what to do next are at the top of `docs/roadmap.md`. Research helpers for reading the game: `tools/game-helpers.js`.
 
 ## Hard rules for playing

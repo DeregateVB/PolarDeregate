@@ -250,3 +250,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - **Bus depot:** stands on the first stop (Ottweilerstrasse). An upgrade keeps working at the old level (12 h for level 3, EUR 12,000, refund 6,000).
 - **Capacity:** one Stadtbus carries about 1,700 boardings an hour on this line; with 8 buses and 6 stops, boardings in the 16 h hour matched expected demand (about 16,400).
 - **Research without spending:** bus stop and building previews are free (`tools/game-helpers.js`). The upgrade and build buttons spend at once or after one confirm dialog.
+
+## Dec 14 17:30
+- Recurring offers can be in TEU (containers): "9 TEU per 24 h · Container €117.57 for 1 TEU". We cannot carry them.
+- A bus line belongs to exactly one bus depot (line editor select). Passenger reputation unlocks: Gelenkbus 40, Reisebus 55, Doppelstock 65 (Doppelstock also level 17).
