@@ -1,9 +1,9 @@
 # Roadmap
 
-## CURRENT STATE: Dec 14 2026, 17:30 (read this first; older sections below are history)
+## CURRENT STATE: Dec 14 2026, 17:52 (read this first; older sections below are history)
 **Goal (user, Dec 14):** maximise production and buildings to make the most money.
-**Script:** v0.28.1. Handed to the user's OWN browser; all buttons in the built-in browser are OFF. No scheduled tasks.
-**Tested live 17:26-17:28 (v0.28.0):** recurring (removed ended route PLA Moers, accepted 43/day Wuppertal -> Hagen-Eckesey, built night route with #10 at 00:30 01:40 03:00, 13 contracts covered) and bus (line 2 time bands, 10 buses, nothing to change). 17:29-17:41: Routes (6 min pass) and Jobs run live. Routes made two wrong changes (second source for Concrete via route 19; a second truck on route 17), both reverted by hand and fixed in 0.28.1 (fix unit-tested, routes pass not re-run; the game-side 6 h hold applies). Jobs accepted and sent; service error at reefer-only Depot 3 fixed. Advisor not re-tested.
+**Script:** v0.29.0. Handed to the user's OWN browser; all buttons in the built-in browser are OFF. No scheduled tasks.
+**Tested live Dec 14:** recurring and bus (0.28.0), jobs (0.28.1), routes (0.29.0, 17:45-17:50: routes 17, 19, 20, 22 keep their buyers and carry all that is made: 33.3, 32.6, 24, 24 per hour; route 18 farm->mill left alone). Advisor not re-tested.
 **Route 17** (Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide) now runs semi #36 (27 t, lap 34.5 min, ~47 t/h > 33 made); tipper #16 is free. Route 19: Quarry 2 -> sell Neubau Feuerwehr Dornap (EUR 14.04, lap 15 min).
 **Buildings:** movable until Dec 16 (Depot 3/4/5, bus depot 2, Quarry 2, Farm, Mill, Concrete); all checked, spots stay.
 **Open, in order:**
