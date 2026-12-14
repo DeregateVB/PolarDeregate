@@ -161,3 +161,18 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - Routes, all with a truck: 17 (#16), 18 (semi #33), 19 (#18), 20 (#11), 22 (Depot 2, #23). PLA Moers is paused (contracts ended).
 - Later: move Route 18 to a Depot 2 tipper so #33 takes bulk contracts (no Depot 2 tipper was idle). Trailers: box once flour outgrows a box truck; tank only if hauling milk beats the market; low-loader (needs Schwerzug) for logs/timber.
 - Jobs button is off in the built-in browser (stopped cleanly, nothing waiting). Scheduled reminder disabled.
+
+## Dec 14 16:15: fleet and contracts re-evaluated (current state)
+- Bought into Depot 2: semis #37, #38 (box trailers #5, #6) and #39 (tank trailer #7). Into Depot 3: Cityliner Frost #40. Into bus depot 1: articulated bus #41. Nothing sold. Depot 2 is full (12/12, trailers 3/4).
+- Accepted recurring + own daily routes (not named PLA, so the script never edits them):
+  | Route | Contract | EUR/day | Periods | Departures | Vehicles |
+  |---|---|---|---|---|---|
+  | 23 Hessler - EDEKA | 73 pal general (Depot 4 slot) | 25,676 | 7 | 16:20 19:10 22:00 | #37 (reserved), #38 backup |
+  | 24 Wekeln - ARAL | 98 t liquid (Depot 1 slot) | 4,556 | 10 | 16:20 17:30 18:40 19:50 | #39 |
+  | 25 Witten - Streithof | 41 t bulk (Depot 2 slot) | 3,312 | 4 | 00:20-04:20 hourly | tippers #22 #24 #30 |
+  | 26 Suttorf - Edeka | 11 pal reefer (Depot 1 slot) | 3,747 | 4 | 16:30 | #40 |
+  | 27 Biesenbach - Lidl | 14 pal general (Depot 3 slot) | 1,398 | 3 | 00:30 | #10, #6 |
+- National contract pay km are far above the drive (Hessler: 281 km paid, lap 2 h 35 with loading). Take the lap time from the route editor, not from the card.
+- Line 2: 9 buses; bands 05-06 2, 06-07 7, 07-15 9, 15-19 9, 19-21 6, 21-23 3. Next: second articulated bus (EUR 22,000) into the last slot of bus depot 1 once cash allows; then 10 at peaks and midday.
+- #37 auto-service on arrival home. PLA Moers is paused (dead).
+- Script limit: recurring button counts only 15-pallet trucks, so it will warn "your route is too small" for Route 23. Harmless (own routes are never edited).
