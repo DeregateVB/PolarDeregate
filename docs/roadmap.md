@@ -1,5 +1,16 @@
 # Roadmap
 
+## CURRENT STATE: Dec 14 2026, 16:58 (read this first; older sections below are history)
+**Goal (user, Dec 14):** maximise production and buildings to make the most money. Building for that is asked for.
+**Script:** v0.27.0 (no market listing). Built-in browser tab "seed": jobs on, other buttons off.
+**Done today:** 5 recurring contracts with own routes 23-27 (see below), 2 articulated buses (line 2: 10 buses), 3 market listings withdrawn, Route 17 now Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide (with 10 t tipper #16, lap 24 min).
+**Open, in order:**
+1. Route 17: swap #16 for semi #36 (already set to Reserved; was still driving home at 16:57). Needs #36 idle at Depot 1. 10 t lap is 24.7 t/h against 33 t/h made, so do this first. It also drains the 200 t gravel backlog; no "Ship" needed.
+2. Build Quarry 3 at Kaarst 6.633,51.245 (preview OK: EUR 22,720, 8 h). Route it with tipper #16 once freed.
+3. Farm 2 (6.6402,51.245) + Mill 2 next to it; then Concrete plant 2 (set Quarry 1 to sand only, Quarry 2 gravel feeds both). Quarry 4 at Dormagen 6.79,51.101 (not previewed).
+4. Forestry + Sawmill only after verifying timber buyers (heavy cargo: Schwerzug + low-loader, depot 1/2 are full).
+**Money:** cash EUR 17,176 (16:57). Loan headroom was EUR 1,607; the limit is 50 % of company value, so it grows after each build. Open loans EUR 290,696 at 1.5 %/day.
+
 ## Dec 14 07:50: depots
 Depot 3 moved to the Erkrath hub; details and depot rules: `docs/locations.md` "Truck depots". Depot 5 (ready 08:14) stays unless hub C comes first.
 

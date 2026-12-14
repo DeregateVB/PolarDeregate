@@ -12,6 +12,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 4. The current state and what to do next are at the top of `docs/roadmap.md`. Research helpers for reading the game: `tools/game-helpers.js`.
 
 ## Hard rules for playing
+- **Token budget (user, Dec 14):** never wait in-session 5+ minutes for money, trucks or a timer. Do what can be done now, record the rest in docs/roadmap.md, and stop.
 - **Only if the user hands the script back** to the built-in browser: leave tab "seed" on Contracts with only the **jobs** button on at the end of every reply. Do not open a second tab there (on Dec 13 that removed the running tab and jobs stood still 26 min).
 - Never enter passwords, never sell buildings, never spend coins.
 - **Selling and replacing vehicles (user, Dec 14 2026):** allowed without asking, as long as your evaluation shows the replacement is worth more to the whole picture (contracts, recurring, buildings and their goods routes, night earnings), not contracts alone. Then you may also buy the new vehicles and trailers. State what was sold and bought. Sell only idle vehicles, and re-check no route or contract depends on them.

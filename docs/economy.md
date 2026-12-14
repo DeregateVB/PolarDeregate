@@ -194,4 +194,13 @@ So an own goods route with a buyer next door earns about twice as much per km as
 - Own gravel at the cap (EUR 18.90): 340 t listed, 20 t sold in ~23 h on the oldest lot. Only other NRW gravel offer: 100 t at 12.77.
 - Buyers 3-4 km from Depot 1 today: gravel up to 14.69, sand up to ~12.3. Concrete ~31, flour ~24, grain ~7-8 (30-80 km).
 - Listed units stay reserved and fill storage (Q1 180 of 300 t, Q2 160 of 250 t). Sell by truck instead; Route 17 has no sell stop, so Quarry 1's surplus gravel (~5.6 t/h) backs up.
-- Proposed to the user (awaiting yes): withdraw listings, Advisor stops auto-listing, sell stop on Route 17 with a tipper semi, ship the stock.
+- User said yes (16:41): listings withdrawn, Advisor no longer lists (v0.27.0), Route 17 got the sell stop.
+
+## Dec 14 16:55: expansion research
+**Limits now (level 16), owned/max:** Quarry 2/4, Farm 1/4, Mill 1/3, Concrete 1/3, Forestry 0/3, Sawmill 0/3, Dairy 0/3, Cement 0/3, Warehouse 0/3, Depot 5/6, Bus depot 2/2, Bus stops 7/65.
+**Level 1 production:** Q1 aggregate mix 20 t gravel + 13.3 t sand/h; Q2 32.6 t gravel/h; Farm 40 t grain/h; Mill 30 t grain -> 24 pallets/h; Concrete 14.4 gravel + 9.6 sand -> 24 t/h; Forestry 48 t logs/h; Sawmill 10 t logs -> 8 t timber / 10 min.
+**Recipes read in game:** Sawmill EUR 18, upkeep 120, timber heavy/oversize. Cement works 10 t limestone -> 8 t cement / 25 min EUR 26, upkeep 140, bulk. Dairy 10 t milk -> 8 pallets / 25 min EUR 22, upkeep 130, refrigerated; milk needs the farm skill Dairy herd.
+**Buyer prices near Depot 1 (verified):** gravel to 14.69, sand to ~12.3, limestone ~5.5, concrete ~31, flour ~24, grain 7-8 (30-80 km). Each buyer takes 400 t per good, +40 t/h. Timber/logs buyers not verified.
+**Rough extra per day / capital:** Quarry + tipper ~10,000 / 36,000. Farm+Mill pair ~12,000 / ~68,000 with trucks. Concrete plant 2 ~8,000 / 30,000 + trucks. Forestry+Sawmill ~19,000 (old prices) / ~100,000.
+**Load/unload is 5 min + 20 s per unit:** a 27 t semi takes 14 min per stop, so include it in lap estimates.
+**Market board:** NRW gravel competition 100 t at 12.77.
