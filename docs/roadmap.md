@@ -173,6 +173,8 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
   | 26 Suttorf - Edeka | 11 pal reefer (Depot 1 slot) | 3,747 | 4 | 16:30 | #40 |
   | 27 Biesenbach - Lidl | 14 pal general (Depot 3 slot) | 1,398 | 3 | 00:30 | #10, #6 |
 - National contract pay km are far above the drive (Hessler: 281 km paid, lap 2 h 35 with loading). Take the lap time from the route editor, not from the card.
-- Line 2: 9 buses; bands 05-06 2, 06-07 7, 07-15 9, 15-19 9, 19-21 6, 21-23 3. Next: second articulated bus (EUR 22,000) into the last slot of bus depot 1 once cash allows; then 10 at peaks and midday.
+- Line 2 (16:32): second articulated bus bought; 10 buses (bus depot 1 full, 10/10); bands 05-06 2, 06-07 8, 07-19 10, 19-21 7, 21-23 3. Check the line statistics after a full day (are the extra off-peak laps paying?).
+- 160 t Quarry 2 gravel listed on the market at EUR 18.90 (Advisor).
+- Jobs button is on in the built-in browser (tab "seed"); recurring, bus, routes off.
 - #37 auto-service on arrival home. PLA Moers is paused (dead).
 - Script limit: recurring button counts only 15-pallet trucks, so it will warn "your route is too small" for Route 23. Harmless (own routes are never edited).
