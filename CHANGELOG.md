@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.27.0
+- Advisor "check now" no longer lists surplus stock on the market (listings rarely sold and blocked building storage). Goods routes sell instead.
+
 ## 0.26.1 - 2026-12-14
 - Jobs: free semis are listed as "... + Trailer #n" and were not counted; now they are.
 

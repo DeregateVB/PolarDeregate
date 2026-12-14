@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.26.1
+// @version      0.27.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.26.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.27.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2013,7 +2013,8 @@
   }
   async function act() {
     const did = [];
-    for (const [what, run] of [['Skills', learnSkills], ['Market', sellSurplus]]) {
+    // no market listings (user, Dec 14): they rarely sell and reserved stock blocks the building; routes sell instead
+    for (const [what, run] of [['Skills', learnSkills]]) {
       try { await run(did); }
       catch (e) { did.push(what + ' failed: ' + e.message); log('Advisor: ' + what + ' failed, ' + e.message); }
       try { await toMap(); await toContracts(); } catch (e) {}
