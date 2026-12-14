@@ -94,3 +94,5 @@ Both show under "Done by this check". Only on "check now".
 **Limits:** list prices are constants (`PRICE`, from docs/economy.md); land for a quarry assumed EUR 3,500; no other production chains yet (buyers unverified or cannot be hauled); warehouses, projects, market, skills of depots/HQ and truck wear not judged; only loops with one building and one buyer are compared.
 **Open:** the tipper count comes from the service pass, so right after a purchase the advice is up to 30 min old. Truck verdicts need about an hour of samples; compare estimates with real results after a purchase.
 **Ideas, not asked yet:** other chains (farm, concrete, forestry), projects and market, payback with measured building profit, acting on advice (needs user permission).
+
+**v0.28.0 (Dec 14):** recurring leaves contracts with the user's own active route alone; with 2 bus depots the bus button no longer pulls unassigned stops into line 2 (so a second line can be prepared).

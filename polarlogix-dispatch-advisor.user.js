@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.27.0
+// @version      0.28.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.27.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.28.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -150,6 +150,7 @@
   };
   const serves = (route, c) => route.stops.length === 2 && route.stops[0] === c.from && route.stops[1] === c.to;
   const ours = route => !!route.name && route.name.startsWith(NIGHT.prefix + ' ');
+  const byHand = r => !!r && !ours(r) && !r.paused;   // the user's own route, in use: theirs to size
   const routeName = c => (NIGHT.prefix + ' ' + c.to.replace(/^.* near /, '').replace(/[^\p{L}\p{N} .,&\-'()_]/gu, '')).slice(0, 32).trim();
   const loadsFor = units => Math.ceil(units / 15);
   // full-load lap of one truck in minutes, on the safe side: empty legs ~50 km, 4.4 km/min, slowest depot's handling
@@ -327,7 +328,7 @@
   // Which lines run, with which stops. list = [{ number, name, paused, stops }] as read from the line editors,
   // stops = all own bus stops. A line that only repeats another's stops, or that has no bus to run on, is paused
   // and its stops move to the main line; stops on no line join the main line. No lines: one new line.
-  function planLines(list, stops, buses) {
+  function planLines(list, stops, buses, depots) {
     const order = [...list].sort((a, b) => (b.name === BUS.name) - (a.name === BUS.name) || a.paused - b.paused || b.stops.length - a.stops.length || a.number - b.number);
     const keep = [], pause = [], covered = new Set(), spare = [];
     for (const l of order) {
@@ -337,7 +338,8 @@
       else keep.push({ number: l.number, stops: [...l.stops] });
       for (const s of l.stops) covered.add(s);
     }
-    const loose = [...spare, ...stops.filter(s => !covered.has(s))];
+    // with a second bus depot, a stop on no line is being collected for another line: leave it
+    const loose = [...spare, ...(depots > 1 && keep.length ? [] : stops.filter(s => !covered.has(s)))];
     if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
     for (const s of loose) if (!keep[0].stops.includes(s)) keep[0].stops.push(s);
     return { keep, pause, create: null };
@@ -852,7 +854,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1481,11 +1483,12 @@
       const open = [];                                                 // contracts the night does not yet cover
       for (const c of groups(data.running)) {
         if (!dry && !runNight) break;
+        if (byHand(routes.find(x => serves(x, c)))) continue;
         if (c.unit !== 'pallets' || c.cargo !== NIGHT.cargo) { open.push(c.pair + ': ' + c.cargo + ' cannot be served'); continue; }
         const r = routes.find(x => serves(x, c)), km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km);
         const tried = fails.get(c.pair) || { n: 0, at: 0 };
         if (r && !r.paused && covers(r, c.units, lap) && !fleet.some(t => t.reserved && t.on.includes(r.number)) && !night.missed.some(m => m.startsWith(r.number + '@'))) { fails.delete(c.pair); continue; }
-        if (r && !ours(r)) { open.push(c.pair + ': your route ' + r.number + ' is paused or too small'); continue; }
+        if (r && !ours(r)) { open.push(c.pair + ': your route ' + r.number + ' is paused'); continue; }
         if (tried.n >= 3 && Date.now() - tried.at < 36e5) { open.push(c.pair + ': set up by hand'); continue; }
         try {
           let done = true;
@@ -1520,7 +1523,7 @@
       log('Night free: ' + (nightFree || 'no truck'));
 
       const now = berlinMinutes(new Date());
-      for (const c of data.running) if (atRisk(c, routes.find(x => serves(x, c)), now)) open.push('SHORT ' + c.delivered + '/' + c.required + ' ' + c.to + ': send by hand');
+      for (const c of data.running) if (!byHand(routes.find(x => serves(x, c))) && atRisk(c, routes.find(x => serves(x, c)), now)) open.push('SHORT ' + c.delivered + '/' + c.required + ' ' + c.to + ': send by hand');
       nightWarn = open.join(' | ');
 
       // one new contract per pass, and only while everything already accepted is covered
@@ -1774,7 +1777,7 @@
         await closeLine();
       }
       log('Bus: ' + list.length + ' line(s), ' + b.stops + ' stops, ' + b.buses + ' bus(es)');
-      const todo = planLines(list, b.names, b.buses);
+      const todo = planLines(list, b.names, b.buses, b.depots);
       for (const n of todo.pause) if (!isPaused(n)) { if (!dry) await pauseLine(n); done.push('line ' + n + ': pause, not needed'); }
       if (todo.create) {
         log('Bus: setting up a new line');

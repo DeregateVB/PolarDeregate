@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0 (Dec 14 2026)
+- Recurring: a contract served by one of your own (not `PLA`) routes is left alone: no warning, no block on new contracts.
+- Bus: with two bus depots, a stop on no line is no longer added to the main line.
+
 ## 0.27.0
 - Advisor "check now" no longer lists surplus stock on the market (listings rarely sold and blocked building storage). Goods routes sell instead.
 

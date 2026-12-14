@@ -262,6 +262,13 @@ test('bus line plan: all lines checked, surplus paused, every stop served', () =
   assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
 });
 
+test('second depot keeps loose stops; own routes count as handled', () => {
+  const line = [{ number: 1, name: 'PLA', paused: false, stops: ['A', 'B'] }];
+  assert.deepStrictEqual(PLAN.planLines(line, ['A', 'B', 'C'], 1, 2).keep, [{ number: 1, stops: ['A', 'B'] }]);
+  assert.strictEqual(PLAN.byHand({ name: 'Heavy run', paused: false }), true);
+  assert.strictEqual(PLAN.byHand({ name: 'PLA Moers', paused: false }), false);
+});
+
 test('bus stops are ordered along the street map, not by the game lap time', () => {
   const at = (name, lon, lat) => ({ name, lon, lat });
   // the order the old lap-time swapping produced on Dec 13: south, then back north (a zigzag)
