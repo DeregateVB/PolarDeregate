@@ -2,6 +2,7 @@
 
 ## 0.28.0 (Dec 14 2026)
 - Recurring: a contract served by one of your own (not `PLA`) routes is left alone: no warning, no block on new contracts.
+- Routes: a factory already covered by one source is not fed from a second one; a route's vehicle need uses its trucks' real load (semi 27 t).
 - Recurring: offers in other units (containers, TEU) no longer stop the check.
 - Bus: with two bus depots, a stop on no line is no longer added to the main line.
 

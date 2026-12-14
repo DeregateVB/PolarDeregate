@@ -409,8 +409,8 @@
     return m ? { price: +m[1].replace(/,/g, ''), demand: +m[2] } : null;
   };
   // EUR a day this route earns with a buyer: what it can move (production or vehicles, the smaller) minus driving
-  function worth(buyer, lap, vehicles, unit, perHour) {
-    const size = CARGO[unit].size, moved = Math.min(perHour, vehicles * size * 60 / lap) * 24;
+  function worth(buyer, lap, vehicles, unit, perHour, size = CARGO[unit].size) {
+    const moved = Math.min(perHour, vehicles * size * 60 / lap) * 24;
     return { eur: moved * buyer.price - moved / size * 2 * buyer.km * WATCH.detour * WATCH.costPerKm[unit], moved: moved / 24 };
   }
   // the buyer the route uses now (matched on name, price and demand) against the others in the list
@@ -461,6 +461,7 @@
   // ---------------- route manager (pure, unit-tested): where should each building's goods go?
   const GOODS = { Gravel: 't', Sand: 't', Limestone: 't', Concrete: 't', Grain: 't', Cement: 't', Flour: 'pallets' };
   const HAULER = { t: 'Stoltra Kiesel', pallets: 'Stoltra Cityliner' };
+  const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15 };
   const ROUTING = { everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 2, tries: 3, holdHours: 6 };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
   // the inputs and the recipe cost. price(good) = best price a buyer pays today.
@@ -476,11 +477,13 @@
       return { name: b.name, feed: gain >= ROUTING.minGain, gain, why: gain >= ROUTING.minGain ? 'processing earns about EUR ' + gain.toFixed(0) + '/day more than selling the inputs' : 'selling the inputs directly is as good or better' };
     });
   }
+  // does the factory still lack any of these goods, after what earlier routes bring?
+  const needs = (f, goods, got) => f.recipe.inputs.some(i => goods.some(g => g.good === i.good) && (got[f.name + i.good] || 0) < i.perHour - 0.05);
   // what a buyer pays on average for a load of these goods (a good it does not buy counts as nothing)
   const mixPrice = (prices, goods) => goods.reduce((n, g) => n + g.perHour * (prices[g.good] || 0), 0) / goods.reduce((n, g) => n + g.perHour, 0);
   const rateOf = goods => goods.reduce((n, g) => n + g.perHour, 0);
-  const valueOf = (buyer, goods, lap, vehicles) => worth({ price: mixPrice(buyer.prices, goods), km: buyer.km }, lap, vehicles, goods[0].unit, rateOf(goods)).eur;
-  const vehiclesFor = (goods, lap) => Math.min(ROUTING.maxVehicles, Math.ceil(rateOf(goods) * lap / (60 * CARGO[goods[0].unit].size) - 0.05));
+  const valueOf = (buyer, goods, lap, vehicles, size) => worth({ price: mixPrice(buyer.prices, goods), km: buyer.km }, lap, vehicles, goods[0].unit, rateOf(goods), size).eur;
+  const vehiclesFor = (goods, lap, size = CARGO[goods[0].unit].size) => Math.min(ROUTING.maxVehicles, Math.ceil(rateOf(goods) * lap / (60 * size) - 0.05));
   // most promising buyers first, with the lap guessed from the distance (the editor then gives the real one)
   function shortlist(buyers, goods, from, lap, vehicles) {
     const est = b => valueOf(b, goods, Math.max(10, lap + 2 * (b.km - from) * ROUTING.minPerKm), vehicles);
@@ -854,7 +857,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, needs, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2130,12 +2133,15 @@
     const depots = route ? [route.depot] : job.depots;
     // another tipper on this route no longer earns on jobs: count that against it, from the bulk offers really seen
     const spareDay = unit === 't' ? bulkValue(bulkPool(), 0).perDay : 0;
-    const net = (b, lap, n) => valueOf(b, goods, lap, n) - Math.max(0, n - 1) * spareDay;
+    let size = CARGO[unit].size;   // of the trucks on the route: a semi carries far more than a rigid
+    const net = (b, lap, n) => valueOf(b, goods, lap, n, size) - Math.max(0, n - 1) * spareDay;
     for (const depot of depots) {
       try {
         await openEditor(route ? route.number : null);
         if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
         const free = await haulers(unit), have = route ? route.vehicles : 0;
+        const on = (await editorTrucks()).filter(t => t.checked && LOAD[t.model]);
+        if (route && on.length) size = on.reduce((n, t) => n + LOAD[t.model], 0) / on.length;
         if (!route && !free.length && !dry) continue;
         if (!route && free.length) await tick([free[0].id]);   // the lap shown depends on the vehicle
         let current = null, lapNow = 0;
@@ -2175,13 +2181,13 @@
             const row = await openStop(stopRows().length - 1), shown = PARSE.sellPrice(row().innerText, goods[0].good);
             need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
           }
-          const lap = need(editorLap(), 'lap not readable'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap), have + free.length), dry && !route ? 1 : 0);
+          const lap = need(editorLap(), 'lap not readable'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
         const stay = route && oldSupply.join() === supply.join() ? seen[0] : null;   // same factories: compare with today
         const before = stay ? net(now, lapNow, have) : 0;
-        if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + current.prices[goods[0].good].toFixed(2) + '), carries ' + Math.min(rateOf(goods), have * CARGO[unit].size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
+        if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + current.prices[goods[0].good].toFixed(2) + '), carries ' + Math.min(rateOf(goods), have * size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
         if (route && Date.now() - (load('switched', {})[route.number] || 0) < ROUTING.holdHours * 36e5) return label + ': changed recently, waiting';
         if (!route && (!best.vehicles || best.eur <= 0)) return name + ': no profitable route';
         job.taken.push(best.b);
@@ -2244,7 +2250,7 @@
       }
       // factories first: nothing is fed before the factory's own goods have a way out
       const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length);
-      const fed = [], taken = [];
+      const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
       for (const b of ordered) {
         const own = mine.find(m => m.stops[0].name === b.name), outputs = b.recipe.outputs;
         const goods = outputs.filter(o => o.unit === outputs[0].unit);
@@ -2255,10 +2261,11 @@
           notes.push('Route ' + own.r.number + (dry ? ': would resume' : ': resumed'));
           if (!dry) own.r.paused = false;
         }
-        const supply = fed.filter(f => f.recipe.inputs.some(i => goods.some(g => g.good === i.good))).map(f => f.name);
+        const takers = fed.filter(f => needs(f, goods, got)), supply = takers.map(f => f.name);
         const note = await fixRoute({ name: b.name, names, goods, supply, route: own ? own.r : null, stops: own && own.stops, near: b.near, taken, depots }, dry);
         notes.push(note);
         const served = !!own || /^(would )?set /.test(note);
+        if (served) for (const f of takers) for (const g of goods) got[f.name + g.good] = (got[f.name + g.good] || 0) + g.perHour;
         if (served && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
         await toRouteList();
       }
