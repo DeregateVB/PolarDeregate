@@ -1138,6 +1138,8 @@
   // ---------------------------------------------------------------- truck service (part of the jobs button)
   // Below S.serviceBelow a truck gets no more jobs, drives home and is serviced there. Route trucks are serviced between laps.
   let serviceAt = 0, serviceNote = '';
+  // every parked vehicle is on screen (a depot may hold only ones we don't service, e.g. a reefer)
+  const listedAll = t => { const m = String(t).match(/Vehicles\s+(\d+)\/\d+/); return !!m && (String(t).match(/ #\d+$/gm) || []).length >= +m[1]; };
   const depotButtons = () => [...panel().querySelectorAll('button')];
   async function readFleet() {
     await buildingsList();
@@ -1145,7 +1147,7 @@
     for (const m of panel().innerText.matchAll(/^Depot (\d+) · level/gm)) {
       await buildingsList();
       need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + m[1] + ' ·'))), 'cannot open depot ' + m[1]);
-      need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.fleet(panel().innerText).length), 'depot ' + m[1] + ' vehicles not readable');
+      need(await waitFor(() => panel() && panelButton(/^All depots$/) && listedAll(panel().innerText)), 'depot ' + m[1] + ' vehicles not readable');
       list.push(...PARSE.fleet(panel().innerText).map(t => ({ ...t, depot: +m[1] })));
     }
     await buildingsList();
