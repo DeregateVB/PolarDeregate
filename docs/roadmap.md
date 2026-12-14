@@ -1,5 +1,8 @@
 # Roadmap
 
+## Dec 14 07:50: depots
+Depot 3 moved to the Erkrath hub; details and depot rules: `docs/locations.md` "Truck depots". Depot 5 (ready 08:14) stays unless hub C comes first.
+
 ## State at handoff, Dec 13 18:15 (read this first; everything below "Older notes" is history)
 **Script:** v0.25.1, moved to the user's own browser. Built-in browser: all buttons off, no scheduled tasks.
 **Company:** level 15, balance about EUR 11,200, open loans EUR 206,106 (EUR 3,092 interest a day), 20 trucks (9 tippers), 15 of 15 one-off contracts under way at 18:14, 8 recurring contracts.

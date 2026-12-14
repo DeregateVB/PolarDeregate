@@ -90,3 +90,20 @@ Verified: construction sites take gravel, sand, limestone (ports too: Kanalhafen
 
 ## Open idea
 Cluster quarries + concrete plant in one quarry patch (Kaarst: close to Duesseldorf, land ~2,500; check how many separate spots fit and buyer prices there). Quarry 1 can be moved until Dec 14 00:49 for the land price difference; stock moves with it.
+
+## Truck depots (researched Dec 14 2026, 07:45)
+**Rules** (game texts + live data): a depot "parks your vehicles and brings offers from around it"; open offers are capped by level + skills and refill every few minutes (only while someone is playing). Offer pickup and drop-off sites lie within about 30 km straight line of the depot (national recurring and a few outliers aside; seen on depots 1-4). Depots keep a minimum distance (refused at 1.6 km). Relocation: land price difference paid/refunded, until ~48 h after placing, not while being built or while a vehicle is out, only in licensed states. Level 1 parks vans only, level 2 adds box trucks (EUR 7,500, 6 h), 2 more slots and offers.
+**Relocate preview is free** (Relocate -> click map -> Cancel): land price and site counts within 30/60 min drive.
+
+| Spot (lon,lat) | industrial / retail / construction / warehouse within 30 min | land EUR |
+|---|---|---|
+| Erkrath hub A 6.938,51.235 | 3231 / 1612 / 781 / 758 | 2,537.50 |
+| Wuppertal east 7.1711,51.292 (old Depot 3) | 3874 / 1684 / 813 / 694 | 5,330 |
+| Hilden 6.93,51.18 | 4120 / 1930 / 1012 / 1120 | 6,262.50 |
+| Leverkusen 7.0,51.05 | 3766 / 1728 / 862 / 977 | 7,585 |
+| Neuss 6.69,51.19 | 3784 / 1530 / 903 / 835 | 10,175 |
+| Essen west 6.96,51.46 | 2627 / 1477 / 581 / 656 | 7,082.50 |
+| Kaarst hub C 6.643,51.247 | 2333 / 941 / 567 / 471 | 2,507.50 |
+
+**Conclusion:** every urban spot has far more sites than the offer cap needs, so choose by distance to the trucks (Depot 1, 2) and own buildings, then land price.
+**Network:** Depot 1 Duesseldorf (fixed), Depot 2 Bochum/Dortmund (fixed), Depot 3 **moved Dec 14 to hub A** (6.938,51.235, +EUR 2,792.50), Depot 4 Essen 7.016,51.455 (kept: 14 km from Depot 2, central Ruhr), Depot 5 Duisburg 6.757,51.435 (keep for now; reconsider Kaarst if hub C is built before its move window ends ~Dec 16).
