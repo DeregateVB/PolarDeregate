@@ -109,7 +109,7 @@ Cluster quarries + concrete plant in one quarry patch (Kaarst: close to Duesseld
 **Network:** Depot 1 Duesseldorf (fixed), Depot 2 Bochum/Dortmund (fixed), Depot 3 **moved Dec 14 to hub A** (6.938,51.235, +EUR 2,792.50), Depot 4 Essen 7.016,51.455 (kept: 14 km from Depot 2, central Ruhr), Depot 5 Duisburg 6.757,51.435 (keep for now; reconsider Kaarst if hub C is built before its move window ends ~Dec 16).
 
 ## Second bus network (surveyed Dec 14 2026, 07:55)
-**Bus depot 2 moved again Dec 14 17:10 to 6.808,51.2262 (line 2 corridor; land EUR 7,407.50). Earlier spot: Niederkassel 6.7474,51.2376** (+EUR 112.50; movable until Dec 16 04:02). Level 1 parks **minibuses only**; level 2 (EUR 6,000, 6 h, 7 slots) allows the solo bus.
+**Bus depot 2 at Niederkassel 6.7474,51.2376** (moved to 6.808,51.2262 and back on Dec 14) (+EUR 112.50; movable until Dec 16 04:02). Level 1 parks **minibuses only**; level 2 (EUR 6,000, 6 h, 7 slots) allows the solo bus.
 Stop previews (home / destination): Niederkassel 452/122, Oberkassel 477/70, Unterbilk 405/150, Graf-Adolf 209/338, BilkS (Suitbertusstr. 6.7775,51.2043) 334/158, Kirchfeld 349/140 (only 430 m from Unterbilk), Friedrichstadt 340/84, Duesseltal 420/60, Eller 364/83, Gerresheim 362/122, Grafenberg 310/199, Derendorf 354/100, Carlstadt 153/162, Pempelfort 75/128. Elsewhere no better: Cologne Ehrenfeld 407/220, Essen Ruettenscheid 340/159, Elberfeld 212/367.
 Depot land: Niederkassel 6,192.50, Oberkassel 8,950, BilkS 9,415, Unterbilk/Kirchfeld 15,000.
 **Planned line (nothing built):** Niederkassel - Oberkassel - Graf-Adolf - Friedrichstadt - Unterbilk - BilkS, depot at the Niederkassel end. Compare first with cheaper growth on line 2 (bus depot 1 has 2 free slots).

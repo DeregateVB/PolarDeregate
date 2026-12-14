@@ -4,7 +4,7 @@
 **Goal (user, Dec 14):** maximise production and buildings to make the most money. Building for that is asked for.
 **Script:** v0.27.0 (no market listing). Built-in browser tab "seed": jobs on, other buttons off.
 **Done today:** 5 recurring contracts with own routes 23-27 (see below), 2 articulated buses (line 2: 10 buses), 3 market listings withdrawn, Route 17 now Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide (with 10 t tipper #16, lap 24 min).
-**Building spots checked 17:10:** Bus depot 2 moved from Niederkassel to 6.808,51.2262 (300 m from stop Gerresheimer Strasse, EUR 1,215; movable until Dec 16 04:02). A line has exactly one bus depot, so depot 2 = a second line (line 3) over line 2's stops, starting at Gerresheimer Strasse. Level 2 (EUR 6,000, 6 h) allows solo buses, level 3 presumably articulated. Not yet tested: two lines sharing stops. All other movable buildings stay (Depot 3/4/5, Quarry 2, Farm, Mill, Concrete; movable to Dec 16).
+**Buildings checked 17:10:** all movable ones stay. Bus depot 2 is at Niederkassel 6.7474,51.2376 again (a 17:10 move to the line 2 corridor was based on an outdated demand figure and was undone at no cost; movable until Dec 16 04:02). Bus options and ranking: docs/economy.md "Bus options".
 **Open, in order:**
 1. Route 17: swap #16 for semi #36 (already set to Reserved; was still driving home at 16:57). Needs #36 idle at Depot 1. 10 t lap is 24.7 t/h against 33 t/h made, so do this first. It also drains the 200 t gravel backlog; no "Ship" needed.
 2. Build Quarry 3 at Kaarst 6.633,51.245 (preview OK: EUR 22,720, 8 h). Route it with tipper #16 once freed.
