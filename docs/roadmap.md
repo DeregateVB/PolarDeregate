@@ -154,3 +154,10 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - Not bought: box trailers (general offers are <= 18 pallets), more tippers, Depot 2 level 4 (bulk demand about 10 tipper loads at once, covered by 2 semis + 5 tippers).
 - Route 21 replaced by Route 22 (Depot 2, tipper #23). Pending: Route 18 swap semi #33 for tipper #18; Route 19 add tipper #20.
 - Script 0.26.0: the jobs button counts semis (weight 3 free tippers) and services them.
+
+## Dec 14 09:05: fleet after the swap (PC off from here)
+- Sold tipper #20 (EUR 11,254.80) and box truck #12 (EUR 6,567); bought semis #35, #36 with tipper trailers #3, #4. Balance about EUR 32,500, max loans taken by the user.
+- Depot 1 (13/13): box #5-#11, tipper #16 and #18, semis #33-#36. Trailers 4 of 6, all tipper.
+- Routes, all with a truck: 17 (#16), 18 (semi #33), 19 (#18), 20 (#11), 22 (Depot 2, #23). PLA Moers is paused (contracts ended).
+- Later: move Route 18 to a Depot 2 tipper so #33 takes bulk contracts (no Depot 2 tipper was idle). Trailers: box once flour outgrows a box truck; tank only if hauling milk beats the market; low-loader (needs Schwerzug) for logs/timber.
+- Jobs button is off in the built-in browser (stopped cleanly, nothing waiting). Scheduled reminder disabled.
