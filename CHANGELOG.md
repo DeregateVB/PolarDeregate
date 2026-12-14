@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.26.1 - 2026-12-14
+- Jobs: free semis are listed as "... + Trailer #n" and were not counted; now they are.
+
 ## 0.26.0 - 2026-12-14
 - Jobs: semi tractors (Norrig Zugpferd with tipper trailers) count for bulk jobs, each as three free tippers, and are serviced like the other trucks.
 
