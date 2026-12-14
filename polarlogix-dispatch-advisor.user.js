@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.28.1
+// @version      0.29.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.28.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.29.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -462,7 +462,7 @@
   const GOODS = { Gravel: 't', Sand: 't', Limestone: 't', Concrete: 't', Grain: 't', Cement: 't', Flour: 'pallets' };
   const HAULER = { t: 'Stoltra Kiesel', pallets: 'Stoltra Cityliner' };
   const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15 };
-  const ROUTING = { everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 2, tries: 3, holdHours: 6 };
+  const ROUTING = { everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 2, tries: 3, holdHours: 6, spareMin: 2000 };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
   // the inputs and the recipe cost. price(good) = best price a buyer pays today.
   function chains(buildings, price) {
@@ -477,8 +477,19 @@
       return { name: b.name, feed: gain >= ROUTING.minGain, gain, why: gain >= ROUTING.minGain ? 'processing earns about EUR ' + gain.toFixed(0) + '/day more than selling the inputs' : 'selling the inputs directly is as good or better' };
     });
   }
-  // does the factory still lack any of these goods, after what earlier routes bring?
-  const needs = (f, goods, got) => f.recipe.inputs.some(i => goods.some(g => g.good === i.good) && (got[f.name + i.good] || 0) < i.perHour - 0.05);
+  // share one source's hourly goods among the factories that still lack them; returns the ones it supplies
+  function allot(factories, goods, got) {
+    const left = {};
+    for (const g of goods) left[g.good] = (left[g.good] || 0) + g.perHour;
+    return factories.filter(f => {
+      let takes = false;
+      for (const i of f.recipe.inputs) {
+        const k = f.name + i.good, q = Math.min(left[i.good] || 0, i.perHour - (got[k] || 0));
+        if (q > 0.05) { got[k] = (got[k] || 0) + q; left[i.good] -= q; takes = true; }
+      }
+      return takes;
+    });
+  }
   // what a buyer pays on average for a load of these goods (a good it does not buy counts as nothing)
   const mixPrice = (prices, goods) => goods.reduce((n, g) => n + g.perHour * (prices[g.good] || 0), 0) / goods.reduce((n, g) => n + g.perHour, 0);
   const rateOf = goods => goods.reduce((n, g) => n + g.perHour, 0);
@@ -857,7 +868,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, needs, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2134,7 +2145,7 @@
     const { name, goods, supply, route } = job, unit = goods[0].unit, label = route ? 'Route ' + route.number : name;
     const depots = route ? [route.depot] : job.depots;
     // another tipper on this route no longer earns on jobs: count that against it, from the bulk offers really seen
-    const spareDay = unit === 't' ? bulkValue(bulkPool(), 0).perDay : 0;
+    const spareDay = Math.max(ROUTING.spareMin, unit === 't' ? bulkValue(bulkPool(), 0).perDay : 0);
     let size = CARGO[unit].size;   // of the trucks on the route: a semi carries far more than a rigid
     const net = (b, lap, n) => valueOf(b, goods, lap, n, size) - Math.max(0, n - 1) * spareDay;
     for (const depot of depots) {
@@ -2244,15 +2255,20 @@
         for (const c of plan) notes.push(c.name + ': ' + c.why);
       }
       await toRouteList();
-      const mine = [], foreign = new Set();
+      const mine = [], foreign = new Set(), byHandFeeds = [];
       for (const r of routes.filter(r => r.stops.some(x => names.includes(x)))) {
         const stops = await stopsOf(r.number);
         if (manageable(stops, names) && !fresh) mine.push({ r, stops });
-        else if (!fresh) { r.stops.forEach(x => foreign.add(x)); notes.push('Route ' + r.number + ': not a simple goods route, left alone'); }
+        else if (!fresh) { r.stops.forEach(x => foreign.add(x)); byHandFeeds.push(r.stops); notes.push('Route ' + r.number + ': not a simple goods route, left alone'); }
       }
       // factories first: nothing is fed before the factory's own goods have a way out
-      const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length);
+      const feeds = b => { const m = mine.find(x => x.stops[0].name === b.name); return m && m.stops.length > 2 ? 1 : 0; };
+      const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length || feeds(b) - feeds(a));
       const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
+      for (const stops of byHandFeeds) {
+        const src = buildings.find(b => b.name === stops[0]);
+        if (src) allot(buildings.filter(b => b !== src && stops.includes(b.name)), src.recipe.outputs, got);
+      }
       for (const b of ordered) {
         const own = mine.find(m => m.stops[0].name === b.name), outputs = b.recipe.outputs;
         const goods = outputs.filter(o => o.unit === outputs[0].unit);
@@ -2263,11 +2279,11 @@
           notes.push('Route ' + own.r.number + (dry ? ': would resume' : ': resumed'));
           if (!dry) own.r.paused = false;
         }
-        const takers = fed.filter(f => needs(f, goods, got)), supply = takers.map(f => f.name);
+        const before = { ...got }, supply = allot(fed, goods, got).map(f => f.name);
         const note = await fixRoute({ name: b.name, names, goods, supply, route: own ? own.r : null, stops: own && own.stops, near: b.near, taken, depots }, dry);
         notes.push(note);
         const served = !!own || /^(would )?set /.test(note);
-        if (served) for (const f of takers) for (const g of goods) got[f.name + g.good] = (got[f.name + g.good] || 0) + g.perHour;
+        if (!served) { for (const k in got) delete got[k]; Object.assign(got, before); }   // nothing drives: nothing was brought
         if (served && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
         await toRouteList();
       }

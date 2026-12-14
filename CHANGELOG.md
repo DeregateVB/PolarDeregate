@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.29.0 (Dec 14 2026)
+- Routes: each source's output is shared out once among factories (two plants, two quarries); hand-made routes (farm to mill) count as supply; an extra truck must add at least EUR 2,000 a day.
+
 ## 0.28.1 (Dec 14 2026)
 - Truck service: a depot with only a reefer no longer stops the check.
 - Routes: a factory already covered by one source is not fed from a second one; a route's vehicle need uses its trucks' real load (semi 27 t).

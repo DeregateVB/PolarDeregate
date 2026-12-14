@@ -267,13 +267,15 @@ test('bus line plan: all lines checked, surplus paused, every stop served', () =
   assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
 });
 
-test('routes: a covered factory is not fed twice, and a semi counts as 27 t', () => {
-  const f = { name: 'C', recipe: { inputs: [{ good: 'gravel', perHour: 14.4 }] } };
-  const g = [{ good: 'gravel', unit: 't', perHour: 33 }];
-  assert.strictEqual(PLAN.needs(f, g, {}), true);
-  assert.strictEqual(PLAN.needs(f, g, { Cgravel: 20 }), false);
-  assert.strictEqual(PLAN.vehiclesFor(g, 35), 2);
-  assert.strictEqual(PLAN.vehiclesFor(g, 35, 27), 1);
+test('routes: each source is shared out once, and a semi counts as 27 t', () => {
+  const plant = name => ({ name, recipe: { inputs: [{ good: 'gravel', perHour: 14.4 }, { good: 'sand', perHour: 9.6 }] } });
+  const g = (gravel, sand) => [{ good: 'gravel', unit: 't', perHour: gravel }, ...(sand ? [{ good: 'sand', unit: 't', perHour: sand }] : [])];
+  const got = {}, two = [plant('A'), plant('B')];
+  assert.deepStrictEqual(PLAN.allot(two, g(20, 13.3), got).map(f => f.name), ['A', 'B']);   // A in full, B the rest
+  assert.deepStrictEqual(PLAN.allot(two, g(32.6), got).map(f => f.name), ['B']);            // only B still lacks gravel
+  assert.deepStrictEqual(PLAN.allot(two, g(32.6), got), []);
+  assert.strictEqual(PLAN.vehiclesFor(g(33), 35), 2);
+  assert.strictEqual(PLAN.vehiclesFor(g(33), 35, 27), 1);
 });
 
 test('second depot keeps loose stops; own routes count as handled', () => {
