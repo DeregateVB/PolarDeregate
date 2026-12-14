@@ -254,3 +254,7 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 ## Dec 14 17:30
 - Recurring offers can be in TEU (containers): "9 TEU per 24 h · Container €117.57 for 1 TEU". We cannot carry them.
 - A bus line belongs to exactly one bus depot (line editor select). Passenger reputation unlocks: Gelenkbus 40, Reisebus 55, Doppelstock 65 (Doppelstock also level 17).
+
+## Dec 14: goods routes, what works
+- Rates: Q1 33 t/h (20 gravel + 13.3 sand), Q2 32.6 gravel, farm 40 grain, mill 30 grain -> 24 pallets, concrete 14.4 gravel + 9.6 sand -> 24 t. A 10 t tipper with a 24 min lap carries only ~25 t/h; a 27 t semi with 34 min ~47 t/h.
+- A Supply stop for a factory another route already covers only lengthens the lap and starves the source.

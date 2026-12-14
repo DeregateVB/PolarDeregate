@@ -96,3 +96,5 @@ Both show under "Done by this check". Only on "check now".
 **Ideas, not asked yet:** other chains (farm, concrete, forestry), projects and market, payback with measured building profit, acting on advice (needs user permission).
 
 **v0.28.0 (Dec 14):** recurring leaves contracts with the user's own active route alone; with 2 bus depots the bus button no longer pulls unassigned stops into line 2 (so a second line can be prepared).
+
+**Goods routes, rules as of v0.29.0 (Dec 14):** each source's hourly output is shared once among factories that pay to feed (several quarries and plants); hand-made routes such as farm -> mill count as supply; vehicle need uses the truck's real load (tipper 10 t, box 15 pallets, semi 27 t); an extra truck must add at least EUR 2,000/day; a route changed by the script is held 6 h. Not covered: new routes and added trucks only use rigid tippers/box trucks (put a semi on by hand), trucks are never removed, surplus grain on the farm -> mill route is not sold.
