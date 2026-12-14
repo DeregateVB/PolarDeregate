@@ -139,3 +139,11 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - Next measurement (from Dec 14): a full day of line 2 (fares, lost riders, peak waiting, satisfaction), then decide: 7th bus (15,000), bus depot level 3 (12,000, +2 places), second line / more stops (15,000 each).
 - Calculation to improve: marginal fare per extra bus and per stop (compare days before and after one change at a time).
 - Open script ideas: bus button choosing buses per band from waiting and lost riders; jobs button trailers.
+
+## Dec 14 08:45: production goods routes (built by hand)
+- All five production buildings already stood at their planned hubs; nothing was moved.
+- Quarry 1 recipe: Aggregate mix (6 t gravel + 4 t sand).
+- Routes (Depot 1): 17 Quarry 1 -> Concrete plant 1 (#16); 18 Farm 1 grain -> Mill 1 (semi #33 + tipper trailer #1); 19 Quarry 2 -> Wuelfrath site (tipper #18, to add); 20 Mill 1 -> Penny (box #11); 21 Concrete plant 1 -> Erkrath site (tipper #20, to add).
+- Route settings: wait for half a load, never pause, sell routes leave when buyers take anything. Route trucks #11, #18, #20 are "Reserved".
+- Collect stops must name the goods ("Only these goods"), else stray stock is loaded and written off.
+- Open script bug: the routes button says "lap not readable"; keep it off until fixed. Jobs log: "Service: depot 3 vehicles not readable" (empty depot).
