@@ -147,3 +147,10 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - Route settings: wait for half a load, never pause, sell routes leave when buyers take anything. Route trucks #11, #18, #20 are "Reserved".
 - Collect stops must name the goods ("Only these goods"), else stray stock is loaded and written off.
 - Open script bug: the routes button says "lap not readable"; keep it off until fixed. Jobs log: "Service: depot 3 vehicles not readable" (empty depot).
+
+## Dec 14 08:50: semis (user: buy what pays off)
+- Bought Norrig Zugpferd #34 + tipper trailer #2 (EUR 15,000) into Depot 1; coupled. Depot 1 now 13/13, semis #33 and #34, 2 of 6 trailer spaces.
+- Why tipper semis: most bulk offers seen are 20-40 t; 27 t in one truck for 15,000 vs three tippers 36,000; 0.85 vs 1.95 EUR/km.
+- Not bought: box trailers (general offers are <= 18 pallets), more tippers, Depot 2 level 4 (bulk demand about 10 tipper loads at once, covered by 2 semis + 5 tippers).
+- Route 21 replaced by Route 22 (Depot 2, tipper #23). Pending: Route 18 swap semi #33 for tipper #18; Route 19 add tipper #20.
+- Script 0.26.0: the jobs button counts semis (weight 3 free tippers) and services them.
