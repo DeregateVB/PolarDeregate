@@ -128,6 +128,11 @@ test('running contract with an unknown countdown is still read, as ending now', 
   assert.strictEqual(r.endsMin, 0);
 });
 
+test('a container offer is read, not an error', () => {
+  const r = PARSE.recurring('9 TEU per 24 h · Container\n€117.57 for 1 TEU\nLOCAL\nIndustrial site near Schwelm → Warehouse near Wuppertal\n10 periods of 24 h · 17.0 km\nExpires in 4 hours');
+  assert.deepStrictEqual([r.units, r.unit, r.cargo, r.periods], [9, 'TEU', 'Container', 10]);
+});
+
 test('broken recurring text is null, never a half result', () => {
   assert.strictEqual(PARSE.recurring('75 pallets per 24 h · General cargo\nsomething new'), null);
   assert.deepStrictEqual(PARSE.count('CONTRACT OFFERS 8 / 15'), { shown: 8, total: 15 });

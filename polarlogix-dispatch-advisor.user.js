@@ -111,12 +111,12 @@
   // a recurring offer or running contract, from the list item's text WITH line breaks
   PARSE.recurring = function (text) {
     const L = lines(text), all = L.join(' \n ');
-    const head = L.map(l => l.match(/^(\d+) (pallets?|t) per 24 h · (.+)$/)).find(Boolean);
+    const head = L.map(l => l.match(/^(\d+) (\S+) per 24 h · (.+)$/)).find(Boolean);   // any unit: containers count in TEU
     const pay = all.match(/€\s*([\d,]+(?:\.\d+)?) for 1 /);
     const route = L.find(l => l.includes(' → '));
     if (!head || !pay || !route || route.split(' → ').length !== 2) return null;
     const [from, to] = route.split(' → ');
-    const r = { units: +head[1], unit: head[2].startsWith('pallet') ? 'pallets' : 't', cargo: head[3], unitPay: parseFloat(pay[1].replace(/,/g, '')), from, to, pair: from + ' → ' + to };
+    const r = { units: +head[1], unit: head[2].startsWith('pallet') ? 'pallets' : head[2], cargo: head[3], unitPay: parseFloat(pay[1].replace(/,/g, '')), from, to, pair: from + ' → ' + to };
     const run = all.match(/Period (\d+) of (\d+)/);
     // the countdown may be worded differently around a period change: unknown counts as "ending now"
     const left = all.match(/ends in (\d+) (second|minute|hour|day)/);

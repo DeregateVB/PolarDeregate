@@ -2,6 +2,7 @@
 
 ## 0.28.0 (Dec 14 2026)
 - Recurring: a contract served by one of your own (not `PLA`) routes is left alone: no warning, no block on new contracts.
+- Recurring: offers in other units (containers, TEU) no longer stop the check.
 - Bus: with two bus depots, a stop on no line is no longer added to the main line.
 
 ## 0.27.0
