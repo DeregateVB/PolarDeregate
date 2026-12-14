@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.28.0 (Dec 14 2026)
-- Recurring: a contract served by one of your own (not `PLA`) routes is left alone: no warning, no block on new contracts.
+## 0.28.1 (Dec 14 2026)
 - Truck service: a depot with only a reefer no longer stops the check.
 - Routes: a factory already covered by one source is not fed from a second one; a route's vehicle need uses its trucks' real load (semi 27 t).
+
+## 0.28.0 (Dec 14 2026)
+- Recurring: a contract served by one of your own (not `PLA`) routes is left alone: no warning, no block on new contracts.
 - Recurring: offers in other units (containers, TEU) no longer stop the check.
 - Bus: with two bus depots, a stop on no line is no longer added to the main line.
 
