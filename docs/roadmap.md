@@ -1,5 +1,14 @@
 # Roadmap
 
+## Dec 16 2026, 20:30: production truck overhaul (by hand, built-in browser; script not touched)
+- Depot 6 moved Cologne -> near Leverkusen (7.00, 51.03): reach 4,550 industrial / 1,984 retail / 955 construction (was 3,401 / 1,666 / 821), land EUR 6,342 (refund EUR 7,792). Other buildings stay.
+- Bought into Depot 3: semis #57, #58 (tipper trailers #14, #15), box #59, Schwerzug #60 (low-loader #16). EUR 58,500.
+- New routes, all Depot 3, loops that skip the depot: 35 Farm 2 -> Mill 2 (#57, lap 25 min); 36 Mill 2 flour -> Edeka Kuhland EUR 23.23 (#59, lap 26 min); 37 Quarry 4 gravel -> Delhoven site EUR 14.53 (#58, lap 29 min); 38 Forestry 1 -> Sawmill 1 -> Hilden timber EUR 29.18 (#60, lap 1 h 24, second rig next to route 34 / #50).
+- Production trucks set to Reserved (jobs/recurring never take them): #11, #16, #18, #23, #33, #36, #50, #51, #57, #58, #59, #60.
+- Dead until a skill is learned: Dairy 1 (needs Farm skill Dairy herd, deep in tree), Cement works (needs Quarry skill Limestone face). Farms 3 and 4 have surplus grain and no mill (Mill 1 and 2 are fed by Farm 1 and 2); a Mill 3 near them would use it.
+- Pending: Sawmill 2 ready 21:38 -> route Forestry 2 -> Sawmill 2 -> buyer with a second Schwerzug + low-loader (Depot 3 has exactly 1 trailer space left); scheduled follow-up set. Warehouse 1 ready 23:39.
+- Idle but kept: reefers #54-56 (Depot 5), tipper trailer #10 (Depot 2, no tractor).
+
 ## CURRENT STATE: Dec 14 2026, 17:52 (read this first; older sections below are history)
 **Goal (user, Dec 14):** maximise production and buildings to make the most money.
 **Script:** v0.29.0. Handed to the user's OWN browser; all buttons in the built-in browser are OFF. No scheduled tasks.
