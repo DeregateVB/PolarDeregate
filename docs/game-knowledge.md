@@ -265,3 +265,8 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - Loading/unloading takes 5 min + 20 s per unit, which dominates laps. 35 t low-loader, logs in and timber out: lap about 63 min; 27 t semi on a 1.7 km grain shuttle: about 25 min.
 - Route editor: "Return to the depot after each lap" is checked by default (uncheck for a loop); "If there is nothing to carry" pause select has "Never". Reserved vehicles still drive routes but get no contracts or recurring jobs.
 - Dairy 1 and the Cement works stand still until a Farm gets Dairy herd and a Quarry gets Limestone face (deep skill nodes).
+
+## Dec 16, live test of 0.31.x
+- The Fleet page loads by hand but not inside the script (statistics load late): Reserved is read and set on each vehicle's page (/play/fleet/<id>, button "Reserved" with aria-checked), reached from the depot panel link.
+- An opened sell stop sometimes shows the price list without our good at first; closing and opening the stop again fixes it.
+- Coupling: in the depot panel, "Couple trailer" on an uncoupled tractor row shows buttons "Trailer #N · X t" inside that row.

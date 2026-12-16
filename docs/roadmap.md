@@ -1,5 +1,13 @@
 # Roadmap
 
+## Dec 16 2026, 21:25: script 0.31.6 tested live (built-in browser tab "seed", routes button ON, other buttons off)
+- Full routes pass takes about 1.5 min (no click pauses). Last pass clean: routes 19, 29, 37 keep their buyers; no errors. Remaining notes are structural: Forestry 2 has no buyer for Logs until Sawmill 2 (ready 21:38) and no depot has room for a Schwerzug + trailer (Depot 3 trailers 4/4); Farm 3 and 4 have grain but no mill or buyer.
+- Script bought a Schwerzug + Low-loader at Depot 3 by itself (EUR 21,000, guards worked); I coupled them by hand (#61 + trailer #17) because coupling was fixed only afterwards (0.31.4). They are idle, waiting for Forestry 2 -> Sawmill 2.
+- Reserved is set through each vehicle's own page (0.31.5); the Fleet table never loads inside the script. Done vehicles are in localStorage 'reservedOk'.
+- My own scheduled follow-up (Sawmill 2 route and rig) was deleted: the script now does this on its next pass.
+- The user's own Tampermonkey copy must get 0.31.6 and must not run at the same time as the built-in browser.
+- Next: after 21:38 let a pass run: it should build the Forestry 2 -> Sawmill 2 chain with #61 + #17; then read the journal. Not done: pairing tractor/trailer from shop tiers and bodies for new vehicle classes.
+
 ## Dec 16 2026, 20:30: production truck overhaul (by hand, built-in browser; script not touched)
 - Depot 6 moved Cologne -> near Leverkusen (7.00, 51.03): reach 4,550 industrial / 1,984 retail / 955 construction (was 3,401 / 1,666 / 821), land EUR 6,342 (refund EUR 7,792). Other buildings stay.
 - Bought into Depot 3: semis #57, #58 (tipper trailers #14, #15), box #59, Schwerzug #60 (low-loader #16). EUR 58,500.
