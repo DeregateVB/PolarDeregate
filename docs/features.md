@@ -10,7 +10,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 - Both windows move by their title line (0.19.0), are kept on screen, and remember their place (`plaAdvisor.boxPos`, `advicePos`); double-click the title to reset.
 - Every action shows in the log within seconds. Silence after a press is a bug.
 - Keeps working in a background tab. Runs in one tab only.
-- Never: terminate, sell, buy, upgrade, demolish, relocate, spend coins, send goods (the `forbidden` check blocks these clicks).
+- Never: terminate, sell, upgrade, demolish, relocate, spend coins, send goods (the `forbidden` check blocks these clicks). Buying: only the routes button buys vehicles and trailers for production routes (v0.30.0, user Dec 16), through its own narrow `buyClick`/`allowedBuy` guard; nothing else ever buys or builds.
 
 ## Jobs (button)
 **Intention:** the player is short of cash and contracts are the main income, so no truck should stand idle.
@@ -98,3 +98,12 @@ Both show under "Done by this check". Only on "check now".
 **v0.28.0 (Dec 14):** recurring leaves contracts with the user's own active route alone; with 2 bus depots the bus button no longer pulls unassigned stops into line 2 (so a second line can be prepared).
 
 **Goods routes, rules as of v0.29.0 (Dec 14):** each source's hourly output is shared once among factories that pay to feed (several quarries and plants); hand-made routes such as farm -> mill count as supply; vehicle need uses the truck's real load (tipper 10 t, box 15 pallets, semi 27 t); an extra truck must add at least EUR 2,000/day; a route changed by the script is held 6 h. Not covered: new routes and added trucks only use rigid tippers/box trucks (put a semi on by hand), trucks are never removed, surplus grain on the farm -> mill route is not sold.
+
+**Goods routes, rules as of v0.30.0 (Dec 16, user: "overhaul the routes script so it does the production-truck overhaul automatically"):**
+- Rigs (`RIGS`): tipper (Norrig Zugpferd + Norrig Tipper trailer, 27 t, EUR 15,000) for Gravel, Sand, Limestone, Concrete, Grain, Cement (an existing Stoltra Kiesel also counts); box (Stoltra Cityliner, 15 pallets, EUR 7,500) for Flour; heavy (Grubner Schwerzug + Low-loader, 35 t, EUR 21,000) for Logs and Timber.
+- Shapes: **sell** (source -> factories -> one buyer, as before); **feed** (source -> factory only, when the factory takes at least 74 % of the source's output); **chain** (source Collect -> factory Supply+Collect -> buyer of the product; when input and product are both heavy, e.g. Forestry N -> Sawmill N, same number first; the sawmill then gets no route of its own). Hand-made feed and chain routes are recognised (`shapeOfStops`) and only get more rigs (`topUp`), never re-routed.
+- New routes: loop without depot return, empty-lap pause "Never", named "Goods <building>"; the lap is read from the editor.
+- Reserved: every vehicle on a managed route is set to Reserved on its vehicle page (no contracts, no recurring), up to 6 per check.
+- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 3 days >= price, cash after purchase >= EUR 150,000, max 2 per check, max 4 per 24 h), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
+- **Untested live** (written from the Dec 16 hand run): `fixLoop`, `topUp`, `reserveNums`, `buyRig`, `coupleTrailers`, `noReturn`. Anything unexpected throws and the button stops with a warning. `fixtures/depot-info.txt` and `fixtures/shop.txt` are rebuilt from what was read by hand; re-capture them on first use.
+- Dead for now: Dairy 1 (needs a Farm with Dairy herd) and the Cement works (needs a Quarry with Limestone face): no route is made for them.

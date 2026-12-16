@@ -1,0 +1,8 @@
+Depot 3 · level 2
+Vehicles 5/8
+Parks: Van (3.5 t), Box truck (7.5 t), Rigid truck (18 t), Semi tractor (40 t)
+Trailers 3/4
+Norrig Zugpferd #57
+No trailer: it cannot be dispatched
+Couple trailer
+Buy vehicle

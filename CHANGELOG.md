@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.0 (Dec 16 2026)
+- Routes (user, Dec 16: "overhaul the routes script to do this in an optimal way automatically"): the routes button now builds and keeps what was done by hand: rigs for every production good (tipper semi 27 t, box truck, heavy Schwerzug + low-loader 35 t for logs and timber), feed loops (farm -> mill, no buyer) and chain loops (forestry -> sawmill -> buyer of the timber, the sawmill gets no route of its own), new routes without depot return and with "Never" pause, vehicles on managed routes set to Reserved, and missing rigs bought within limits (payback up to 3 days, cash stays over EUR 150,000, 2 per check, 4 a day), coupled to a trailer, and the routes finished by a second check 2 minutes later. Untested live: press the routes button once in your own browser and read the log.
+
 ## 0.29.0 (Dec 14 2026)
 - Routes: each source's output is shared out once among factories (two plants, two quarries); hand-made routes (farm to mill) count as supply; an extra truck must add at least EUR 2,000 a day.
 

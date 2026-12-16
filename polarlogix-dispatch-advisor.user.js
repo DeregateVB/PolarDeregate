@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.29.0
+// @version      0.30.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.29.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.30.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -458,11 +458,44 @@
     for (let k = i + 1; i >= 0 && k < L.length && !/^vehicles$/i.test(L[k]); k++) { const m = L[k].match(/^\d+\. (.+)$/); if (m) found.push({ name: m[1], action: L[k + 1] || '' }); }
     return found;
   };
+  // the vehicles of an opened route row: "Norrig Zugpferd #57" under VEHICLES
+  PARSE.routeVehicles = function (text) {
+    const L = lines(text), i = L.findIndex(l => /^vehicles$/i.test(l)), found = [];
+    for (let k = i + 1; i >= 0 && k < L.length && !/^(Edit|Statistics)$/.test(L[k]); k++) { const m = L[k].match(/^(.+?) #(\d+)$/); if (m) found.push({ model: m[1], num: +m[2] }); }
+    return found;
+  };
+  // an opened depot: vehicle places, trailer spaces, what it parks, and the link to its vehicle shop is read from the page
+  PARSE.depotInfo = function (text) {
+    const L = lines(text), v = L.map(l => l.match(/^Vehicles (\d+)\/(\d+)$/)).find(Boolean), t = L.map(l => l.match(/^Trailers (\d+)\/(\d+)$/)).find(Boolean), p = L.find(l => /^Parks: /.test(l));
+    if (!v || !p) return null;
+    return { used: +v[1], places: +v[2], free: +v[2] - +v[1], trailers: t ? +t[2] - +t[1] : 0, parks: p.replace(/^Parks: /, '').split(', ').map(x => x.replace(/ \(.*\)$/, '')) };
+  };
+  // the vehicle shop of one depot: free places and trailer spaces, and what each model costs
+  PARSE.shop = function (text) {
+    const L = lines(text), count = re => { const i = L.findIndex(l => re.test(l)), m = i >= 0 && String(L[i + 1]).match(/^(\d+) of (\d+)$/); return m ? { used: +m[1], places: +m[2] } : null; };
+    const slots = count(/^VEHICLE SLOTS$/i), spaces = count(/^TRAILER SPACES$/i), models = [], make = /^(Velmar|Stoltra|Norrig|Grubner) [^#]+$/;
+    for (let i = 0; i < L.length; i++) {
+      if (!make.test(L[i])) continue;
+      for (let k = 1; k <= 5 && i + k < L.length && !make.test(L[i + k]); k++) { const m = L[i + k].match(/^€([\d,]+\.\d\d)$/); if (m) { models.push({ name: L[i], price: parseFloat(m[1].replace(/,/g, '')) }); break; } }
+    }
+    return slots ? { slots, spaces, models } : null;
+  };
   // ---------------- route manager (pure, unit-tested): where should each building's goods go?
-  const GOODS = { Gravel: 't', Sand: 't', Limestone: 't', Concrete: 't', Grain: 't', Cement: 't', Flour: 'pallets' };
-  const HAULER = { t: 'Stoltra Kiesel', pallets: 'Stoltra Cityliner' };
-  const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15 };
-  const ROUTING = { everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 2, tries: 3, holdHours: 6, spareMin: 2000 };
+  const GOODS = { Gravel: 't', Sand: 't', Limestone: 't', Concrete: 't', Grain: 't', Cement: 't', Flour: 'pallets', Logs: 't', Timber: 't' };
+  // A rig is the set of vehicles that hauls one kind of goods (prices read in the vehicle shop, Dec 16). models: what may drive the route, best first.
+  const RIGS = {
+    tipper: { tractor: 'Norrig Zugpferd', trailer: 'Norrig Tipper trailer', tractorPrice: 9000, trailerPrice: 6000, parks: 'Semi tractor', size: 27, cost: 15000, models: ['Norrig Zugpferd', 'Stoltra Kiesel'], goods: ['Gravel', 'Sand', 'Limestone', 'Concrete', 'Grain', 'Cement'] },
+    box: { tractor: 'Stoltra Cityliner', trailer: null, tractorPrice: 7500, trailerPrice: 0, parks: 'Box truck', size: 15, cost: 7500, models: ['Stoltra Cityliner'], goods: ['Flour'] },
+    heavy: { tractor: 'Grubner Schwerzug', trailer: 'Grubner Low-loader', tractorPrice: 12000, trailerPrice: 9000, parks: 'Semi tractor', size: 35, cost: 21000, models: ['Grubner Schwerzug'], goods: ['Logs', 'Timber'] },
+  };
+  const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || null;
+  const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15, 'Grubner Schwerzug': 35 };
+  const ROUTING = {
+    everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 3, tries: 3, holdHours: 6, spareMin: 2000,
+    feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
+    loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
+    paybackDays: 3, cashReserve: 150000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+  };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
   // the inputs and the recipe cost. price(good) = best price a buyer pays today.
   function chains(buildings, price) {
@@ -508,6 +541,64 @@
       && stops.slice(1, -1).every(s => names.includes(s.name) && /^Supply\b/.test(s.action) && !/Collect|Sell/.test(s.action))
       && !names.includes(stops[stops.length - 1].name) && /^Sell\b/.test(stops[stops.length - 1].action);
   }
+  // ---------------- v0.30.0: route shapes, rigs, buying (pure, unit-tested)
+  // sell: source -> factories it feeds -> one buyer; feed: source -> factory, no buyer (the rest stays aboard);
+  // chain: source -> factory that supplies and collects -> buyer of the product (logs -> sawmill -> timber)
+  function shapeOfStops(stops, names) {
+    if (manageable(stops, names)) return 'sell';
+    if (stops.length < 2 || !names.includes(stops[0].name) || !/^Collect\b/.test(stops[0].action) || /Supply|Sell/.test(stops[0].action)) return null;
+    const last = stops[stops.length - 1], at = n => names.includes(n);
+    if (stops.slice(1).every(x => at(x.name) && /^Supply\b/.test(x.action) && !/Collect|Sell/.test(x.action))) return 'feed';
+    if (stops.length === 3 && at(stops[1].name) && /Supply/.test(stops[1].action) && /Collect/.test(stops[1].action) && !/Sell/.test(stops[1].action)
+      && !at(last.name) && /^Sell\b/.test(last.action) && !/Collect|Supply/.test(last.action)) return 'chain';
+    return null;
+  }
+  const numberOf = name => { const m = String(name).match(/(\d+)$/); return m ? +m[1] : 0; };
+  // factories with the source's own number first: the player builds them in pairs (Forestry 2 + Sawmill 2)
+  const pairFirst = (source, list) => list.slice().sort((a, b) => (numberOf(b.name) === numberOf(source.name) ? 1 : 0) - (numberOf(a.name) === numberOf(source.name) ? 1 : 0));
+  // a factory whose goods and product ride the same heavy rig is served by its source's chain route
+  const chainable = f => f.recipe.inputs.length > 0 && f.recipe.inputs.every(i => rigOf(i.good) === 'heavy') && f.recipe.outputs.length === 1 && rigOf(f.recipe.outputs[0].good) === 'heavy';
+  // which shape a source's route should have, given the factories the source feeds
+  function shapeFor(goods, factories) {
+    if (!factories.length) return { shape: 'sell' };
+    const f = factories[0], rate = goods.reduce((n, g) => n + g.perHour, 0);
+    const taken = f.recipe.inputs.filter(i => goods.some(g => g.good === i.good)).reduce((n, i) => n + i.perHour, 0);
+    if (factories.length === 1 && chainable(f) && rigOf(goods[0].good) === 'heavy') return { shape: 'chain', factory: f };
+    if (factories.length === 1 && taken >= ROUTING.feedShare * rate) return { shape: 'feed', factory: f };
+    return { shape: 'sell' };
+  }
+  // EUR per unit of input the source hauls into this factory: its product, less the recipe, per unit that goes in
+  function unitValue(f, price, goodsIn) {
+    const inRate = f.recipe.inputs.filter(i => goodsIn.some(g => g.good === i.good)).reduce((n, i) => n + i.perHour, 0);
+    const out = f.recipe.outputs.reduce((n, o) => n + o.perHour * (price(o.good) || 0), 0);
+    return inRate > 0 ? (out - f.recipe.cost) / inRate : 0;
+  }
+  // a guess of one lap before the editor shows the real one: every stop loads or unloads, plus the driving
+  const lapGuess = (size, ops, km) => ops * (ROUTING.loadMin + size * ROUTING.perUnitSec / 60) + 2 * km * ROUTING.minPerKm;
+  // EUR a day one more vehicle of the rig earns: what it adds to the goods moved, times the value per unit, less driving
+  function rigGain({ rate, lap, size, have, value, km, unit }) {
+    const moved = n => Math.min(rate, n * size * 60 / lap) * 24, extra = moved(have + 1) - moved(have);
+    return extra * value - extra / size * 2 * km * WATCH.detour * WATCH.costPerKm[unit];
+  }
+  // null = the button may buy one more rig; otherwise why not
+  function mayBuy({ cash, cost, perDay, boughtToday, boughtPass }) {
+    if (boughtPass >= ROUTING.buyPerPass) return 'at most ' + ROUTING.buyPerPass + ' rigs per check';
+    if (boughtToday >= ROUTING.buyPerDay) return 'at most ' + ROUTING.buyPerDay + ' rigs a day';
+    if (!(cash - cost >= ROUTING.cashReserve)) return 'cash would fall under EUR ' + ROUTING.cashReserve.toLocaleString('en-US');
+    if (!(perDay > 0) || perDay * ROUTING.paybackDays < cost) return 'it would take ' + (perDay > 0 ? (cost / perDay).toFixed(1) : 'many') + ' days to pay back (limit ' + ROUTING.paybackDays + ')';
+    return null;
+  }
+  // the depot that gets a new rig: parks the class, has a slot (and a trailer space), most free slots first
+  // the ONLY purchase the script may click: the shop link, and "Buy for EUR x" when x is at most 10 % over the price the shop listed
+  const allowedBuy = (text, price) => {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (t === 'Buy vehicle') return true;
+    const m = t.match(/^Buy for €([\d,]+(?:\.\d\d)?)$/);
+    return !!m && price > 0 && parseFloat(m[1].replace(/,/g, '')) <= price * 1.1;
+  };
+  // which free trailer in the coupling list carries this much ("Trailer #14 · 27 t")
+  const trailerOption = (texts, size) => texts.findIndex(t => { const m = String(t).replace(/\s+/g, ' ').match(/^Trailer #\d+ · (\d+) t\b/); return m && +m[1] === size; });
+  const pickDepot = (depots, rig) => depots.filter(d => d.parks.includes(rig.parks) && d.free >= 1 && (!rig.trailer || d.trailers >= 1)).sort((a, b) => b.free - a.free || a.n - b.n)[0] || null;
 
   // ---------------- advisor (pure, unit-tested): where should the money go next? Spending money stays a recommendation.
   const num = s => parseFloat(String(s).replace(/,/g, ''));
@@ -868,7 +959,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2121,7 +2212,7 @@
     }
     need(stopRows().length <= keep, 'stops could not be removed');
   }
-  const haulers = async unit => (await editorTrucks()).filter(t => t.model === HAULER[unit] && !t.others && !t.checked);
+  const haulers = async rig => (await editorTrucks()).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
   async function probeBuyers(name) {
     try {
@@ -2142,20 +2233,25 @@
   // One building's route: create it, or edit it when another destination is clearly better.
   // job = { name, goods, supply: [factory names], route: row or null, stops, taken: [buyers already served], depots }
   async function fixRoute(job, dry) {
-    const { name, goods, supply, route } = job, unit = goods[0].unit, label = route ? 'Route ' + route.number : name;
+    const { name, goods, supply, route } = job, unit = goods[0].unit, label = route ? 'Route ' + route.number : name, rig = need(rigOf(goods[0].good), name + ': no rig for ' + goods[0].good);
     const depots = route ? [route.depot] : job.depots;
     // another tipper on this route no longer earns on jobs: count that against it, from the bulk offers really seen
     const spareDay = Math.max(ROUTING.spareMin, unit === 't' ? bulkValue(bulkPool(), 0).perDay : 0);
-    let size = CARGO[unit].size;   // of the trucks on the route: a semi carries far more than a rigid
+    let size = RIGS[rig].size;   // of the trucks on the route: a semi carries far more than a rigid
     const net = (b, lap, n) => valueOf(b, goods, lap, n, size) - Math.max(0, n - 1) * spareDay;
     for (const depot of depots) {
       try {
         await openEditor(route ? route.number : null);
         if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
-        const free = await haulers(unit), have = route ? route.vehicles : 0;
+        const free = await haulers(rig), have = route ? route.vehicles : 0;
         const on = (await editorTrucks()).filter(t => t.checked && LOAD[t.model]);
+        on.forEach(t => job.reserve.add(t.num));
         if (route && on.length) size = on.reduce((n, t) => n + LOAD[t.model], 0) / on.length;
-        if (!route && !free.length && !dry) continue;
+        if (!route && !free.length && !dry) {   // no rig of this kind at this depot: maybe worth buying one
+          const nb = (job.near || []).slice().sort((a, b) => b.price - a.price)[0];
+          if (nb) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, 2 + supply.length, nb.km), size, have: 0, value: nb.price, km: nb.km, unit }) });
+          continue;
+        }
         if (!route && free.length) await tick([free[0].id]);   // the lap shown depends on the vehicle
         let current = null, lapNow = 0;
         const oldSupply = route ? job.stops.slice(1, -1).map(s => s.name) : [];
@@ -2169,6 +2265,7 @@
         } else {
           const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
           setValue(input, ('Goods ' + name).slice(0, 32)); await sleep(300);
+          await noReturn();
           await pickStop(t => t === name, name); await setActions(0, ['Collect']);
         }
         for (const factory of supply) { await pickStop(t => t === factory, factory); await setActions(stopRows().length - 1, ['Supply']); }
@@ -2198,6 +2295,8 @@
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
+        const wantedN = vehiclesFor(goods, best.lap, size);
+        if (wantedN > have + free.length && wantedN > 0) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: best.lap, size, have: have + free.length, value: mixPrice(best.b.prices, goods), km: best.b.km, unit }) });
         const stay = route && oldSupply.join() === supply.join() ? seen[0] : null;   // same factories: compare with today
         const before = stay ? net(now, lapNow, have) : 0;
         if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + current.prices[goods[0].good].toFixed(2) + '), carries ' + Math.min(rateOf(goods), have * size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
@@ -2208,6 +2307,7 @@
         await pickStop(offered(best.b), best.b.name); await setActions(stopRows().length - 1, ['Sell']);
         const add = free.slice(0, Math.max(0, best.vehicles - have));
         await tick(add.map(t => t.id));
+        add.forEach(t => job.reserve.add(t.num));
         const to = supply.concat(best.b.name.replace(/^.* near /, '')).join(' → ');
         const what = (route ? label : 'new route for ' + name) + ' → ' + to + ' (' + best.b.km + ' km, EUR ' + mixPrice(best.b.prices, goods).toFixed(2) + ', lap ' + Math.round(best.lap) + ' min'
           + (add.length ? ', +' + add.length + ' vehicle' : '') + (stay ? ', about +EUR ' + (best.eur - before).toFixed(0) + '/day' : '') + ')';
@@ -2228,7 +2328,194 @@
         return 'set ' + what;
       } finally { await closeEditor(); }
     }
-    return name + ': no free ' + HAULER[unit] + ' for a route';
+    return name + ': no free ' + RIGS[rig].tractor + ' for a route';
+  }
+  // ---------------------------------------------------------------- v0.30.0: production rigs (loops, buying, coupling, Reserved)
+  // A new route does not drive back to the depot after every lap and never pauses when there is nothing to carry (the layout may change: missing switches are skipped)
+  async function noReturn() {
+    const back = [...form().querySelectorAll('input[type=checkbox]')].find(i => /Return to the depot after each lap/i.test(labelOf(i)));
+    if (back && back.checked) { back.click(); await sleep(500); need(!back.checked, 'could not switch off the depot return'); }
+    const sel = [...form().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Never'));
+    if (sel) { const o = [...sel.options].find(o => o.text.trim() === 'Never'); if (sel.value !== o.value) { setValue(sel, o.value); await sleep(400); } }
+  }
+  const chainKey = (r, names) => (r.stops.length > 1 && r.stops[r.stops.length - 1] === r.stops[0] ? r.stops.slice(0, -1) : r.stops).join('|');
+  // a loop route: source (Collect) -> factory (Supply, and Collect for a chain) -> buyer of the product (chain only)
+  async function fixLoop(job, dry) {
+    const { name, shape, factory, goods, out } = job, rig = rigOf(goods[0].good), size = RIGS[rig].size, expected = [name, factory.name];
+    for (const depot of job.depots) {
+      try {
+        await openEditor(null);
+        need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop');
+        await setDepot(depot);
+        const free = await haulers(rig);
+        if (!free.length) {
+          if (!dry && job.value > 0) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, shape === 'chain' ? 4 : 2, 3), size, have: 0, value: job.value, km: 3, unit: goods[0].unit }) });
+          continue;
+        }
+        await tick([free[0].id]);
+        const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
+        setValue(input, ('Goods ' + name).slice(0, 32)); await sleep(300);
+        await noReturn();
+        await pickStop(t => t === name, name); await setActions(0, ['Collect']);
+        await pickStop(t => t === factory.name, factory.name); await setActions(1, shape === 'chain' ? ['Supply', 'Collect'] : ['Supply']);
+        let buyer = null, lap = null;
+        if (shape === 'chain') {
+          const list = await openOptions(), offered = b => t => sameBuyer(PARSE.option(t), b);
+          const tries = shortlist(list.filter(b => !job.taken.some(t => sameBuyer(t, b))), out, 1, 30, 1);
+          need(tries.length, name + ': no buyer for ' + out.map(g => g.good).join(', '));
+          const seen = [];
+          for (const b of tries) {
+            await cutStops(2); await pickStop(offered(b), b.name); await setActions(2, ['Sell']);
+            const l = need(editorLap(), 'lap not readable');
+            seen.push({ b, l, eur: valueOf(b, out, l, vehiclesFor(goods, l, size), size) });
+          }
+          const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
+          await cutStops(2); await pickStop(offered(best.b), best.b.name); await setActions(2, ['Sell']);
+          buyer = best.b; expected.push(buyer.name);
+        }
+        lap = need(editorLap(), 'lap not readable');
+        const n = Math.max(1, Math.min(vehiclesFor(goods, lap, size), free.length));
+        await tick(free.slice(0, n).map(t => t.id));
+        const what = 'new ' + shape + ' route ' + expected.join(' → ') + ' (lap ' + Math.round(lap) + ' min, ' + n + ' ' + RIGS[rig].tractor + ')';
+        if (dry) return 'would set ' + what;
+        await saveForm();
+        const rows = await readRoutes(), saved = rows.find(r => chainKey(r) === expected.join('|'));
+        if (!saved) throw new Unsafe('check ' + name + ' by hand: the saved route is not the planned one');
+        const stops = await stopsOf(saved.number);
+        if (stops.map(x => x.name).join('|') !== expected.join('|') || shapeOfStops(stops, job.names) !== shape || saved.vehicles < n || saved.paused) throw new Unsafe('check ' + name + ' by hand: the saved route differs from the plan');
+        if (buyer) {
+          await toRouteList();
+          const paid = await readSellPrice(saved.number, buyer.name, out[0].good);
+          if (Math.abs(paid.price - buyer.prices[out[0].good]) >= 0.005) throw new Unsafe('check ' + name + ' by hand: it sells to another buyer than planned');
+          job.taken.push(buyer);
+        }
+        free.slice(0, n).forEach(t => job.reserve.add(t.num));
+        return 'set ' + what;
+      } finally { await closeEditor(); }
+    }
+    return name + ': no free ' + RIGS[rig].tractor + ' for a ' + shape + ' route';
+  }
+  // a loop route that exists: give it the rigs its goods need (a rig that is missing goes to the shopping list)
+  async function topUp(job, dry) {
+    const { route, goods } = job, rig = rigOf(goods[0].good), size = RIGS[rig].size, label = 'Route ' + route.number;
+    try {
+      await openEditor(route.number);
+      const lap = route.lap || editorLap();
+      if (!lap) return label + ': lap not readable, left alone';
+      (await editorTrucks()).filter(t => t.checked).forEach(t => job.reserve.add(t.num));
+      const free = await haulers(rig), have = job.have, wanted = vehiclesFor(goods, lap, size), add = free.slice(0, Math.max(0, wanted - have));
+      if (wanted > have + add.length && !dry && job.value > 0) job.wants.push({ name: job.name, rig, perDay: rigGain({ rate: rateOf(goods), lap, size, have: have + add.length, value: job.value, km: 3, unit: goods[0].unit }) });
+      if (!add.length) return label + ': ' + have + ' of ' + wanted + ' rigs, nothing to add';
+      await tick(add.map(t => t.id));
+      if (dry) return 'would add ' + add.length + ' vehicle to ' + label;
+      await saveForm();
+      const now = (await readRoutes()).find(r => r.number === route.number);
+      if (!now || now.vehicles < route.vehicles + add.length || now.paused) throw new Unsafe('check ' + label + ' by hand: vehicles were not added');
+      add.forEach(t => job.reserve.add(t.num));
+      return 'set ' + label + ': +' + add.length + ' ' + RIGS[rig].tractor;
+    } finally { await closeEditor(); }
+  }
+  // ---- reserving: a vehicle on a goods route gets no contracts and no recurring jobs (the vehicle page's "Reserved" switch)
+  async function reserveNums(nums) {
+    const done = [];
+    for (const num of nums) {
+      reservedSeen = null;
+      try {
+        const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet');
+        const row = () => [...(document.querySelector('main') || document.body).querySelectorAll('tr')].find(r => r.cells[0] && (PARSE.fleetRow(r.cells[0].innerText) || {}).num === num);
+        need(await click(link), 'no Fleet link');
+        need(await waitFor(row, 15000), 'vehicle #' + num + ' not on the Fleet page');
+        const a = need(row().querySelector('a[href^="/play/fleet/"]'), 'vehicle #' + num + ' has no page link');
+        need(await click(() => a), 'cannot open vehicle #' + num);
+        const sw = () => [...document.querySelectorAll('button')].find(b => txt(b) === 'Reserved' && b.hasAttribute('aria-checked'));
+        need(await waitFor(sw, 15000), 'no Reserved switch for #' + num);
+        if (sw().getAttribute('aria-checked') !== 'true') {
+          need(await click(sw), 'cannot reserve #' + num);
+          need(await waitFor(() => sw() && sw().getAttribute('aria-checked') === 'true', 10000), 'vehicle #' + num + ' was not reserved');
+        }
+        done.push(num);
+      } finally { await toMap(); }
+    }
+    reservedSeen = null;
+    return done;
+  }
+  // ---- buying: the only place the script ever spends money on vehicles (user, Dec 16 2026; limits in ROUTING and mayBuy)
+  async function openDepot(n) {
+    await buildingsList();
+    need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith('Depot ' + n + ' ·'))), 'cannot open depot ' + n);
+    return need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.depotInfo(panel().innerText)), 'depot ' + n + ' not readable');
+  }
+  async function readDepotInfos() {
+    await buildingsList();
+    const ns = [...panel().innerText.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), out = [];
+    for (const n of ns) out.push({ n, ...(await openDepot(n)) });
+    await buildingsList();
+    return out;
+  }
+  async function buyClick(find, price) {
+    const wait = nextClick - Date.now(); if (wait > 0) await sleep(wait);
+    const el = find(); if (!el || el.disabled || !allowedBuy(txt(el), price)) return false;
+    el.click(); nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000;
+    return true;
+  }
+  const fire = el => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
+  async function buyRig(key, depotN) {
+    const rig = RIGS[key], page = () => (document.querySelector('main') || document.body).innerText;
+    await openDepot(depotN);
+    const shop = () => [...document.querySelectorAll('a')].find(a => txt(a) === 'Buy vehicle');
+    need(await buyClick(shop, 1), 'cannot open the shop of depot ' + depotN);
+    need(await waitFor(() => PARSE.shop(page()), 15000), 'shop not readable');
+    for (const [model, price, kind] of [[rig.tractor, rig.tractorPrice, 'slots'], ...(rig.trailer ? [[rig.trailer, rig.trailerPrice, 'spaces']] : [])]) {
+      const before = PARSE.shop(page()), listed = before.models.find(m => m.name === model);
+      need(listed && listed.price <= price * 1.1, model + ': not in the shop or dearer than planned');
+      need(before[kind] && before[kind].places - before[kind].used >= 1, 'depot ' + depotN + ' has no free ' + kind);
+      const leaf = () => [...document.querySelectorAll('main *, [role=dialog] *')].find(e => !e.children.length && txt(e) === model);
+      need(leaf(), model + ' not clickable'); fire(leaf()); await sleep(700);
+      need(await buyClick(() => [...document.querySelectorAll('button')].find(b => /^Buy for /.test(txt(b))), listed.price), 'cannot buy ' + model);
+      need(await waitFor(() => { const s = PARSE.shop(page()); return s && s[kind] && s[kind].used === before[kind].used + 1; }, 20000), model + ': purchase not confirmed');
+    }
+    await toMap();
+  }
+  // every tractor without a trailer at this depot gets a free trailer of its size
+  async function coupleTrailers(depotN) {
+    let done = 0;
+    for (let k = 0; k < 4; k++) {
+      await openDepot(depotN);
+      const rows = () => [...panel().querySelectorAll('li')].filter(li => /Couple trailer/.test(li.innerText) && /No trailer/.test(li.innerText)), row = rows()[0];
+      if (!row) return done;
+      const rig = Object.values(RIGS).find(r => r.trailer && row.innerText.includes(r.tractor));
+      if (!rig) return done;
+      const n0 = rows().length;
+      need(await click(() => buttonIn(rows()[0], /^Couple trailer$/)), 'cannot open the coupling list');
+      need(await waitFor(() => optionEls().length, 8000), 'no trailer offered');
+      const i = trailerOption(optionEls().map(txt), rig.size);
+      need(i >= 0, 'no free ' + rig.trailer + ' to couple');
+      need(await click(() => optionEls()[i]), 'cannot pick the trailer');
+      need(await waitFor(() => rows().length < n0, 10000), 'trailer was not coupled');
+      done++;
+    }
+    return done;
+  }
+  let soonAgain = false;
+  async function buyRigs(wants, notes) {
+    if (!wants.length) return 0;
+    const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
+    let cash = head.cash, bought = 0, depots = null;
+    const day = load('rigsBought', []).filter(t => Date.now() - t < 864e5);
+    for (const w of wants.sort((a, b) => b.perDay - a.perDay)) {
+      const rig = RIGS[w.rig], why = mayBuy({ cash, cost: rig.cost, perDay: w.perDay, boughtToday: day.length, boughtPass: bought });
+      if (why) { notes.push(w.name + ': no ' + rig.tractor + ' bought, ' + why); continue; }
+      depots = depots || await readDepotInfos();
+      const d = pickDepot(depots, rig);
+      if (!d) { notes.push(w.name + ': no depot has room for a ' + rig.tractor); continue; }
+      await buyRig(w.rig, d.n);
+      d.free--; if (rig.trailer) d.trailers--;
+      cash -= rig.cost; bought++; day.push(Date.now()); save('rigsBought', day);
+      reservedSeen = null; soonAgain = true;
+      notes.push('bought ' + rig.tractor + (rig.trailer ? ' + ' + rig.trailer : '') + ' for ' + w.name + ' at depot ' + d.n + ' (EUR ' + rig.cost.toLocaleString('en-US') + ', about +EUR ' + Math.round(w.perDay) + '/day)');
+      if (rig.trailer) await coupleTrailers(d.n);
+    }
+    return bought;
   }
   async function routesPass(dry, fresh) {
     const notes = [];
@@ -2247,8 +2534,8 @@
       }
       // factories: is processing worth more than selling what goes in?
       let plan = [];
+      const best = {};
       if (buildings.some(b => b.recipe.inputs.length)) {
-        const best = {};
         await toRouteList();
         for (const b of buildings) for (const buyer of await probeBuyers(b.name)) for (const g in buyer.prices) best[g] = Math.max(best[g] || 0, buyer.prices[g]);
         plan = chains(buildings, g => best[g]);
@@ -2258,36 +2545,72 @@
       const mine = [], foreign = new Set(), byHandFeeds = [];
       for (const r of routes.filter(r => r.stops.some(x => names.includes(x)))) {
         const stops = await stopsOf(r.number);
-        if (manageable(stops, names) && !fresh) mine.push({ r, stops });
+        const shape = shapeOfStops(stops, names);
+        if (shape && !fresh) mine.push({ r, stops, shape });
         else if (!fresh) { r.stops.forEach(x => foreign.add(x)); byHandFeeds.push(r.stops); notes.push('Route ' + r.number + ': not a simple goods route, left alone'); }
       }
       // factories first: nothing is fed before the factory's own goods have a way out
       const feeds = b => { const m = mine.find(x => x.stops[0].name === b.name); return m && m.stops.length > 2 ? 1 : 0; };
       const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length || feeds(b) - feeds(a));
       const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
+      const wants = [], reserve = new Set(), chained = new Set(), chainOf = new Map();
       for (const stops of byHandFeeds) {
         const src = buildings.find(b => b.name === stops[0]);
         if (src) allot(buildings.filter(b => b !== src && stops.includes(b.name)), src.recipe.outputs, got);
+      }
+      // loop routes made earlier (by hand or by this feature): what they bring is counted, and a chain's factory needs no route of its own
+      for (const m of mine.filter(m => m.shape !== 'sell')) {
+        const src = buildings.find(b => b.name === m.stops[0].name);
+        if (src) allot(buildings.filter(b => b !== src && m.stops.slice(1).some(x => x.name === b.name)), src.recipe.outputs, got);
+        if (m.shape === 'chain') chained.add(m.stops[1].name);
+      }
+      // sources whose goods and product both ride the heavy rig: Forestry N -> Sawmill N (same number first) is one chain route
+      for (const b of buildings.filter(x => !x.recipe.inputs.length && rigOf(x.recipe.outputs[0].good) === 'heavy' && !mine.some(m => m.stops[0].name === x.name))) {
+        const f = pairFirst(b, buildings.filter(x => chainable(x) && !chained.has(x.name) && x.recipe.inputs.some(i => i.good === b.recipe.outputs[0].good)))[0];
+        if (f) { chainOf.set(b.name, f); chained.add(f.name); }
       }
       for (const b of ordered) {
         const own = mine.find(m => m.stops[0].name === b.name), outputs = b.recipe.outputs;
         const goods = outputs.filter(o => o.unit === outputs[0].unit);
         if (!own && foreign.has(b.name)) continue;
+        if (chained.has(b.name) && !own) continue;   // its source's chain route collects what it makes
         if (own && own.r.paused) {
           if (!b.stock.some(x => x.have >= CARGO[goods[0].unit].size)) { notes.push('Route ' + own.r.number + ': paused, nothing to carry yet'); continue; }
           await resumeRoute(own.r, dry);
           notes.push('Route ' + own.r.number + (dry ? ': would resume' : ': resumed'));
           if (!dry) own.r.paused = false;
         }
-        const before = { ...got }, supply = allot(fed, goods, got).map(f => f.name);
-        const note = await fixRoute({ name: b.name, names, goods, supply, route: own ? own.r : null, stops: own && own.stops, near: b.near, taken, depots }, dry);
+        const before = { ...got };
+        if (own && own.shape !== 'sell') {   // a feed or chain loop: only its rigs are managed
+          const have = mine.filter(m => m.stops[0].name === b.name).reduce((n, m) => n + m.r.vehicles, 0);
+          const target = own.stops[1] && buildings.find(x => x.name === own.stops[1].name);
+          notes.push(await topUp({ name: b.name, goods, route: own.r, have, value: target ? unitValue(target, g => best[g], goods) : 0, reserve, wants }, dry));
+          await toRouteList();
+          continue;
+        }
+        const chainF = chainOf.get(b.name), supplyF = chainF ? [chainF] : allot(fed, goods, got), supply = supplyF.map(f => f.name);
+        const common = { name: b.name, names, goods, depots, taken, wants, reserve, near: b.near };
+        const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
+        let note;
+        if (sh.shape !== 'sell') {
+          note = await fixLoop({ ...common, shape: sh.shape, factory: sh.factory, out: sh.factory.recipe.outputs, value: unitValue(sh.factory, g => best[g], goods) }, dry);
+          if (/^(would )?set /.test(note)) { if (plan.some(c => c.name === sh.factory.name && c.feed)) fed.push(sh.factory); }
+        } else note = await fixRoute({ ...common, supply, route: own ? own.r : null, stops: own && own.stops }, dry);
         notes.push(note);
         const served = !!own || /^(would )?set /.test(note);
         if (!served) { for (const k in got) delete got[k]; Object.assign(got, before); }   // nothing drives: nothing was brought
-        if (served && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
+        if (served && sh.shape === 'sell' && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
         await toRouteList();
       }
       if (!made.length) notes.push('no production building yet');
+      // vehicles on managed routes are Reserved (no contracts, no recurring); then the missing rigs are bought, within the limits
+      if (!dry && reserve.size) {
+        let seen = await readReserved();
+        if ([...reserve].some(n => !seen.has(n))) { reservedSeen = null; seen = await readReserved(); }
+        const todo = [...reserve].filter(n => seen.get(n) === false).slice(0, 6);
+        if (todo.length) { await reserveNums(todo); notes.push('Reserved ' + todo.map(n => '#' + n).join(', ')); await toMap(); }
+      }
+      if (!dry && wants.length) { await toMap(); await buyRigs(wants, notes); }
       return notes;
     } finally {
       await closeEditor();
@@ -2302,14 +2625,15 @@
       log('Routes: checking');
       notes = await routesPass(dry, fresh);
       for (const n of notes) log('Routes: ' + n);
-      goodsNote = notes.find(n => /^(would )?set |resume/.test(n)) || 'Goods routes checked, ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      goodsNote = notes.find(n => /^(would )?set |^bought |resume/.test(n)) || 'Goods routes checked, ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       goodsWarn = '';
     } catch (e) {
       goodsWarn = e.message; log('Routes: ' + e.message);
       if (e instanceof Unsafe) setGoods(false);
       try { await toContracts(); } catch (e2) {}
     }
-    goodsAt = Date.now() + ROUTING.everyMin * 60000;
+    goodsAt = Date.now() + (soonAgain ? ROUTING.soonMin : ROUTING.everyMin) * 60000;   // new rigs: look again soon to give them their routes
+    soonAgain = false;
     render();
     return { notes, warn: goodsWarn };
   }

@@ -1,0 +1,28 @@
+VEHICLE SLOTS
+5 of 8
+TRAILER SPACES
+3 of 4
+Stoltra Cityliner
+Box truck
+15 pallets
+90 km/h
+€7,500.00
+Norrig Zugpferd
+Semi tractor
+Pulls trailers up to tier 2
+85 km/h
+€9,000.00
+Grubner Schwerzug
+Semi tractor
+Pulls trailers up to tier 3
+80 km/h
+€12,000.00
+Norrig Tipper trailer
+Trailer
+27 t
+€6,000.00
+Grubner Low-loader
+Trailer
+35 t
+€9,000.00
+Norrig Zugpferd #57

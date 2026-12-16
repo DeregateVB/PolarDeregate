@@ -258,3 +258,10 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 ## Dec 14: goods routes, what works
 - Rates: Q1 33 t/h (20 gravel + 13.3 sand), Q2 32.6 gravel, farm 40 grain, mill 30 grain -> 24 pallets, concrete 14.4 gravel + 9.6 sand -> 24 t. A 10 t tipper with a 24 min lap carries only ~25 t/h; a 27 t semi with 34 min ~47 t/h.
 - A Supply stop for a factory another route already covers only lengthens the lap and starves the source.
+
+## Dec 16: rigs, depots and shop (read by hand; the script's `fixLoop`/`buyRig` rely on this)
+- Depots 1-3 park Semi tractors; depots 4-6 only vans, box and rigid trucks. Depot panel text: "Vehicles N/M", "Parks: ...", "Trailers N/M"; a tractor without trailer shows "No trailer: it cannot be dispatched" with a "Couple trailer" button (list "Trailer #N · 27 t"). Link "Buy vehicle" -> /play/depots/<id>/shop.
+- Shop: "VEHICLE SLOTS N of M", "TRAILER SPACES N of M", then models with price; click the model name, then "Buy for €X". Prices: Zugpferd 9,000, Schwerzug 12,000, Cityliner 7,500, Tipper trailer 6,000, Low-loader 9,000.
+- Loading/unloading takes 5 min + 20 s per unit, which dominates laps. 35 t low-loader, logs in and timber out: lap about 63 min; 27 t semi on a 1.7 km grain shuttle: about 25 min.
+- Route editor: "Return to the depot after each lap" is checked by default (uncheck for a loop); "If there is nothing to carry" pause select has "Never". Reserved vehicles still drive routes but get no contracts or recurring jobs.
+- Dairy 1 and the Cement works stand still until a Farm gets Dairy herd and a Quarry gets Limestone face (deep skill nodes).

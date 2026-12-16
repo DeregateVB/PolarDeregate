@@ -741,3 +741,99 @@ test('skill points follow the plan and are kept for the next planned skill', () 
   assert.strictEqual(PLAN.nextSkill('quarry', ['Loader fleet, can be learned, picks a branch', 'Contract crews, can be learned']), null);
   assert.strictEqual(PLAN.nextSkill('other', ['Anything, can be learned']), null);
 });
+
+// ---- v0.30.0: production rigs
+test('a depot panel gives places, trailer spaces and what it parks', () => {
+  const d = PARSE.depotInfo(raw('depot-info.txt'));
+  assert.deepStrictEqual(d, { used: 5, places: 8, free: 3, trailers: 1, parks: ['Van', 'Box truck', 'Rigid truck', 'Semi tractor'] });
+  assert.strictEqual(PARSE.depotInfo('Quarry 1\nRecipe'), null);
+});
+
+test('the vehicle shop gives free places and the price of every model', () => {
+  const s = PARSE.shop(raw('shop.txt'));
+  assert.deepStrictEqual(s.slots, { used: 5, places: 8 });
+  assert.deepStrictEqual(s.spaces, { used: 3, places: 4 });
+  const price = n => (s.models.find(m => m.name === n) || {}).price;
+  assert.strictEqual(price('Norrig Zugpferd'), 9000);
+  assert.strictEqual(price('Grubner Schwerzug'), 12000);
+  assert.strictEqual(price('Grubner Low-loader'), 9000);
+  assert.strictEqual(s.models.some(m => m.name.includes('#')), false);
+  assert.strictEqual(PARSE.shop('nothing'), null);
+});
+
+test('a route row lists its vehicles', () => {
+  assert.deepStrictEqual(PARSE.routeVehicles('Route 34\nVEHICLES\nGrubner Schwerzug #50\nEdit'), [{ model: 'Grubner Schwerzug', num: 50 }]);
+});
+
+test('route shapes: sell, feed and chain', () => {
+  const names = ['Forestry 1', 'Sawmill 1', 'Farm 2', 'Mill 2'], st = (...a) => a.map(([name, action]) => ({ name, action }));
+  assert.strictEqual(PLAN.shapeOfStops(st(['Forestry 1', 'Collect Logs'], ['Sawmill 1', 'Supply Logs · Collect Timber'], ['Site near Haan', 'Sell Timber']), names), 'chain');
+  assert.strictEqual(PLAN.shapeOfStops(st(['Farm 2', 'Collect Grain'], ['Mill 2', 'Supply Grain']), names), 'feed');
+  assert.strictEqual(PLAN.shapeOfStops(st(['Mill 2', 'Collect Flour'], ['Edeka Kuhland', 'Sell Flour']), names), 'sell');
+  assert.strictEqual(PLAN.shapeOfStops(st(['Forestry 1', 'Sell Logs'], ['Mill 2', 'Supply']), names), null);
+  assert.strictEqual(PLAN.shapeOfStops(st(['Forestry 1', 'Collect Logs'], ['Sawmill 1', 'Supply Logs'], ['Sawmill 1', 'Sell']), names), null);
+});
+
+test('rigs: which vehicles haul which goods', () => {
+  assert.strictEqual(PLAN.rigOf('Logs'), 'heavy');
+  assert.strictEqual(PLAN.rigOf('Timber'), 'heavy');
+  assert.strictEqual(PLAN.rigOf('Grain'), 'tipper');
+  assert.strictEqual(PLAN.rigOf('Flour'), 'box');
+  assert.strictEqual(PLAN.rigOf('Milk'), null);
+  assert.strictEqual(PLAN.RIGS.heavy.cost, 21000);
+  assert.strictEqual(PLAN.RIGS.tipper.cost, 15000);
+});
+
+test('a source that mostly feeds one factory gets a feed loop, a heavy log-to-timber pair a chain', () => {
+  const r = t => PARSE.recipe(t), g = t => r(t).outputs;
+  const mill = { name: 'Mill 2', recipe: r('10 t of Grain → 6 pallets of Flour every 20 min for €10.00 a cycle') };
+  const farm = g('30 t of Grain every 60 min for €5.00 a cycle');
+  assert.strictEqual(PLAN.shapeFor(farm, [mill]).shape, 'feed');
+  assert.strictEqual(PLAN.shapeFor(g('60 t of Grain every 60 min for €5.00 a cycle'), [mill]).shape, 'sell');
+  assert.strictEqual(PLAN.shapeFor(farm, []).shape, 'sell');
+  const saw = { name: 'Sawmill 1', recipe: r('10 t of Logs → 8 t of Timber every 20 min for €10.00 a cycle') };
+  assert.strictEqual(PLAN.shapeFor(g('30 t of Logs every 60 min for €5.00 a cycle'), [saw]).shape, 'chain');
+  assert.strictEqual(PLAN.pairFirst({ name: 'Forestry 2' }, [{ name: 'Sawmill 1' }, { name: 'Sawmill 2' }])[0].name, 'Sawmill 2');
+});
+
+test('buying: only with payback, reserve and limits', () => {
+  const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0 };
+  assert.strictEqual(PLAN.mayBuy(ok), null);
+  assert.ok(PLAN.mayBuy({ ...ok, cash: 160000 }), 'reserve');
+  assert.ok(PLAN.mayBuy({ ...ok, perDay: 5000 }), 'payback');
+  assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');
+  assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 2 }), 'per pass');
+  assert.ok(PLAN.mayBuy({ ...ok, boughtToday: 4 }), 'per day');
+});
+
+test('a rig goes to a depot that parks it and has room', () => {
+  const d = (n, free, trailers, parks) => ({ n, free, trailers, parks });
+  const all = ['Box truck', 'Semi tractor'];
+  assert.strictEqual(PLAN.pickDepot([d(4, 3, 0, ['Box truck']), d(3, 1, 1, all), d(2, 2, 0, all)], PLAN.RIGS.heavy).n, 3);
+  assert.strictEqual(PLAN.pickDepot([d(1, 0, 2, all), d(4, 3, 0, ['Box truck'])], PLAN.RIGS.heavy), null);
+  assert.strictEqual(PLAN.pickDepot([d(4, 3, 0, ['Box truck'])], PLAN.RIGS.box).n, 4);
+});
+
+test('purchase button guard: shop link and a price near the listed one only', () => {
+  assert.strictEqual(PLAN.allowedBuy('Buy vehicle', 0), true);
+  assert.strictEqual(PLAN.allowedBuy('Buy for €12,000.00', 12000), true);
+  assert.strictEqual(PLAN.allowedBuy('Buy for €12,000', 12000), true);
+  assert.strictEqual(PLAN.allowedBuy('Buy for €13,300', 12000), false);
+  assert.strictEqual(PLAN.allowedBuy('Buy for €9,000', 0), false);
+  assert.strictEqual(PLAN.allowedBuy('Buy 5 Coins', 12000), false);
+  assert.strictEqual(PLAN.allowedBuy('Sell vehicle', 12000), false);
+  assert.strictEqual(PLAN.forbidden('Buy for €12,000'), true, 'the general click guard still refuses every Buy');
+});
+
+test('trailer coupling picks the trailer of the tractor size', () => {
+  const list = ['Trailer #10 · 27 t', 'Trailer #16 · 35 t'];
+  assert.strictEqual(PLAN.trailerOption(list, 35), 1);
+  assert.strictEqual(PLAN.trailerOption(list, 27), 0);
+  assert.strictEqual(PLAN.trailerOption(list, 40), -1);
+});
+
+test('a rig earns less when the source cannot fill it', () => {
+  const base = { rate: 45, lap: 60, size: 30, value: 20, km: 5, unit: 't' };
+  assert.ok(PLAN.rigGain({ ...base, have: 0 }) > PLAN.rigGain({ ...base, have: 1 }));
+  assert.ok(PLAN.rigGain({ ...base, have: 2 }) < 1);
+});
