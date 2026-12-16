@@ -1,5 +1,12 @@
 # Roadmap
 
+## Dec 17 2026, 22:00: bus spend of the last EUR 290K (by hand)
+- Bus depot 2 upgrade to level 4 (EUR 24,000, ready Dec 17 21:53: 12 slots, +2 free then). 3 Gelenkbus #64-66 on line 3 (bands 06-07 5, 07-09 10, 09-15 6, 15-19 10, 19-21 6).
+- Sold Stadtbus #25, 26, 28, 29, 31 (condition 20-30 %, about EUR 12.8-13K each) and bought 5 Gelenkbus #67-71 for depot 1 (EUR 110,000); all on line 2 (now 12 buses: #17, 27, 32 Stadtbus, #41, 42, 62, 63, 67-71 Gelenkbus). Bands back to 2/9/12/10/12/7/3.
+- All 22 buses: auto-service below 60 % daily 00:00.
+- Left: Lindenstrasse + Heinrichstrasse to add to line 2 when ready (22:03/22:04). Bus depot 1 is at its top level (12 slots); next bus depot at company level 20.
+- Note: 22 trucks showed "free for a job" at 21:52 (script jobs button not running in this browser).
+
 ## Dec 16 2026, 21:55: bus overhaul (by hand, built-in browser)
 - Stats: line 2 (7 stops, profit +167.9K all time, EUR 57-59K revenue/day, load factor 31.7 %, satisfaction 69, avg wait 1 min); line 3 (6 stops, since Dec 15, EUR 33.6K on Dec 16, load 25 %). Peaks lose 25-35 % of expected riders (07-09, 16-18; most waiting 607 at 16 h on line 2); night 21-06 barely served.
 - Auto-service on ALL 17 buses: below 60 % every 1 day at 00:00 (was 35 % every 2 days, so 7 buses sat at 20-34 %). Setting is on the vehicle page (Service block, "Save rule").
