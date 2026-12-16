@@ -2225,7 +2225,7 @@
     }
     need(stopRows().length <= keep, 'stops could not be removed');
   }
-  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
+  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
   async function probeBuyers(name) {
     try {
@@ -2271,6 +2271,7 @@
         if (route) {
           const last = job.stops.length - 1, row = await openStop(last);
           const prices = {};
+          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 8000);   // the price text arrives a moment after the stop opens
           for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; }
           need(Object.keys(prices).length, label + ': buyer price not readable');
           current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
@@ -2301,7 +2302,7 @@
           await cutStops(keep);
           await pickStop(offered(b), b.name); await setActions(stopRows().length - 1, ['Sell']);
           if (b.plain) {
-            const row = await openStop(stopRows().length - 1), shown = PARSE.sellPrice(row().innerText, goods[0].good);
+            const row = await openStop(stopRows().length - 1); await waitFor(() => PARSE.sellPrice(row().innerText, goods[0].good), 8000); const shown = PARSE.sellPrice(row().innerText, goods[0].good);
             need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
           }
           const lap = need(await waitFor(editorLap, 10000), label + ': lap not readable (after ' + b.name + ')'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
