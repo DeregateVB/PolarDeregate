@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.31.4
+// @version      0.31.5
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.31.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.31.5'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2278,7 +2278,7 @@
         if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await nap(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
         const free = await haulers(rig), have = route ? route.vehicles : 0;
         const on = (await editorTrucks()).filter(t => t.checked && loadOf(t.model));
-        on.forEach(t => job.reserve.add(t.num));
+        on.forEach(t => job.reserve.set(t.num, { id: t.id, depot }));
         if (route && on.length) size = on.reduce((n, t) => n + loadOf(t.model), 0) / on.length;
         if (!route && !free.length && !dry) {   // no rig of this kind at this depot: maybe worth buying one
           const nb = (job.near || []).slice().sort((a, b) => b.price - a.price)[0];
@@ -2293,7 +2293,7 @@
           const prices = {};
           await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 8000);   // the price text arrives a moment after the stop opens
           for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; }
-          need(Object.keys(prices).length, label + ': buyer price not readable');
+          need(Object.keys(prices).length, label + ': buyer price not readable (' + JSON.stringify(row().innerText.slice(0, 140)) + ')');
           current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
           await cutStops(1);
         } else {
@@ -2341,7 +2341,7 @@
         await pickStop(offered(best.b), best.b.name); await setActions(stopRows().length - 1, ['Sell']);
         const add = free.slice(0, Math.max(0, best.vehicles - have));
         await tick(add.map(t => t.id));
-        add.forEach(t => job.reserve.add(t.num));
+        add.forEach(t => job.reserve.set(t.num, { id: t.id, depot }));
         const to = supply.concat(best.b.name.replace(/^.* near /, '')).join(' → ');
         const what = (route ? label : 'new route for ' + name) + ' → ' + to + ' (' + best.b.km + ' km, EUR ' + mixPrice(best.b.prices, goods).toFixed(2) + ', lap ' + Math.round(best.lap) + ' min'
           + (add.length ? ', +' + add.length + ' vehicle' : '') + (stay ? ', about +EUR ' + (best.eur - before).toFixed(0) + '/day' : '') + ')';
@@ -2423,7 +2423,7 @@
           if (Math.abs(paid.price - buyer.prices[out[0].good]) >= 0.005) throw new Unsafe('check ' + name + ' by hand: it sells to another buyer than planned');
           job.taken.push(buyer);
         }
-        free.slice(0, n).forEach(t => job.reserve.add(t.num));
+        free.slice(0, n).forEach(t => job.reserve.set(t.num, { id: t.id, depot }));
         return 'set ' + what;
       } finally { await closeEditor(); }
     }
@@ -2436,7 +2436,7 @@
       await openEditor(route.number);
       const lap = route.lap || editorLap();
       if (!lap) return label + ': lap not readable, left alone';
-      (await editorTrucks()).filter(t => t.checked).forEach(t => job.reserve.add(t.num));
+      (await editorTrucks()).filter(t => t.checked).forEach(t => job.reserve.set(t.num, { id: t.id, depot: route.depot }));
       const free = await haulers(rig), have = job.have, wanted = vehiclesFor(goods, lap, size), add = free.slice(0, Math.max(0, wanted - have));
       if (wanted > have + add.length && !dry && job.value > 0) job.wants.push({ name: job.name, rig, perDay: rigGain({ rate: rateOf(goods), lap, size, have: have + add.length, value: job.value, km: 3, unit: goods[0].unit }) });
       if (!add.length) return label + ': ' + have + ' of ' + wanted + ' rigs, nothing to add';
@@ -2445,29 +2445,26 @@
       await saveForm();
       const now = (await readRoutes()).find(r => r.number === route.number);
       if (!now || now.vehicles < route.vehicles + add.length || now.paused) throw new Unsafe('check ' + label + ' by hand: vehicles were not added');
-      add.forEach(t => job.reserve.add(t.num));
+      add.forEach(t => job.reserve.set(t.num, { id: t.id, depot: route.depot }));
       return 'set ' + label + ': +' + add.length + ' ' + RIGS[rig].tractor;
     } finally { await closeEditor(); }
   }
   // ---- reserving: a vehicle on a goods route gets no contracts and no recurring jobs (the vehicle page's "Reserved" switch)
-  async function reserveNums(nums) {
+  async function reserveVehicles(items) {
     const done = [];
-    for (const num of nums) {
-      reservedSeen = null;
+    for (const [num, { id, depot }] of items) {
       try {
-        const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet');
-        const row = () => [...(document.querySelector('main') || document.body).querySelectorAll('tr')].find(r => r.cells[0] && (PARSE.fleetRow(r.cells[0].innerText) || {}).num === num);
-        need(await click(link), 'no Fleet link');
-        need(await waitFor(row, 15000), 'vehicle #' + num + ' not on the Fleet page');
-        const a = need(row().querySelector('a[href^="/play/fleet/"]'), 'vehicle #' + num + ' has no page link');
-        need(await click(() => a), 'cannot open vehicle #' + num);
+        await openDepot(depot);
+        const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet/' + id);
+        need(await click(link), 'cannot open vehicle #' + num);
         const sw = () => [...document.querySelectorAll('button')].find(b => txt(b) === 'Reserved' && b.hasAttribute('aria-checked'));
         need(await waitFor(sw, 15000), 'no Reserved switch for #' + num);
         if (sw().getAttribute('aria-checked') !== 'true') {
           need(await click(sw), 'cannot reserve #' + num);
           need(await waitFor(() => sw() && sw().getAttribute('aria-checked') === 'true', 10000), 'vehicle #' + num + ' was not reserved');
+          done.push(num);
         }
-        done.push(num);
+        save('reservedOk', [...new Set(load('reservedOk', []).concat(num))]);
       } finally { await toMap(); }
     }
     reservedSeen = null;
@@ -2598,7 +2595,7 @@
       const feeds = b => { const m = mine.find(x => x.stops[0].name === b.name); return m && m.stops.length > 2 ? 1 : 0; };
       const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length || feeds(b) - feeds(a));
       const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
-      const wants = [], reserve = new Set(), chained = new Set(), chainOf = new Map();
+      const wants = [], reserve = new Map(), chained = new Set(), chainOf = new Map();
       for (const stops of byHandFeeds) {
         const src = buildings.find(b => b.name === stops[0]);
         if (src) allot(buildings.filter(b => b !== src && stops.includes(b.name)), src.recipe.outputs, got);
@@ -2649,13 +2646,11 @@
       }
       if (!made.length) notes.push('no production building yet');
       // vehicles on managed routes are Reserved (no contracts, no recurring); then the missing rigs are bought, within the limits
-      if (!dry && reserve.size) {
+      if (!dry && reserve.size) {   // the vehicle's own page says whether it is Reserved; the Fleet table is too slow and not needed
         try {
-          let seen = await readReserved();
-          if ([...reserve].some(n => !seen.has(n))) { reservedSeen = null; seen = await readReserved(); }
-          const todo = [...reserve].filter(n => seen.get(n) === false).slice(0, 6);
-          if (todo.length) { await reserveNums(todo); notes.push('Reserved ' + todo.map(n => '#' + n).join(', ')); await toMap(); }
-        } catch (e) { if (!(e instanceof Abort)) throw e; notes.push('Reserved check skipped: ' + e.message); await toMap(); }
+          const known = load('reservedOk', []), todo = [...reserve].filter(([n]) => !known.includes(n)).slice(0, 12);
+          if (todo.length) { const did = await reserveVehicles(todo); if (did.length) notes.push('Reserved ' + did.map(n => '#' + n).join(', ')); }
+        } catch (e) { if (!(e instanceof Abort)) throw e; notes.push('Reserved step: ' + e.message); await toMap(); }
       }
       if (!dry && wants.length) { await toMap(); await buyRigs(wants, notes); }
       return notes;

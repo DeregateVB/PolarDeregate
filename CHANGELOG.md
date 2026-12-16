@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.5 (Dec 16 2026)
+- Reserved is now set through each vehicle's own page (opened from its depot panel); the Fleet table was too slow to load and is no longer needed. Reserved vehicles are remembered. Buyer-price errors now show the text read.
+
 ## 0.31.4 (Dec 16 2026)
 - Live: the first purchase worked (Schwerzug + Low-loader, depot 3). Fixes: the real shop text is parsed (class headings, body, load, tier; fixtures are real now), trailer coupling picks the trailer button that appears inside the tractor row, rig prices and sizes follow the shop.
 
