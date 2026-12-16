@@ -1,5 +1,12 @@
 # Roadmap
 
+## Dec 16 2026, 21:55: bus overhaul (by hand, built-in browser)
+- Stats: line 2 (7 stops, profit +167.9K all time, EUR 57-59K revenue/day, load factor 31.7 %, satisfaction 69, avg wait 1 min); line 3 (6 stops, since Dec 15, EUR 33.6K on Dec 16, load 25 %). Peaks lose 25-35 % of expected riders (07-09, 16-18; most waiting 607 at 16 h on line 2); night 21-06 barely served.
+- Auto-service on ALL 17 buses: below 60 % every 1 day at 00:00 (was 35 % every 2 days, so 7 buses sat at 20-34 %). Setting is on the vehicle page (Service block, "Save rule").
+- Not deleted: the lines. Buses return to the depot after each lap and at night; the service slot services them there. Bigger buses are not needed overall (load 25-32 %), only at peaks: bought 2 Gelenkbus #62, #63 at bus depot 1 (EUR 44,000; more places per slot, slots are the limit). Line 2 bands now 05-06 2, 06-07 9, 07-09 12, 09-15 10, 15-19 12, 19-21 7, 21-23 3.
+- Built stops (EUR 15,000 each, ready ~22:04): Lindenstrasse/Grafenberg (6.8140,51.2310) 428/106 and Heinrichstrasse (6.8040,51.2490) 316/69. TO DO: add them to line 2 (scheduled follow-up 22:08). 13 of 125 stops used; bus depots 12/12 and 7/10.
+- Next ideas: more peak buses on line 3 (3 free slots in bus depot 2), stops Otto-Petersen-Str (6.82,51.24) 282/104, Kirchfeld; night bands. Weak areas: Uni, Wersten, Heerdt, Eller, Lierenfeld (<250 home).
+
 ## Dec 16 2026, 21:25: script 0.31.6 tested live (built-in browser tab "seed", routes button ON, other buttons off)
 - Full routes pass takes about 1.5 min (no click pauses). Last pass clean: routes 19, 29, 37 keep their buyers; no errors. Remaining notes are structural: Forestry 2 has no buyer for Logs until Sawmill 2 (ready 21:38) and no depot has room for a Schwerzug + trailer (Depot 3 trailers 4/4); Farm 3 and 4 have grain but no mill or buyer.
 - Script bought a Schwerzug + Low-loader at Depot 3 by itself (EUR 21,000, guards worked); I coupled them by hand (#61 + trailer #17) because coupling was fixed only afterwards (0.31.4). They are idle, waiting for Forestry 2 -> Sawmill 2.
