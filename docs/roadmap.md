@@ -11,7 +11,7 @@
 
 ## CURRENT STATE: Dec 14 2026, 17:52 (read this first; older sections below are history)
 **Goal (user, Dec 14):** maximise production and buildings to make the most money.
-**Script:** v0.29.0. Handed to the user's OWN browser; all buttons in the built-in browser are OFF. No scheduled tasks.
+**Script:** v0.30.0 (pushed Dec 16, NOT yet run live: user must paste it into their own Tampermonkey and press "routes" once, then read the log). All buttons in the built-in browser are OFF. Scheduled follow-up trig_012ukXYB9VTW9F5YHYADixbM (21:42 Berlin) builds Forestry 2 -> Sawmill 2 by hand; the new script would do the same on its own.
 **Tested live Dec 14:** recurring and bus (0.28.0), jobs (0.28.1), routes (0.29.0, 17:45-17:50: routes 17, 19, 20, 22 keep their buyers and carry all that is made: 33.3, 32.6, 24, 24 per hour; route 18 farm->mill left alone). Advisor not re-tested.
 **Route 17** (Quarry 1 -> Concrete plant 1 -> sell at Campus Sandheide) now runs semi #36 (27 t, lap 34.5 min, ~47 t/h > 33 made); tipper #16 is free. Route 19: Quarry 2 -> sell Neubau Feuerwehr Dornap (EUR 14.04, lap 15 min).
 **Buildings:** movable until Dec 16 (Depot 3/4/5, bus depot 2, Quarry 2, Farm, Mill, Concrete); all checked, spots stay.
