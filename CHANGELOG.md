@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.6 (Dec 16 2026)
+- A buyer stop whose price list comes without our good is closed, opened and read once more; the error shows more of the text read.
+
 ## 0.31.5 (Dec 16 2026)
 - Reserved is now set through each vehicle's own page (opened from its depot panel); the Fleet table was too slow to load and is no longer needed. Reserved vehicles are remembered. Buyer-price errors now show the text read.
 
