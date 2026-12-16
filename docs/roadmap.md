@@ -5,6 +5,7 @@
 - Sold Stadtbus #25, 26, 28, 29, 31 (condition 20-30 %, about EUR 12.8-13K each) and bought 5 Gelenkbus #67-71 for depot 1 (EUR 110,000); all on line 2 (now 12 buses: #17, 27, 32 Stadtbus, #41, 42, 62, 63, 67-71 Gelenkbus). Bands back to 2/9/12/10/12/7/3.
 - All 22 buses: auto-service below 60 % daily 00:00.
 - Left: Lindenstrasse + Heinrichstrasse to add to line 2 when ready (22:03/22:04). Bus depot 1 is at its top level (12 slots); next bus depot at company level 20.
+- 22:06: truck depots 4 and 5 to level 4 (EUR 30,000 each, ready Dec 17 22:05: 11 slots, 4 trailer spaces, semi tractors), depot 6 to level 3 (EUR 15,000, ready Dec 17 10:05). Depots 1-3 already max. Line 2 now has Heinrichstrasse + Lindenstrasse (lap 11 min 51 s). Production level 2 costs EUR 90-140K for +20 % batch and higher upkeep (Farm 90K cheapest); cash left about EUR 81K.
 - Note: 22 trucks showed "free for a job" at 21:52 (script jobs button not running in this browser).
 
 ## Dec 16 2026, 21:55: bus overhaul (by hand, built-in browser)
