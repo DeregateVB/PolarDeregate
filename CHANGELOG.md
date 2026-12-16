@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.1 (Dec 16 2026)
+- Fix found live: the buyer price text and the lap time arrive a moment after a stop opens or changes; both are waited for now. The reefer model is no longer reported as unknown.
+
 ## 0.31.0 (Dec 16 2026)
 - No pause between clicks any more (user, Dec 16: "get completely rid of the waiting period between clicks"): every click waits only for the game's own answer (`waitFor`/`need`); fixed settle times are cut to a quarter (`nap`, `S.settle`), polling is 60 ms.
 - Click audit trail: `__plaAdvisor.clicks()` lists what was clicked and when (purchases marked BUY).
