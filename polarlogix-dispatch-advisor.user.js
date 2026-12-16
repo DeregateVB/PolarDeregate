@@ -2304,7 +2304,7 @@
             const row = await openStop(stopRows().length - 1), shown = PARSE.sellPrice(row().innerText, goods[0].good);
             need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
           }
-          const lap = need(editorLap(), 'lap not readable'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
+          const lap = need(await waitFor(editorLap, 10000), label + ': lap not readable (after ' + b.name + ')'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
@@ -2379,14 +2379,14 @@
           const seen = [];
           for (const b of tries) {
             await cutStops(2); await pickStop(offered(b), b.name); await setActions(2, ['Sell']);
-            const l = need(editorLap(), 'lap not readable');
+            const l = need(await waitFor(editorLap, 10000), name + ': lap not readable');
             seen.push({ b, l, eur: valueOf(b, out, l, vehiclesFor(goods, l, size), size) });
           }
           const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
           await cutStops(2); await pickStop(offered(best.b), best.b.name); await setActions(2, ['Sell']);
           buyer = best.b; expected.push(buyer.name);
         }
-        lap = need(editorLap(), 'lap not readable');
+        lap = need(await waitFor(editorLap, 10000), name + ': lap not readable');
         const n = Math.max(1, Math.min(vehiclesFor(goods, lap, size), free.length));
         await tick(free.slice(0, n).map(t => t.id));
         const what = 'new ' + shape + ' route ' + expected.join(' → ') + ' (lap ' + Math.round(lap) + ' min, ' + n + ' ' + RIGS[rig].tractor + ')';
