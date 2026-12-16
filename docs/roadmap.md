@@ -1,5 +1,9 @@
 # Roadmap
 
+## Dec 16 2026, 22:40: all skill points spent by hand
+- Depot 1 Drop yard, Depot 2 Bulk supplies + Grease pit, Depot 3 Crew briefing, bus depot 2 City transport (all 4 nodes), HQ Treasury, Quarry 1 (13 of 14 pts), Quarry 2-3, Farms 1-4, Mill 1, Forestry 1, Concrete plant (11 pts). Paths and the learner script: docs/skills.md, tools/skill-auto.js. Open: Quarry 2/3 speed chain, Dairy herd on Farm 3/4, Limestone face on a quarry, Franchise network at HQ (3 pts).
+- Idea for the script: let the Advisor's skill learning use the same scorer (it still uses SKILL_ORDER for depots/bus/HQ only, never production).
+
 ## Dec 17 2026, 22:00: bus spend of the last EUR 290K (by hand)
 - Bus depot 2 upgrade to level 4 (EUR 24,000, ready Dec 17 21:53: 12 slots, +2 free then). 3 Gelenkbus #64-66 on line 3 (bands 06-07 5, 07-09 10, 09-15 6, 15-19 10, 19-21 6).
 - Sold Stadtbus #25, 26, 28, 29, 31 (condition 20-30 %, about EUR 12.8-13K each) and bought 5 Gelenkbus #67-71 for depot 1 (EUR 110,000); all on line 2 (now 12 buses: #17, 27, 32 Stadtbus, #41, 42, 62, 63, 67-71 Gelenkbus). Bands back to 2/9/12/10/12/7/3.
