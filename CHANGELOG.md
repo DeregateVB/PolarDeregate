@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.2 (Dec 16 2026)
+- Fix found live: a building that cannot be served (Farm 3: no buyer for its grain) is a note now, not a stop of the whole routes check.
+
 ## 0.31.1 (Dec 16 2026)
 - Fix found live: the buyer price text and the lap time arrive a moment after a stop opens or changes; both are waited for now. The reefer model is no longer reported as unknown.
 

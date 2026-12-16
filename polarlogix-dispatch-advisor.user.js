@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.31.1
+// @version      0.31.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.31.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.31.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2532,6 +2532,14 @@
     }
     return bought;
   }
+  // one building that cannot be served (no buyer, price unreadable) must not stop the others: its reason becomes a note; Unsafe still stops everything
+  async function soft(name, run) {
+    try { return await run(); } catch (e) {
+      if (!(e instanceof Abort)) throw e;
+      await closeEditor(); await toRouteList();
+      return name + ': ' + e.message;
+    }
+  }
   async function routesPass(dry, fresh) {
     const notes = [];
     try {
@@ -2600,7 +2608,7 @@
         if (own && own.shape !== 'sell') {   // a feed or chain loop: only its rigs are managed
           const have = mine.filter(m => m.stops[0].name === b.name).reduce((n, m) => n + m.r.vehicles, 0);
           const target = own.stops[1] && buildings.find(x => x.name === own.stops[1].name);
-          notes.push(await topUp({ name: b.name, goods, route: own.r, have, value: target ? unitValue(target, g => best[g], goods) : 0, reserve, wants }, dry));
+          notes.push(await soft(b.name, () => topUp({ name: b.name, goods, route: own.r, have, value: target ? unitValue(target, g => best[g], goods) : 0, reserve, wants }, dry)));
           await toRouteList();
           continue;
         }
@@ -2609,9 +2617,9 @@
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
         let note;
         if (sh.shape !== 'sell') {
-          note = await fixLoop({ ...common, shape: sh.shape, factory: sh.factory, out: sh.factory.recipe.outputs, value: unitValue(sh.factory, g => best[g], goods) }, dry);
+          note = await soft(b.name, () => fixLoop({ ...common, shape: sh.shape, factory: sh.factory, out: sh.factory.recipe.outputs, value: unitValue(sh.factory, g => best[g], goods) }, dry));
           if (/^(would )?set /.test(note)) { if (plan.some(c => c.name === sh.factory.name && c.feed)) fed.push(sh.factory); }
-        } else note = await fixRoute({ ...common, supply, route: own ? own.r : null, stops: own && own.stops }, dry);
+        } else note = await soft(b.name, () => fixRoute({ ...common, supply, route: own ? own.r : null, stops: own && own.stops }, dry));
         notes.push(note);
         const served = !!own || /^(would )?set /.test(note);
         if (!served) { for (const k in got) delete got[k]; Object.assign(got, before); }   // nothing drives: nothing was brought
