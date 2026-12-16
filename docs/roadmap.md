@@ -1,5 +1,9 @@
 # Roadmap
 
+## Dec 16 2026, 22:22: 3 more bus stops built (EUR 45,000), cash EUR 38K
+- Built, ready 22:35-22:36, NOT yet on a line: Cheruskerstrasse (6.750,51.231; 413/0) -> line 3 north end; Kirchfeldstrasse (6.780,51.212; 329/108) and Max-Brandts-Strasse (6.764,51.202; 301/58) -> line 3 south end (check lap time; bus depot 2 has 10/10 buses on line 3, bands 06-07 5, 07-09 10).
+- Bank: open loans EUR 667K, limit EUR 674K (50 % of company value 1.34M + 5K): only EUR 6.5K can be borrowed; production level-2 upgrades (EUR 90-140K) not reachable. Stop previews that overlap existing stops: Niederkasseler Str 402/60, Kronprinzenstr 229/130, Rheinkniebruecke 98/10, Brehmstr 256/40, Heerdter Feld 162/107, Suedring 136/110.
+
 ## Dec 16 2026, 22:40: all skill points spent by hand
 - Depot 1 Drop yard, Depot 2 Bulk supplies + Grease pit, Depot 3 Crew briefing, bus depot 2 City transport (all 4 nodes), HQ Treasury, Quarry 1 (13 of 14 pts), Quarry 2-3, Farms 1-4, Mill 1, Forestry 1, Concrete plant (11 pts). Paths and the learner script: docs/skills.md, tools/skill-auto.js. Open: Quarry 2/3 speed chain, Dairy herd on Farm 3/4, Limestone face on a quarry, Franchise network at HQ (3 pts).
 - Idea for the script: let the Advisor's skill learning use the same scorer (it still uses SKILL_ORDER for depots/bus/HQ only, never production).
