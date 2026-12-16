@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.31.2
+// @version      0.31.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.31.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.31.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1478,7 +1478,7 @@
     const rows = () => [...(document.querySelector('main') || document.body).querySelectorAll('tr')].map(r => r.cells[0] && PARSE.fleetRow(r.cells[0].innerText)).filter(Boolean);
     try {
       need(await click(link), 'no Fleet link');
-      need(await waitFor(() => rows().length), 'fleet page not readable');
+      need(await waitFor(() => rows().length, 40000), 'fleet page not readable');
       await nap(800);
       reservedSeen = { at: Date.now(), map: new Map(rows().map(r => [r.num, r.reserved])) };
       return reservedSeen.map;
@@ -2629,10 +2629,12 @@
       if (!made.length) notes.push('no production building yet');
       // vehicles on managed routes are Reserved (no contracts, no recurring); then the missing rigs are bought, within the limits
       if (!dry && reserve.size) {
-        let seen = await readReserved();
-        if ([...reserve].some(n => !seen.has(n))) { reservedSeen = null; seen = await readReserved(); }
-        const todo = [...reserve].filter(n => seen.get(n) === false).slice(0, 6);
-        if (todo.length) { await reserveNums(todo); notes.push('Reserved ' + todo.map(n => '#' + n).join(', ')); await toMap(); }
+        try {
+          let seen = await readReserved();
+          if ([...reserve].some(n => !seen.has(n))) { reservedSeen = null; seen = await readReserved(); }
+          const todo = [...reserve].filter(n => seen.get(n) === false).slice(0, 6);
+          if (todo.length) { await reserveNums(todo); notes.push('Reserved ' + todo.map(n => '#' + n).join(', ')); await toMap(); }
+        } catch (e) { if (!(e instanceof Abort)) throw e; notes.push('Reserved check skipped: ' + e.message); await toMap(); }
       }
       if (!dry && wants.length) { await toMap(); await buyRigs(wants, notes); }
       return notes;

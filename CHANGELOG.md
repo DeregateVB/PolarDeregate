@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.3 (Dec 16 2026)
+- Fix found live: the Fleet page can take longer than 20 s to fill; it is waited for up to 40 s, and an unreadable Fleet page only skips the Reserved step.
+
 ## 0.31.2 (Dec 16 2026)
 - Fix found live: a building that cannot be served (Farm 3: no buyer for its grain) is a note now, not a stop of the whole routes check.
 
