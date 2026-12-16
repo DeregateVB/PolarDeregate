@@ -745,14 +745,14 @@ test('skill points follow the plan and are kept for the next planned skill', () 
 // ---- v0.30.0: production rigs
 test('a depot panel gives places, trailer spaces and what it parks', () => {
   const d = PARSE.depotInfo(raw('depot-info.txt'));
-  assert.deepStrictEqual(d, { used: 5, places: 8, free: 3, trailers: 1, parks: ['Van', 'Box truck', 'Rigid truck', 'Semi tractor'] });
+  assert.deepStrictEqual(d, { used: 7, places: 11, free: 4, trailers: 1, parks: ['Van', 'Box truck', 'Rigid truck', 'Semi tractor'] });
   assert.strictEqual(PARSE.depotInfo('Quarry 1\nRecipe'), null);
 });
 
 test('the vehicle shop gives free places and the price of every model', () => {
   const s = PARSE.shop(raw('shop.txt'));
-  assert.deepStrictEqual(s.slots, { used: 5, places: 8 });
-  assert.deepStrictEqual(s.spaces, { used: 3, places: 4 });
+  assert.deepStrictEqual(s.slots, { used: 7, places: 11 });
+  assert.deepStrictEqual(s.spaces, { used: 4, places: 4 });
   const price = n => (s.models.find(m => m.name === n) || {}).price;
   assert.strictEqual(price('Norrig Zugpferd'), 9000);
   assert.strictEqual(price('Grubner Schwerzug'), 12000);
@@ -840,9 +840,11 @@ test('a rig earns less when the source cannot fill it', () => {
 
 test('the shop teaches class and load of every model', () => {
   const s = PARSE.shop(raw('shop.txt')), by = n => s.models.find(m => m.name === n);
-  assert.deepStrictEqual([by('Stoltra Cityliner').kind, by('Stoltra Cityliner').load, by('Stoltra Cityliner').unit], ['Box truck', 15, 'pallets']);
-  assert.deepStrictEqual([by('Grubner Low-loader').kind, by('Grubner Low-loader').load], ['Trailer', 35]);
-  assert.strictEqual(by('Norrig Zugpferd').kind, 'Semi tractor');
+  assert.deepStrictEqual([by('Stoltra Cityliner').kind, by('Stoltra Cityliner').body, by('Stoltra Cityliner').load, by('Stoltra Cityliner').unit], ['Box truck', 'Box', 15, 'pallets']);
+  assert.deepStrictEqual([by('Grubner Low-loader').kind, by('Grubner Low-loader').body, by('Grubner Low-loader').load, by('Grubner Low-loader').tier], ['Trailers', 'Low-loader', 35, 3]);
+  assert.deepStrictEqual([by('Norrig Zugpferd').kind, by('Norrig Zugpferd').pulls, by('Norrig Zugpferd').tier], ['Semi tractor', true, 2]);
+  assert.strictEqual(by('Container chassis'), undefined);
+  assert.strictEqual(by('Norrig Container trailer').unit, 'TEU');
 });
 
 test('a good no table knows is carried by its unit; an unknown unit is not guessed', () => {

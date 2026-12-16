@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.31.3
+// @version      0.31.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.31.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.31.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -473,10 +473,18 @@
   // the vehicle shop of one depot: free places and trailer spaces, and what each model costs
   PARSE.shop = function (text) {
     const L = lines(text), count = re => { const i = L.findIndex(l => re.test(l)), m = i >= 0 && String(L[i + 1]).match(/^(\d+) of (\d+)$/); return m ? { used: +m[1], places: +m[2] } : null; };
-    const slots = count(/^VEHICLE SLOTS$/i), spaces = count(/^TRAILER SPACES$/i), models = [], make = /^(Velmar|Stoltra|Norrig|Grubner) [^#]+$/;
+    const slots = count(/^VEHICLE SLOTS$/i), spaces = count(/^TRAILER SPACES$/i), models = [], make = /^(Velmar|Stoltra|Norrig|Grubner|[A-Z][a-z]+) [^#]+$/;
+    let kind = '';
     for (let i = 0; i < L.length; i++) {
-      if (!make.test(L[i])) continue;
-      for (let k = 1; k <= 5 && i + k < L.length && !make.test(L[i + k]); k++) { const m = L[i + k].match(/^€([\d,]+\.\d\d)$/); if (m) { const near = L.slice(i + 1, i + k), ld = near.map(x => x.match(/^(\d[\d,.]*) (t|pallets)\b/)).find(Boolean); models.push({ name: L[i], price: parseFloat(m[1].replace(/,/g, '')), kind: (near.find(x => /(tractor|truck|van|bus|trailer)\b/i.test(x) && !/^Pulls/.test(x)) || '').trim(), load: ld ? parseFloat(ld[1].replace(/,/g, '')) : 0, unit: ld ? ld[2] : '' }); break; } }
+      if (L[i + 1] === 'LOAD' && i + 1 < L.length) { kind = L[i].replace(/ \(.*\)$/, ''); continue; }   // a class heading: "Box truck (7.5 t)", "Trailers"
+      if (!kind || !make.test(L[i]) || /^(Parks|Depot|Vehicle|What|Back|Details|Buy)\b/.test(L[i])) continue;
+      for (let k = 1; k <= 6 && i + k < L.length; k++) {
+        const m = L[i + k].match(/^€([\d,]+\.\d\d)$/);
+        if (!m) continue;
+        const near = L.slice(i + 1, i + k), ld = near.map(x => x.match(/^(\d[\d,.]*) (t|pallets|TEU)$/)).find(Boolean), tier = near.map(x => x.match(/^(?:Pulls tier|Tier) (\d+)$/)).find(Boolean);
+        models.push({ name: L[i], price: parseFloat(m[1].replace(/,/g, '')), kind, body: near[0] && !/^(\d|Pulls|Tier)/.test(near[0]) ? near[0] : '', load: ld ? parseFloat(ld[1].replace(/,/g, '')) : 0, unit: ld ? ld[2] : '', tier: tier ? +tier[1] : 0, pulls: near.some(x => /^Pulls tier/.test(x)) });
+        i += k; break;
+      }
     }
     return slots ? { slots, spaces, models } : null;
   };
@@ -996,8 +1004,20 @@
     const known = learnedModels(), fresh = [];
     for (const m of shop.models) { if (!known[m.name]) fresh.push(m.name); known[m.name] = { kind: m.kind, load: m.load, unit: m.unit, price: m.price, seen: Date.now() }; }
     save('models', known);
+    refreshRigs(known);
     return fresh;
   }
+  // rig prices and sizes follow the shop (a price change or a better model shows up here first)
+  function refreshRigs(known) {
+    for (const r of Object.values(RIGS)) {
+      const t = known[r.tractor], tr = r.trailer && known[r.trailer];
+      if (t && t.price) r.tractorPrice = t.price;
+      if (tr && tr.price) r.trailerPrice = tr.price;
+      if (r.trailer ? tr && tr.load : t && t.load) r.size = r.trailer ? tr.load : t.load;
+      r.cost = r.tractorPrice + (r.trailer ? r.trailerPrice : 0);
+    }
+  }
+  refreshRigs(learnedModels());
   const clickLog = [];
   const audit = (kind, el) => { clickLog.push({ t: Date.now(), kind, text: String(el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60) }); if (clickLog.length > 300) clickLog.shift(); };
   async function click(find, server = true) {
@@ -2496,16 +2516,17 @@
     let done = 0;
     for (let k = 0; k < 4; k++) {
       await openDepot(depotN);
-      const rows = () => [...panel().querySelectorAll('li')].filter(li => /Couple trailer/.test(li.innerText) && /No trailer/.test(li.innerText)), row = rows()[0];
+      const rows = () => [...panel().querySelectorAll('li')].filter(li => /No trailer/.test(li.innerText)), row = rows()[0];
       if (!row) return done;
       const rig = Object.values(RIGS).find(r => r.trailer && row.innerText.includes(r.tractor));
       if (!rig) return done;
-      const n0 = rows().length;
-      need(await click(() => buttonIn(rows()[0], /^Couple trailer$/)), 'cannot open the coupling list');
-      need(await waitFor(() => optionEls().length, 8000), 'no trailer offered');
-      const i = trailerOption(optionEls().map(txt), rig.size);
+      const n0 = rows().length, mine = () => rows().find(li => li.innerText.includes(rig.tractor));
+      need(await click(() => buttonIn(mine(), /^Couple trailer$/)), 'cannot open the coupling list');
+      const opts = () => mine() ? [...mine().querySelectorAll('button')].filter(b => /^Trailer #\d+ · \d+ t$/.test(txt(b))) : [];
+      need(await waitFor(() => opts().length, 8000), 'no trailer offered');
+      const i = trailerOption(opts().map(txt), rig.size);
       need(i >= 0, 'no free ' + rig.trailer + ' to couple');
-      need(await click(() => optionEls()[i]), 'cannot pick the trailer');
+      need(await click(() => opts()[i]), 'cannot pick the trailer');
       need(await waitFor(() => rows().length < n0, 10000), 'trailer was not coupled');
       done++;
     }

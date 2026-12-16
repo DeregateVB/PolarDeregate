@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.31.4 (Dec 16 2026)
+- Live: the first purchase worked (Schwerzug + Low-loader, depot 3). Fixes: the real shop text is parsed (class headings, body, load, tier; fixtures are real now), trailer coupling picks the trailer button that appears inside the tractor row, rig prices and sizes follow the shop.
+
 ## 0.31.3 (Dec 16 2026)
 - Fix found live: the Fleet page can take longer than 20 s to fill; it is waited for up to 40 s, and an unreadable Fleet page only skips the Reserved step.
 

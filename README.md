@@ -10,7 +10,7 @@ it accepts the best-paying offer that arrives on time and sends the truck, runs 
 3. Tampermonkey icon -> **Create a new script** -> delete the template -> paste all of `polarlogix-dispatch-advisor.user.js` -> Ctrl+S.
 4. Log in at https://polarlogix.de, open the map and the **Contracts** tab. The panel appears top-left (reload once if not).
 
-Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.31.3**).
+Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.31.4**).
 
 **Moving from another browser:** stop every button there first. Button states, journal and offer log are per browser; press the buttons you want in the new one. Night routes, bus lines and goods routes keep running in the game.
 

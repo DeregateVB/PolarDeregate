@@ -1,28 +1,117 @@
+Back to the map
+Vehicle shop
+
+What this depot can park, what each model costs to run, and what you have left after buying.
+
+Depot 3 · Nordrhein-Westfalen
+
+Parks: Van (3.5 t), Box truck (7.5 t), Rigid truck (18 t), Semi tractor (40 t)
+
 VEHICLE SLOTS
-5 of 8
+7 of 11
+#40
+Stoltra Cityliner Frost #40
+#51
+Stoltra Kiesel #51
+#57
+Norrig Zugpferd #57
+#58
+Norrig Zugpferd #58
+#59
+Stoltra Cityliner #59
+#60
+Grubner Schwerzug #60
+#61
+Grubner Schwerzug #61
+Free slot
+Free slot
+Free slot
+Free slot
 TRAILER SPACES
-3 of 4
+4 of 4
+#14
+Trailer #14
+#15
+Trailer #15
+#16
+Trailer #16
+#17
+Trailer #17
+Van (3.5 t)
+LOAD
+SPEED
+PRICE
+Velmar Pendler
+Box
+5 pallets
+120 km/h
+€4,500.00
+Velmar Pendler Frost
+Reefer
+4 pallets
+120 km/h
+€5,200.00
+Box truck (7.5 t)
+LOAD
+SPEED
+PRICE
 Stoltra Cityliner
-Box truck
+Box
 15 pallets
-90 km/h
-€7,500.00
-Norrig Zugpferd
-Semi tractor
-Pulls trailers up to tier 2
 85 km/h
-€9,000.00
-Grubner Schwerzug
-Semi tractor
-Pulls trailers up to tier 3
+€7,500.00
+Stoltra Cityliner Frost
+Reefer
+12 pallets
+85 km/h
+€8,700.00
+Rigid truck (18 t)
+LOAD
+SPEED
+PRICE
+Stoltra Kiesel
+Tipper
+10 t
 80 km/h
 €12,000.00
+Semi tractor (40 t)
+LOAD
+SPEED
+PRICE
+Norrig Zugpferd
+Pulls tier 2
+80 km/h
+€9,000.00
+Grubner Schwerzug
+Pulls tier 3
+70 km/h
+€12,000.00
+Trailers
+LOAD
+TIER
+PRICE
+Norrig Box trailer
+Box
+33 pallets
+Tier 2
+€5,500.00
+Norrig Tank trailer
+Tanker
+25 t
+Tier 2
+€7,000.00
+Norrig Container trailer
+Container chassis
+2 TEU
+Tier 2
+€6,000.00
 Norrig Tipper trailer
-Trailer
+Tipper
 27 t
+Tier 2
 €6,000.00
 Grubner Low-loader
-Trailer
+Low-loader
 35 t
+Tier 3
 €9,000.00
-Norrig Zugpferd #57

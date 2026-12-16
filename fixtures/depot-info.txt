@@ -1,8 +1,25 @@
-Depot 3 · level 2
-Vehicles 5/8
+Depot 3
+It can no longer be moved.
+Vehicles 7/11
 Parks: Van (3.5 t), Box truck (7.5 t), Rigid truck (18 t), Semi tractor (40 t)
-Trailers 3/4
+Stoltra Kiesel #51
+Rigid truck (18 t) · Tipper
+Condition 92%
 Norrig Zugpferd #57
+Semi tractor (40 t)
+Condition 100%
+Pulls Trailer #14 · 27 t
+Uncouple
+Grubner Schwerzug #61
+Semi tractor (40 t)
+Condition 100%
 No trailer: it cannot be dispatched
 Couple trailer
+Free slot
+Free slot
+Trailers 3/4
+Trailer #17
+Grubner Low-loader · 35 t
+Condition 100%
+Stands free
 Buy vehicle
