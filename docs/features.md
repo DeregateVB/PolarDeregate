@@ -5,6 +5,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
+- Click pacing (user, Dec 16): none. Clicks wait only for the game's reply; settle sleeps are scaled by `S.settle` (0.25). Audit: `__plaAdvisor.clicks()`. Learning: `__plaAdvisor.models()` (shop models, classes, loads, prices), learned goods (`plaAdvisor.goods`), strange vehicle models logged once.
 - Panel stays minimal: **four buttons** (jobs, recurring, bus, routes), no settings. New functions go under an existing button or run by themselves.
 - Starting point (user, Dec 12, 0.17.3): every button gets to the map with the Contracts list itself (`goHome`): closes editors and pickers, leaves other pages, resets the depot filter. After a press at once; afterwards only when you have been idle 1 min (5 min with an editor or picker open), so it does not fight you.
 - Both windows move by their title line (0.19.0), are kept on screen, and remember their place (`plaAdvisor.boxPos`, `advicePos`); double-click the title to reset.

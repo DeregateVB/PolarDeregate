@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0 (Dec 16 2026)
+- No pause between clicks any more (user, Dec 16: "get completely rid of the waiting period between clicks"): every click waits only for the game's own answer (`waitFor`/`need`); fixed settle times are cut to a quarter (`nap`, `S.settle`), polling is 60 ms.
+- Click audit trail: `__plaAdvisor.clicks()` lists what was clicked and when (purchases marked BUY).
+- Learning: every shop visit stores model, class, load and price (`__plaAdvisor.models()`) and logs new models; goods a recipe shows that the table does not know are carried by their unit (t: tipper rig, pallets: box rig) and remembered; a vehicle model outside the rig table is logged once instead of silently ignored; vehicle loads come from the learned shop data when the table lacks them.
+
 ## 0.30.0 (Dec 16 2026)
 - Routes (user, Dec 16: "overhaul the routes script to do this in an optimal way automatically"): the routes button now builds and keeps what was done by hand: rigs for every production good (tipper semi 27 t, box truck, heavy Schwerzug + low-loader 35 t for logs and timber), feed loops (farm -> mill, no buyer) and chain loops (forestry -> sawmill -> buyer of the timber, the sawmill gets no route of its own), new routes without depot return and with "Never" pause, vehicles on managed routes set to Reserved, and missing rigs bought within limits (payback up to 3 days, cash stays over EUR 150,000, 2 per check, 4 a day), coupled to a trailer, and the routes finished by a second check 2 minutes later. Untested live: press the routes button once in your own browser and read the log.
 

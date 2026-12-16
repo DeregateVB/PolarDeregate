@@ -837,3 +837,23 @@ test('a rig earns less when the source cannot fill it', () => {
   assert.ok(PLAN.rigGain({ ...base, have: 0 }) > PLAN.rigGain({ ...base, have: 1 }));
   assert.ok(PLAN.rigGain({ ...base, have: 2 }) < 1);
 });
+
+test('the shop teaches class and load of every model', () => {
+  const s = PARSE.shop(raw('shop.txt')), by = n => s.models.find(m => m.name === n);
+  assert.deepStrictEqual([by('Stoltra Cityliner').kind, by('Stoltra Cityliner').load, by('Stoltra Cityliner').unit], ['Box truck', 15, 'pallets']);
+  assert.deepStrictEqual([by('Grubner Low-loader').kind, by('Grubner Low-loader').load], ['Trailer', 35]);
+  assert.strictEqual(by('Norrig Zugpferd').kind, 'Semi tractor');
+});
+
+test('a good no table knows is carried by its unit; an unknown unit is not guessed', () => {
+  assert.strictEqual(PLAN.rigOf('Logs'), 'heavy');
+  assert.strictEqual(PLAN.rigOf('Milk'), null);
+  PLAN.GOODS.Chalk = 't';
+  assert.strictEqual(PLAN.rigOf('Chalk'), 'tipper');
+  delete PLAN.GOODS.Chalk;
+});
+
+test('no pause between clicks is configured any more', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  assert.ok(!/clickMinSec|clickMaxSec|nextClick/.test(src));
+});

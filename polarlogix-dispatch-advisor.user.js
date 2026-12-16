@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.30.0
+// @version      0.31.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.30.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.31.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -476,7 +476,7 @@
     const slots = count(/^VEHICLE SLOTS$/i), spaces = count(/^TRAILER SPACES$/i), models = [], make = /^(Velmar|Stoltra|Norrig|Grubner) [^#]+$/;
     for (let i = 0; i < L.length; i++) {
       if (!make.test(L[i])) continue;
-      for (let k = 1; k <= 5 && i + k < L.length && !make.test(L[i + k]); k++) { const m = L[i + k].match(/^€([\d,]+\.\d\d)$/); if (m) { models.push({ name: L[i], price: parseFloat(m[1].replace(/,/g, '')) }); break; } }
+      for (let k = 1; k <= 5 && i + k < L.length && !make.test(L[i + k]); k++) { const m = L[i + k].match(/^€([\d,]+\.\d\d)$/); if (m) { const near = L.slice(i + 1, i + k), ld = near.map(x => x.match(/^(\d[\d,.]*) (t|pallets)\b/)).find(Boolean); models.push({ name: L[i], price: parseFloat(m[1].replace(/,/g, '')), kind: (near.find(x => /(tractor|truck|van|bus|trailer)\b/i.test(x) && !/^Pulls/.test(x)) || '').trim(), load: ld ? parseFloat(ld[1].replace(/,/g, '')) : 0, unit: ld ? ld[2] : '' }); break; } }
     }
     return slots ? { slots, spaces, models } : null;
   };
@@ -488,7 +488,9 @@
     box: { tractor: 'Stoltra Cityliner', trailer: null, tractorPrice: 7500, trailerPrice: 0, parks: 'Box truck', size: 15, cost: 7500, models: ['Stoltra Cityliner'], goods: ['Flour'] },
     heavy: { tractor: 'Grubner Schwerzug', trailer: 'Grubner Low-loader', tractorPrice: 12000, trailerPrice: 9000, parks: 'Semi tractor', size: 35, cost: 21000, models: ['Grubner Schwerzug'], goods: ['Logs', 'Timber'] },
   };
-  const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || null;
+  // a good the table does not know is carried like its unit says (t: tipper rig, pallets: box rig) once a recipe has shown the unit
+  const UNIT_RIG = { t: 'tipper', pallets: 'box' };
+  const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || (GOODS[good] && UNIT_RIG[GOODS[good]]) || null;
   const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15, 'Grubner Schwerzug': 35 };
   const ROUTING = {
     everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 3, tries: 3, holdHours: 6, spareMin: 2000,
@@ -967,7 +969,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, clickMinSec: 2, clickMaxSec: 4.5, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -980,19 +982,31 @@
   const jitter = (a, b) => a + Math.random() * (b - a);
   async function waitFor(fn, timeout = 20000) {
     const t0 = Date.now();
-    for (;;) { const v = fn(); if (v || Date.now() - t0 >= timeout) return v || null; await sleep(300); }
+    for (;;) { const v = fn(); if (v || Date.now() - t0 >= timeout) return v || null; await sleep(S.pollMs); }
   }
-  // Clicks that make the game ask its server (open offer, Accept, Send vehicles, tick, Dispatch) come a random
-  // 2-4.5 s after the previous such click. Clicks that only change the screen (server = false) are not held back.
-  // The element is looked up after the pause.
-  let nextClick = 0;
+  // a fixed settle time after an action, short on purpose: whatever matters is then verified by waitFor/need (user, Dec 16: no waiting between clicks)
+  const nap = ms => sleep(Math.max(30, Math.round(ms * S.settle)));
+  // No pause between clicks any more (user, Dec 16 2026): every click waits for the game's own answer (waitFor/need after it), nothing else.
+  // Every click is written to an audit trail (what it clicked, when) so the run can be checked afterwards: __plaAdvisor.clicks()
+  Object.assign(GOODS, ...Object.entries(load('goods', {})).map(([g, u]) => GOODS[g] ? {} : { [g]: u }));   // goods learned from earlier recipes
+  const learnedModels = () => load('models', {});
+  const loadOf = model => LOAD[model] || ((learnedModels()[model] || {}).kind && !/tractor/i.test(learnedModels()[model].kind) ? learnedModels()[model].load : 0) || 0;
+  // every shop visit teaches the script the models, classes, loads and prices that exist now (new trucks show up here first)
+  function learnShop(shop) {
+    const known = learnedModels(), fresh = [];
+    for (const m of shop.models) { if (!known[m.name]) fresh.push(m.name); known[m.name] = { kind: m.kind, load: m.load, unit: m.unit, price: m.price, seen: Date.now() }; }
+    save('models', known);
+    return fresh;
+  }
+  const clickLog = [];
+  const audit = (kind, el) => { clickLog.push({ t: Date.now(), kind, text: String(el.textContent || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60) }); if (clickLog.length > 300) clickLog.shift(); };
   async function click(find, server = true) {
-    const wait = nextClick - Date.now(); if (server && wait > 0) await sleep(wait);
     const el = find(); if (!el || el.disabled) return false;
     // never, whatever went wrong above: ending contracts, spending coins, selling, buying, upgrading
     if (forbidden(el.textContent)) return false;
+    audit('click', el);
     el.click();
-    if (server) nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000; else await sleep(300);
+    if (!server) await nap(300);
     return true;
   }
 
@@ -1074,10 +1088,10 @@
     const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
     if (!await waitFor(() => isOpen(findOffer(o)))) return false;
-    await sleep(1000);
+    await nap(1000);
     for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
       const li = findOffer(o); if (!li) return false;
-      if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await sleep(800); }
+      if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await nap(800); }
     }
     const c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
     if (!findOffer(o)) return false;
@@ -1183,7 +1197,7 @@
     // last resort, the job is accepted: a busy truck that gets there soonest (late beats never)
     const soonest = () => boxes(getPicker()).filter(c => !c.checked && !c.disabled && !bad(c) && busyRow(c)).sort((a, b) => ((pickRow(a) || {}).eta || 1e9) - ((pickRow(b) || {}).eta || 1e9))[0];
     for (let n = 0; n < 4 && !covered(); n++) { if (!await click(soonest)) break; log('Used a busy truck as follow-up'); }
-    await sleep(800);
+    await nap(800);
     const p = covered();
     if (!p || boxes(p).some(c => c.checked && worn(c))) return 'no healthy trucks cover the load';
     const sent = boxes(p).filter(c => c.checked).map(c => (pickRow(c) || {}).num).filter(Boolean);
@@ -1269,7 +1283,7 @@
     need(await click(() => truckLink(t)), 'cannot open the page of ' + tag);
     try {
       need(await waitFor(() => new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
-      await sleep(1500);
+      await nap(1500);
       // a truck in the workshop may have no Service button at all
       if (/In service/i.test(page())) return tag + ' is in the workshop';
       need(await waitFor(serviceButton), 'no Service button for ' + tag);
@@ -1327,7 +1341,7 @@
     const t = need(tab(re), 'tab not found');
     if (t.getAttribute('aria-selected') !== 'true') need(await click(() => tab(re), false), 'tab not clickable');
     need(await waitFor(ready), 'tab did not load');
-    await sleep(700);
+    await nap(700);
   }
   const toContracts = () => goTab(/^CONTRACTS/i, onContracts);
   const depotSelect = () => [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'All depots'));
@@ -1360,10 +1374,10 @@
     try {
       for (const opt of [...sel.options]) {
         const m = opt.text.match(/^Depot (\d+)/); if (!m) continue;
-        setValue(depotSelect(), opt.value); await sleep(900);
+        setValue(depotSelect(), opt.value); await nap(900);
         if (recItems(false).some(li => { const r = PARSE.recurring(li.innerText); return r && r.key === o.key; })) { found = +m[1]; break; }
       }
-    } finally { const x = depotSelect(); if (x) { setValue(x, ''); await sleep(700); } }
+    } finally { const x = depotSelect(); if (x) { setValue(x, ''); await nap(700); } }
     return found;
   }
 
@@ -1401,7 +1415,7 @@
     else need(await click(() => panelButton(/^New route$/)), 'cannot start a new route');
     ownForm = true;
     need(await waitFor(form), 'editor did not open');
-    await sleep(1200);
+    await nap(1200);
     if (number) need(new RegExp('Edit [^\\n]*Route ' + number + '\\b').test(panel().innerText), 'wrong route in editor');
   }
   async function closeEditor() {
@@ -1409,14 +1423,14 @@
     ownForm = false;
   }
   const radio = re => need(field(re), 'editor changed: ' + re);
-  async function scheduleMode() { if (!radio(/^Daily schedule/).checked) { radio(/^Daily schedule/).click(); await sleep(900); } need(radio(/^Daily schedule/).checked, 'could not choose daily schedule'); }
+  async function scheduleMode() { if (!radio(/^Daily schedule/).checked) { radio(/^Daily schedule/).click(); await nap(900); } need(radio(/^Daily schedule/).checked, 'could not choose daily schedule'); }
   async function setDepot(n) {
     const sel = form().querySelector('select'), opt = sel && [...sel.options].find(o => new RegExp('^Depot ' + n + '\\b').test(o.text));
     need(opt, 'depot ' + n + ' not in editor');
-    if (sel.value !== opt.value) { setValue(sel, opt.value); await sleep(1200); }
+    if (sel.value !== opt.value) { setValue(sel, opt.value); await nap(1200); }
   }
   async function editorTrucks() {
-    if (inForm(/^Show \d+ more/)) { inForm(/^Show \d+ more/).click(); await sleep(800); }
+    if (inForm(/^Show \d+ more/)) { inForm(/^Show \d+ more/).click(); await nap(800); }
     return [...form().querySelectorAll('input[type=checkbox]')].filter(i => i.value.length > 20).map(input => {
       const m = (input.closest('li') || input.closest('label') || input.parentElement).textContent.replace(/\s+/g, ' ').trim().match(/^(.*?)\s*#(\d+)(.*)$/);
       return m ? { id: input.value, model: m[1], num: +m[2], others: m[3].replace(/·?\s*Out on a job/i, '').trim(), checked: input.checked } : null;
@@ -1428,13 +1442,13 @@
     need(await waitFor(() => opts().length, 8000), 'stop not offered: ' + name);
     need(opts().length === 1, 'two sites are called ' + name + ' - set this route by hand');
     need(await click(() => opts()[0]), 'cannot add stop');
-    await sleep(900);
+    await nap(900);
   }
   async function setDepartures(times) {
-    for (let i = 0; i < 40 && inForm(/^Remove departure/); i++) { inForm(/^Remove departure/).click(); await sleep(250); }
+    for (let i = 0; i < 40 && inForm(/^Remove departure/); i++) { inForm(/^Remove departure/).click(); await nap(250); }
     for (const t of times) {
       const input = need(form().querySelector('input[type=time]'), 'no time field');
-      setValue(input, hhmm(t)); await sleep(300);
+      setValue(input, hhmm(t)); await nap(300);
       need(await click(() => inForm(/^Add departure$/), false), 'cannot add departure');
       need(await waitFor(() => inForm(new RegExp('^Remove departure ' + hhmm(t))), 4000), 'departure not added');
     }
@@ -1442,7 +1456,7 @@
   async function tick(ids) {
     for (const id of ids) {
       const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === id);
-      if (!box().checked) { box().click(); await sleep(400); }
+      if (!box().checked) { box().click(); await nap(400); }
       need(box().checked, 'truck could not be ticked');
     }
   }
@@ -1450,7 +1464,7 @@
     need(await click(() => inForm(/^Save route$/)), 'Save is disabled');   // exactly one click, never repeated
     need(await waitFor(() => !form(), 15000), 'game refused the route: ' + (form() ? form().innerText.slice(-200).replace(/\s+/g, ' ') : ''));
     ownForm = false;
-    await sleep(1500);
+    await nap(1500);
   }
 
   // every night truck of every depot with the routes it is on (one look into an empty route editor)
@@ -1465,7 +1479,7 @@
     try {
       need(await click(link), 'no Fleet link');
       need(await waitFor(() => rows().length), 'fleet page not readable');
-      await sleep(800);
+      await nap(800);
       reservedSeen = { at: Date.now(), map: new Map(rows().map(r => [r.num, r.reserved])) };
       return reservedSeen.map;
     } finally { await toMap(); }
@@ -1492,7 +1506,7 @@
     const trucks = await editorTrucks();
     for (const t of trucks) {
       const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === t.id);
-      if (box().checked !== nums.includes(t.num)) { box().click(); await sleep(400); }
+      if (box().checked !== nums.includes(t.num)) { box().click(); await nap(400); }
       need(box().checked === nums.includes(t.num), 'truck #' + t.num + ' could not be set');
     }
   }
@@ -1507,9 +1521,9 @@
         await openEditor(null);
         await scheduleMode(); await setDepot(depot);
         const name = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');   // unnamed = unmanaged
-        setValue(name, routeName(c)); await sleep(300);
+        setValue(name, routeName(c)); await nap(300);
         await addStop(c.from, 'pickup'); await addStop(c.to, 'drop-off');
-        await setTicks(p.trucks); await sleep(900);
+        await setTicks(p.trucks); await nap(900);
         const real = editorLap();                 // the game's own figure is exact
         if (real) { p = planNight(c.units, real, usable, others); if (!p) continue; await setTicks(p.trucks); }
         if (dry) actions.push('lap ' + c.pair + ': estimated ' + Math.round(lap) + ' min, game says ' + (real ? Math.round(real) + ' min' : 'nothing'));
@@ -1551,7 +1565,7 @@
     await openRoute(r.number);
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete$/), false), 'no Delete button');
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete route$/)), 'delete not confirmed');
-    await sleep(1500); actions.push('deleted ended route ' + r.number); log('Night route ' + r.number + ' removed (contract over)');
+    await nap(1500); actions.push('deleted ended route ' + r.number); log('Night route ' + r.number + ' removed (contract over)');
   }
 
   // ---- accepting
@@ -1560,7 +1574,7 @@
     const head = () => { const li = item(); return li && li.querySelector('button'); };
     if (!buttonIn(item(), /^Accept$/)) need(await click(head), 'offer gone');
     need(await waitFor(() => buttonIn(item(), /^Accept$/), 8000), 'offer did not open');
-    await sleep(1500);                                                // the game greys Accept out a moment after opening
+    await nap(1500);                                                // the game greys Accept out a moment after opening
     if (buttonIn(item(), /^Accept$/).disabled) return PARSE.blocked(item().innerText) || 'Accept is greyed out';   // depot at its maximum
     if (!await click(() => runNight && buttonIn(item(), /^Accept$/))) return PARSE.blocked((item() || {}).innerText) || 'Accept not pressed';
     const a = load('nightAccepts', []).filter(t => Date.now() - t < 864e5); a.push(Date.now()); save('nightAccepts', a);
@@ -1689,7 +1703,7 @@
   const toRoutes = () => goTab(/^ROUTES/i, () => panelButton(/^New line$/));
   const toMap = async () => {
     const back = () => [...document.querySelectorAll('a[href="/play"]')].find(a => /Back to the map/.test(a.textContent));
-    if (back()) { await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await sleep(1000); }
+    if (back()) { await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await nap(1000); }
   };
   // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus
   async function tickBuses(all) {
@@ -1698,7 +1712,7 @@
     let ticked = 0;
     for (let k = 0; k < boxes().length; k++) {
       if (!all && boxes().some(b => b.checked)) break;
-      if (!boxes()[k].checked && !boxes()[k].disabled) { boxes()[k].click(); ticked++; await sleep(400); }
+      if (!boxes()[k].checked && !boxes()[k].disabled) { boxes()[k].click(); ticked++; await nap(400); }
     }
     need(boxes().some(b => b.checked), 'no bus is ticked');
     return ticked;
@@ -1707,7 +1721,7 @@
     const box = () => [...lineForm().querySelectorAll('input[type=checkbox]')].find(i => /^Round trip/.test(labelOf(i)));
     need(box(), 'line editor changed: no "Round trip"');
     if (box().checked) return false;
-    box().click(); await sleep(900);
+    box().click(); await nap(900);
     need(box().checked, 'round trip not set');
     return true;
   }
@@ -1717,8 +1731,8 @@
     let added = 0;
     for (const name of wanted.filter(n => !lineStops().includes(n))) {
       const o = need(sel() && [...sel().options].find(x => x.text.trim() === name), 'cannot add the stop ' + name);
-      setValue(sel(), o.value); await sleep(jitter(S.clickMinSec, S.clickMaxSec) * 1000);
-      need(lineStops().includes(name), 'stop not added: ' + name);
+      setValue(sel(), o.value);
+      need(await waitFor(() => lineStops().includes(name), 4000), 'stop not added: ' + name);
       added++;
     }
     return added;
@@ -1750,8 +1764,7 @@
       while (lineStops().indexOf(want[k]) > k) {
         const before = lineStops().indexOf(want[k]);
         need(await click(() => [...lineForm().querySelectorAll('button[aria-label]')].find(b => b.getAttribute('aria-label') === 'Move ' + want[k] + ' up')), 'cannot move the stop ' + want[k]);
-        await sleep(jitter(S.clickMinSec, S.clickMaxSec) * 1000);
-        need(lineStops().indexOf(want[k]) < before, 'stop not moved: ' + want[k]);
+        need(await waitFor(() => lineStops().indexOf(want[k]) < before, 4000), 'stop not moved: ' + want[k]);
         moved++;
       }
     }
@@ -1760,31 +1773,31 @@
   async function setInterval_(minutes) {
     const r = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     need(r, 'line editor changed: no "Every N minutes"');
-    if (!r.checked) { r.click(); await sleep(900); }
+    if (!r.checked) { r.click(); await nap(900); }
     const num = () => lineForm().querySelector('input[type=number]');
     const times = () => [...lineForm().querySelectorAll('input[type=time]')];
     need(num() && times().length === 2, 'line editor changed: interval fields');
-    setValue(num(), String(minutes)); await sleep(300);
-    setValue(times()[0], BUS.from); await sleep(300);
-    setValue(times()[1], BUS.to); await sleep(500);
+    setValue(num(), String(minutes)); await nap(300);
+    setValue(times()[0], BUS.from); await nap(300);
+    setValue(times()[1], BUS.to); await nap(500);
     need(+num().value === minutes, 'interval not set');
   }
   async function submitLine() {
     need(await click(() => inLine(/^(Save|Create) line$/)), 'Save is disabled');   // exactly one click
     need(await waitFor(() => !lineForm(), 15000), 'game refused the line');
-    await sleep(1500);
+    await nap(1500);
   }
   async function openLineEditor(find) {
     need(await click(find, false), 'cannot open the line editor');
     ownForm = true;
     need(await waitFor(lineForm), 'line editor did not open');
-    await sleep(1200);
+    await nap(1200);
   }
   const editLine = n => openLineEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
   async function createLine(stops, interval, dry) {
     await openLineEditor(() => panelButton(/^New line$/));
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
-    setValue(name, BUS.name); await sleep(300);
+    setValue(name, BUS.name); await nap(300);
     await addStops(stops);
     await orderStops();
     await tickRoundTrip();
@@ -1800,7 +1813,7 @@
     const main = () => (document.querySelector('main') || document.body).innerText;
     need(await waitFor(() => PARSE.lineStats(main())), 'line statistics not readable');
     const all = () => [...document.querySelectorAll('button,a')].find(b => /^All time$/.test(txt(b)));
-    if (all()) { await click(all); await sleep(2500); }
+    if (all()) { await click(all); await nap(2500); }
     const s = need(await waitFor(() => PARSE.lineStats(main())), 'line statistics not readable');
     await toMap();
     return s;
@@ -1809,7 +1822,7 @@
     // a building left open stays open across tabs; its "All depots" button leads back to the list
     const listed = () => /bus stops/i.test((panel() || {}).innerText || ''), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
-    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await sleep(700); }
+    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
     const b = need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
     need(b.names.length === b.stops, 'bus stop names not readable');
     return b;
@@ -1817,7 +1830,7 @@
   const isPaused = n => PARSE.line(need(lineRow(n), 'line ' + n + ' is gone').innerText).paused;
   async function pauseLine(n) {
     need(await click(() => lineRow(n) && buttonIn(lineRow(n), /^Pause line$/)), 'cannot pause line ' + n);
-    await sleep(1500);
+    await nap(1500);
   }
   // one line: both ways, its stops in the shortest order, "Every N minutes" tuned on its own profit, a bus on it
   async function tuneLine(line, only, trials, dry, done) {
@@ -1826,7 +1839,7 @@
     if (isPaused(line.number)) {
       if (t && t.paused && t.stops === line.stops.length) return { note: tag + 'paused, loses money even every ' + t.interval + ' min', rate: 0 };
       if (!dry) need(await click(() => lineRow(line.number) && buttonIn(lineRow(line.number), /^Resume line$/)), 'cannot resume line ' + line.number);
-      done.push(tag + 'resume'); await sleep(1500);
+      done.push(tag + 'resume'); await nap(1500);
     }
     const stats = await readLineStats(line.number);
     await toRoutes();
@@ -1926,7 +1939,7 @@
   async function buildingsList() {
     const listed = () => /Your depots/i.test((panel() || {}).innerText || '') && !panelButton(/^All (depots|buildings)$/), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
-    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await sleep(700); }
+    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
   }
   // each depot's offer slots: open it, read, go back
   async function readDepotOffers(listText) {
@@ -1948,7 +1961,7 @@
     let buyers = [];
     if (ship && info.makes && await click(() => panelButton(new RegExp('^Ship ' + info.makes.good + '$', 'i')))) {
       need(await waitFor(() => PARSE.buyers(panel().innerText).length), 'buyer list not readable');
-      if (panelButton(/^Nearest$/)) { await click(() => panelButton(/^Nearest$/)); await sleep(1500); }
+      if (panelButton(/^Nearest$/)) { await click(() => panelButton(/^Nearest$/)); await nap(1500); }
       buyers = PARSE.buyers(panel().innerText);
       await click(() => panelButton(/^Close$/), false);
     }
@@ -2041,11 +2054,11 @@
       const node = () => skillNodes().find(g => g.getAttribute('aria-label').startsWith(next.learn + ', '));
       const learn = () => [...document.querySelectorAll('main button')].find(b => /^Learn · \d+ points?$/.test(txt(b)));
       node().dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await sleep(900);
+      await nap(900);
       need(await waitFor(learn, 8000) && await click(learn), where + ': cannot learn ' + next.learn);
       need(await waitFor(() => node() && /, learned/.test(node().getAttribute('aria-label'))), where + ': ' + next.learn + ' not confirmed');
       did.push(where + ': learned ' + next.learn); log('Advisor: ' + where + ' learned ' + next.learn);
-      await sleep(900);
+      await nap(900);
     }
   }
   async function learnSkills(did) {
@@ -2080,7 +2093,7 @@
     need(await click(linkTo('/play/market')), 'no Market link');
     await goTo(/^My listings$/i);
     need(await waitFor(() => /Your listings|listed|no listing/i.test(pageText())), 'your listings not readable');
-    await sleep(1500);
+    await nap(1500);
     const open = PARSE.openListings(pageText());
     if (open >= SELL.maxListings) return what + ', but ' + open + ' listings are open already (the most allowed)';
     await goTo(/^List goods$/i);
@@ -2091,7 +2104,7 @@
       const option = () => select() && [...select().options].find(o => o.text.startsWith(start));
       need(await waitFor(option, 8000), start + 'not offered in the listing form');
       if (select().value !== option().value) setValue(select(), option().value);
-      await sleep(900);
+      await nap(900);
     }
     const lim = need(await waitFor(() => PARSE.listForm(form().innerText)), 'listing limits not readable');
     const amount = listAmount(lim.free, lim.min);
@@ -2102,8 +2115,8 @@
     if (alliance && alliance.checked) alliance.click();
     const submit = () => buttonIn(form(), /^List goods$/);
     need(await waitFor(() => submit() && !submit().disabled, 8000) && await click(submit), 'cannot press List goods');
-    await sleep(1500);
-    if (!form()) await sleep(500); else await goTo(/^My listings$/i);
+    await nap(1500);
+    if (!form()) await nap(500); else await goTo(/^My listings$/i);
     need(await waitFor(() => PARSE.openListings(pageText()) > open), 'the listing was not confirmed - look at Market, My listings');
     return f.building + ': listed ' + amount + ' ' + f.unit + ' ' + f.good + ' at EUR ' + lim.top.toFixed(2);
   }
@@ -2177,7 +2190,7 @@
   async function openOptions() {
     if (!optionEls().length) need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
     need(await waitFor(() => optionEls().length, 8000), 'the stop list did not open');
-    await sleep(500);
+    await nap(500);
     return optionEls().map(o => PARSE.option(txt(o))).filter(Boolean);
   }
   async function pickStop(match, what) {
@@ -2186,7 +2199,7 @@
     need(await waitFor(el, 8000), 'stop not offered: ' + what);
     need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
-    await sleep(900);
+    await nap(900);
   }
   const sameBuyer = (a, b) => !!a && !!b && a.name === b.name && a.km === b.km && JSON.stringify(a.prices) === JSON.stringify(b.prices);
   async function openStop(i) {
@@ -2200,7 +2213,7 @@
     const row = await openStop(i), box = name => [...row().querySelectorAll('input[type=checkbox]')].find(x => labelOf(x) === name);
     need(await waitFor(() => want.every(box), 5000), 'stop has no ' + want.join('/') + ' switch');
     for (const name of [...want, ...['Collect', 'Supply', 'Sell'].filter(n => !want.includes(n))])
-      if (box(name) && box(name).checked !== want.includes(name)) { box(name).click(); await sleep(500); }
+      if (box(name) && box(name).checked !== want.includes(name)) { box(name).click(); await nap(500); }
     need(want.every(n => box(n).checked), 'could not set the stop');
   }
   async function cutStops(keep) {
@@ -2208,11 +2221,11 @@
       const n = stopRows().length;
       need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
       need(await waitFor(() => stopRows().length === n - 1, 5000), 'stop was not removed');
-      await sleep(500);
+      await nap(500);
     }
     need(stopRows().length <= keep, 'stops could not be removed');
   }
-  const haulers = async rig => (await editorTrucks()).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
+  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
   async function probeBuyers(name) {
     try {
@@ -2224,7 +2237,7 @@
   // the route list, all of it
   async function toRouteList() {
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
-    if (panelButton(/^Show \d+ more/)) { await click(() => panelButton(/^Show \d+ more/), false); await sleep(800); }
+    if (panelButton(/^Show \d+ more/)) { await click(() => panelButton(/^Show \d+ more/), false); await nap(800); }
   }
   async function stopsOf(number) {
     await openRoute(number);
@@ -2242,11 +2255,11 @@
     for (const depot of depots) {
       try {
         await openEditor(route ? route.number : null);
-        if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
+        if (!route) { need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await nap(900), radio(/^Loop/).checked), 'could not choose loop'); await setDepot(depot); }
         const free = await haulers(rig), have = route ? route.vehicles : 0;
-        const on = (await editorTrucks()).filter(t => t.checked && LOAD[t.model]);
+        const on = (await editorTrucks()).filter(t => t.checked && loadOf(t.model));
         on.forEach(t => job.reserve.add(t.num));
-        if (route && on.length) size = on.reduce((n, t) => n + LOAD[t.model], 0) / on.length;
+        if (route && on.length) size = on.reduce((n, t) => n + loadOf(t.model), 0) / on.length;
         if (!route && !free.length && !dry) {   // no rig of this kind at this depot: maybe worth buying one
           const nb = (job.near || []).slice().sort((a, b) => b.price - a.price)[0];
           if (nb) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, 2 + supply.length, nb.km), size, have: 0, value: nb.price, km: nb.km, unit }) });
@@ -2264,7 +2277,7 @@
           await cutStops(1);
         } else {
           const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
-          setValue(input, ('Goods ' + name).slice(0, 32)); await sleep(300);
+          setValue(input, ('Goods ' + name).slice(0, 32)); await nap(300);
           await noReturn();
           await pickStop(t => t === name, name); await setActions(0, ['Collect']);
         }
@@ -2334,9 +2347,9 @@
   // A new route does not drive back to the depot after every lap and never pauses when there is nothing to carry (the layout may change: missing switches are skipped)
   async function noReturn() {
     const back = [...form().querySelectorAll('input[type=checkbox]')].find(i => /Return to the depot after each lap/i.test(labelOf(i)));
-    if (back && back.checked) { back.click(); await sleep(500); need(!back.checked, 'could not switch off the depot return'); }
+    if (back && back.checked) { back.click(); await nap(500); need(!back.checked, 'could not switch off the depot return'); }
     const sel = [...form().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Never'));
-    if (sel) { const o = [...sel.options].find(o => o.text.trim() === 'Never'); if (sel.value !== o.value) { setValue(sel, o.value); await sleep(400); } }
+    if (sel) { const o = [...sel.options].find(o => o.text.trim() === 'Never'); if (sel.value !== o.value) { setValue(sel, o.value); await nap(400); } }
   }
   const chainKey = (r, names) => (r.stops.length > 1 && r.stops[r.stops.length - 1] === r.stops[0] ? r.stops.slice(0, -1) : r.stops).join('|');
   // a loop route: source (Collect) -> factory (Supply, and Collect for a chain) -> buyer of the product (chain only)
@@ -2345,7 +2358,7 @@
     for (const depot of job.depots) {
       try {
         await openEditor(null);
-        need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await sleep(900), radio(/^Loop/).checked), 'could not choose loop');
+        need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await nap(900), radio(/^Loop/).checked), 'could not choose loop');
         await setDepot(depot);
         const free = await haulers(rig);
         if (!free.length) {
@@ -2354,7 +2367,7 @@
         }
         await tick([free[0].id]);
         const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
-        setValue(input, ('Goods ' + name).slice(0, 32)); await sleep(300);
+        setValue(input, ('Goods ' + name).slice(0, 32)); await nap(300);
         await noReturn();
         await pickStop(t => t === name, name); await setActions(0, ['Collect']);
         await pickStop(t => t === factory.name, factory.name); await setActions(1, shape === 'chain' ? ['Supply', 'Collect'] : ['Supply']);
@@ -2453,9 +2466,8 @@
     return out;
   }
   async function buyClick(find, price) {
-    const wait = nextClick - Date.now(); if (wait > 0) await sleep(wait);
     const el = find(); if (!el || el.disabled || !allowedBuy(txt(el), price)) return false;
-    el.click(); nextClick = Date.now() + jitter(S.clickMinSec, S.clickMaxSec) * 1000;
+    audit('BUY', el); el.click();
     return true;
   }
   const fire = el => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
@@ -2465,12 +2477,14 @@
     const shop = () => [...document.querySelectorAll('a')].find(a => txt(a) === 'Buy vehicle');
     need(await buyClick(shop, 1), 'cannot open the shop of depot ' + depotN);
     need(await waitFor(() => PARSE.shop(page()), 15000), 'shop not readable');
+    const fresh = learnShop(PARSE.shop(page()));
+    if (fresh.length) log('Routes: new in the shop: ' + fresh.join(', '));
     for (const [model, price, kind] of [[rig.tractor, rig.tractorPrice, 'slots'], ...(rig.trailer ? [[rig.trailer, rig.trailerPrice, 'spaces']] : [])]) {
       const before = PARSE.shop(page()), listed = before.models.find(m => m.name === model);
       need(listed && listed.price <= price * 1.1, model + ': not in the shop or dearer than planned');
       need(before[kind] && before[kind].places - before[kind].used >= 1, 'depot ' + depotN + ' has no free ' + kind);
       const leaf = () => [...document.querySelectorAll('main *, [role=dialog] *')].find(e => !e.children.length && txt(e) === model);
-      need(leaf(), model + ' not clickable'); fire(leaf()); await sleep(700);
+      need(leaf(), model + ' not clickable'); fire(leaf()); await nap(700);
       need(await buyClick(() => [...document.querySelectorAll('button')].find(b => /^Buy for /.test(txt(b))), listed.price), 'cannot buy ' + model);
       need(await waitFor(() => { const s = PARSE.shop(page()); return s && s[kind] && s[kind].used === before[kind].used + 1; }, 20000), model + ': purchase not confirmed');
     }
@@ -2529,7 +2543,8 @@
         const { info, buyers: near } = await readBuilding(b.name, true);
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
         if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
-        if (!r.outputs.every(o => GOODS[o.good])) { notes.push(b.name + ': we have no vehicle for ' + r.outputs.map(o => o.good).join(', ')); continue; }
+        for (const x of r.outputs.concat(r.inputs)) if (!GOODS[x.good] && UNIT_RIG[x.unit]) { GOODS[x.good] = x.unit; save('goods', { ...load('goods', {}), [x.good]: x.unit }); notes.push('new good ' + x.good + ' (' + x.unit + '): carried like other ' + x.unit + ' goods'); }
+        if (!r.outputs.every(o => rigOf(o.good))) { notes.push(b.name + ': we have no vehicle for ' + r.outputs.map(o => o.good).join(', ')); continue; }
         buildings.push({ name: b.name, recipe: r, stock: info.stock, near });
       }
       // factories: is processing worth more than selling what goes in?
@@ -2710,10 +2725,10 @@
     if (lineForm()) await click(() => inLine(/^Cancel$/), false);
     if (form()) await click(() => inForm(/^Cancel$/), false);
     ownForm = false; ownPicker = false;
-    await sleep(500);
+    await nap(500);
     if (awayPage()) await toMap();
     if (!onContracts() && tab(/^CONTRACTS/i)) { await click(() => tab(/^CONTRACTS/i), false); await waitFor(onContracts, 8000); }
-    if (filtered()) { setValue(depotSelect(), ''); await sleep(700); }
+    if (filtered()) { setValue(depotSelect(), ''); await nap(700); }
     return atHome();
   }
   // one job if possible; true when a truck was sent out
@@ -2857,7 +2872,7 @@
         nextLook = sent || pressed ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
       }
-      await sleep(1000);
+      await nap(1000);
     }
   }
 
@@ -2923,6 +2938,8 @@
     place();
   }
   window.__plaAdvisor = {
+    clicks: n => clickLog.slice(-(n || 40)).map(c => new Date(c.t).toLocaleTimeString('de-DE') + ' ' + c.kind + ' ' + c.text),
+    models: () => learnedModels(),
     version: VERSION, PARSE,
     // the offer log of the last hours: summary and raw entries (read only)
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
