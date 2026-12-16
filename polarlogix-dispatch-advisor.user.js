@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.31.6
+// @version      0.32.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.31.6'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.32.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -30,16 +30,17 @@
     return hit ? m : null;
   }
   // one-off jobs: which cargo each unit is, and which of our vehicles carry it
-  const CARGO = { pallets: { name: 'General cargo', size: 15, maxTrucks: 2 }, t: { name: 'Bulk', size: 10, maxTrucks: 4 } };
+  // what a cargo unit means; a unit or cargo kind the game adds later falls back to a plain default (the real numbers come from the game's own vehicle answers)
+  const CARGO = new Proxy({ pallets: { name: 'General cargo', size: 15, maxTrucks: 2 }, t: { name: 'Bulk', size: 10, maxTrucks: 4 }, teu: { name: 'Container', size: 2, maxTrucks: 2 } }, { get: (t, k) => t[k] || { name: '', size: 10, maxTrucks: 4 } });
   const VEHICLES = { 'Stoltra Cityliner': 'pallets', 'Stoltra Kiesel': 't', 'Norrig Zugpferd': 't' };   // the semis pull tipper trailers (user, Dec 14)
   const WEIGHT = { 'Norrig Zugpferd': 3 };                // a 27 t semi counts as three free 10 t tippers; the picker's own figures decide
-  const unitOf = u => u === 't' ? 't' : 'pallets';        // the game writes "1 pallet"
+  const unitOf = u => { const w = String(u || '').toLowerCase(); return w === 't' ? 't' : /^pallets?$/.test(w) ? 'pallets' : w === 'teu' ? 'teu' : w || 'pallets'; };   // the game writes "1 pallet"
   const kmOf = s => parseFloat(String(s).replace(/,/g, ''));
   const PARSE = {
     // collapsed offer row, whitespace-collapsed:
     // "13 pallets · General cargo €187.61 STANDARD Industrial site near Schwelm → Aleppo 6.7 km · deliver within 52 min €27.84/km Expires in 12 minutes"
     offer(t) {
-      const m = t.match(/(\d+)\s+(pallets?|t)\b\s*·\s*(.+?)\s+€\s*([\d,]+(?:\.\d+)?)\s+(STANDARD|EXPRESS)\s+(.+?)\s+([\d,.]+)\s*km\s*·\s*deliver within\s+(.+?)\s+€[\d.,]+\/km/i);
+      const m = t.match(/(\d+)\s+([A-Za-z]+)\s*·\s*(.+?)\s+€\s*([\d,]+(?:\.\d+)?)\s+(STANDARD|EXPRESS)\s+(.+?)\s+([\d,.]+)\s*km\s*·\s*deliver within\s+(.+?)\s+€[\d.,]+\/km/i);
       if (!m) return null;
       const o = { units: +m[1], unit: unitOf(m[2]), cargo: m[3], pay: parseFloat(m[4].replace(/,/g, '')), express: /express/i.test(m[5]), route: m[6], km: kmOf(m[7]), deadline: dur(m[8]) };
       const size = CARGO[o.unit].size;
@@ -65,15 +66,15 @@
     // "Expires in 56 seconds" / "Expires in 12 minutes" -> minutes
     expires(t) { const m = t.match(/Expires in\s+(\d+)\s*(second|minute|hour)/i); return m ? +m[1] * ({ second: 1 / 60, minute: 1, hour: 60 })[m[2].toLowerCase()] : null; },
     // is this contract list item (waiting / picker / under way) the job made from offer o? Routes repeat, so pay and pallets must match too.
-    sameJob(t, o) { const u = t.match(/(\d+)\s+(pallets?|t)\b/); return t.includes(o.route) && !!u && +u[1] === o.units && unitOf(u[2]) === o.unit && money(t) === o.pay; },
+    sameJob(t, o) { const u = t.match(/(\d+)\s+(pallets?|t|TEU)\b/i); return t.includes(o.route) && !!u && +u[1] === o.units && unitOf(u[2]) === o.unit && money(t) === o.pay; },
     // vehicle picker summary: "1 vehicle · 12 pallets of 12 pallets · first pickup in 4 min 52 s"
-    cover(t) { const m = t.match(/(\d+)\s+(?:pallets?|t) of (\d+)\s+(?:pallets?|t)\b/i); return m ? { sent: +m[1], need: +m[2] } : null; },
+    cover(t) { const m = t.match(/(\d+)\s+(?:pallets?|t|TEU) of (\d+)\s+(?:pallets?|t|TEU)\b/i); return m ? { sent: +m[1], need: +m[2] } : null; },
     condition(t) { const m = t.match(/Condition\s+(\d+)%/); return m ? +m[1] : null; },
     // the vehicle list of an opened depot, with line breaks: "Stoltra Cityliner #6 / Box truck ... / Condition 39% / Service due"
     fleet(t) {
       const L = String(t || '').split('\n').map(x => x.trim()).filter(Boolean), found = [];
       for (let i = 0; i < L.length; i++) {
-        const m = L[i].match(/^(.+?) #(\d+)$/); if (!m || !VEHICLES[m[1]]) continue;
+        const m = L[i].match(/^(.+?) #(\d+)$/); if (!m || /^Trailer$|bus/i.test(m[1])) continue;
         for (let k = i + 1; k < Math.min(L.length, i + 4) && !/ #\d+$/.test(L[k]); k++) { const c = PARSE.condition(L[k]); if (c !== null) { found.push({ num: +m[2], model: m[1], condition: c }); break; } }
       }
       return found;
@@ -81,14 +82,14 @@
     // a one-off job in "Your contracts" (with line breaks), so that a waiting one can be sent; recurring ones are not ours to send
     job(t) {
       const L = String(t || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), all = L.join(' ');
-      const u = all.match(/(\d+)\s+(pallets?|t)\b/), route = L.find(l => l.includes(' → ')), pay = money(all);
+      const u = all.match(/(\d+)\s+(pallets?|t|TEU)\b/i), route = L.find(l => l.includes(' → ')), pay = money(all);
       return u && route && pay !== null && !/per 24 h/.test(all) ? { units: +u[1], unit: unitOf(u[2]), route, pay } : null;
     },
   };
 
   // ---------------- recurring contracts and night routes (pure, unit-tested). See docs/failure-cases.md.
   // button texts that must never be pressed (start of the text only: place names may contain these words)
-  const forbidden = t => /^\s*(Terminate|Sell|Buy|Upgrade|Re-?roll|Demolish|Relocate)\b|^\s*Send [\d,]+ (t|pallets)\b|^\s*\d+\s*Coins?\s*$/i.test(String(t || ''));
+  const forbidden = t => /^\s*(Terminate|Sell|Buy|Upgrade|Re-?roll|Demolish|Relocate)\b|^\s*Send [\d,]+ (t|pallets|TEU)\b|^\s*\d+\s*Coins?\s*$/i.test(String(t || ''));
   const NIGHT = {
     first: 30, gap: 5, end: 360, lastHome: 345,        // minutes after midnight, Europe/Berlin
     hole: [120, 180],                                  // 02:00-03:00 does not exist on the spring DST night
@@ -374,7 +375,10 @@
 
   // entries of the game's "vehicles free for a job" list, counted by what they carry; buses are not counted
   // skip = numbers of trucks that are due for service: they get no job
-  const idleByUnit = (names, skip = []) => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().replace(/ \+ Trailer #\d+$/, '').match(/^(.+?) #(\d+)$/), u = m && VEHICLES[m[1]]; if (u && !skip.includes(+m[2])) c[u] += WEIGHT[m[1]] || 1; return c; }, { pallets: 0, t: 0 });
+  // free trucks per unit; weight = how many of a standard truck one counts for. unitOfModel lets the runtime add models learned from the shop.
+  const idleByUnit = (names, skip = [], unitOfModel = n => VEHICLES[n], weightOf = n => WEIGHT[n] || 1) => names.reduce((c, n) => { const m = String(n || '').replace(/\s+/g, ' ').trim().replace(/ \+ Trailer #\d+$/, '').match(/^(.+?) #(\d+)$/), u = m && unitOfModel(m[1]); if (u && !skip.includes(+m[2])) c[u] = (c[u] || 0) + weightOf(m[1]); return c; }, { pallets: 0, t: 0 });
+  // the numbers of the free trucks, every model (the game's own answer says per offer which of them fit)
+  const idleNums = (names, skip = []) => names.map(n => String(n || '').replace(/\s+/g, ' ').trim().replace(/ \+ Trailer #\d+$/, '').match(/^(.+?) #(\d+)$/)).filter(m => m && !/bus/i.test(m[1]) && !skip.includes(+m[2])).map(m => +m[2]);
   // ---------------- route watch (pure, unit-tested): is a production route still the best it can be? It only reports.
   // drive minutes = 0.5 + 1 per km (measured: 0.5 km takes about 55 s); road km = 1.3 x the shown distance; EUR per road km
   const WATCH = { everyMin: 30, baseMin: 0.5, minPerKm: 1, detour: 1.3, costPerKm: { t: 0.65, pallets: 0.45 }, minGain: 200, minShare: 0.05, fullAt: 0.9 };
@@ -823,9 +827,14 @@
       trucks.push({ num: v.number, capacity: x.capacity, eta: x.etaSeconds, handling: x.handling.seconds, busy: !!(v.onJob || x.returning),
         queued: !!(x.followUp && x.followUp.freeInSeconds > 0), onRoute: routes.length > 0, departIn: leaves.length ? (Math.min(...leaves) - now) / 1000 : null,
         back: x.backInSeconds >= 0 ? x.backInSeconds : null,
-        freeIn: (x.followUp && x.followUp.freeInSeconds) || 0, condition: v.conditionBp / 100, blocked: !!(v.reserved || v.inService || v.mayBreakDown) });
+        freeIn: (x.followUp && x.followUp.freeInSeconds) || 0, condition: v.conditionBp / 100, blocked: !!(v.reserved || v.inService || v.mayBreakDown),
+        model: v.model && v.model.id, cat: (v.cargoCategory && v.cargoCategory.id) || (v.trailer && v.trailer.cargoCategory && v.trailer.cargoCategory.id) || '' });
     }
-    return { amount: e.amount, deadline: e.deadlineSeconds, drive: e.driveSeconds, routed, trucks };
+    // every vehicle the game listed for this offer, fitting or not, with its reason: the game's own word on what may carry this cargo
+    const all = list.filter(x => x && x.vehicle).map(x => ({ num: x.vehicle.number, ok: x.dispatchable === true, reason: x.reason || '', needs: (x.needsBody && x.needsBody.id) || '', cap: x.capacity || 0 }));
+    // the game's own calculation of the offer (what the Calculation block shows): no need to open its Pay and Deadline toggles
+    const c = e.costs, calc = c && c.profitCents !== undefined && e.totalSeconds > 0 ? { totalKm: c.metres / 1000, cost: c.totalCents / 100, profit: c.profitCents / 100, spare: (e.deadlineSeconds - e.totalSeconds) / 60, delivery: e.totalSeconds / 60, vehicles: (c.vehicles || []).length || 1, verdict: e.verdict || '' } : null;
+    return { amount: e.amount, deadline: e.deadlineSeconds, drive: e.driveSeconds, routed, trucks, all, calc };
   };
   // one truck row of the "Which vehicles?" list: "Stoltra Kiesel #24 / FOLLOW-UP / 21 min 40 s / Condition 97%"
   PARSE.pickRow = function (text) {
@@ -969,7 +978,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -999,6 +1008,31 @@
   Object.assign(GOODS, ...Object.entries(load('goods', {})).map(([g, u]) => GOODS[g] ? {} : { [g]: u }));   // goods learned from earlier recipes
   const learnedModels = () => load('models', {});
   const loadOf = model => LOAD[model] || ((learnedModels()[model] || {}).kind && !/tractor/i.test(learnedModels()[model].kind) ? learnedModels()[model].load : 0) || 0;
+  // which cargo unit a truck model carries: the table, else what the shop taught (vans, reefers, new tractors with their trailers)
+  function unitOfModel(name) {
+    if (VEHICLES[name]) return VEHICLES[name];
+    const m = learnedModels()[name];
+    if (!m || /bus/i.test(name)) return null;
+    if (m.unit === 't' || m.unit === 'pallets') return m.unit;
+    return /tractor/i.test(m.kind || '') || /Schwerzug|Zugpferd/.test(name) ? 't' : null;
+  }
+  const weightOfModel = name => WEIGHT[name] || (/tractor/i.test((learnedModels()[name] || {}).kind || '') ? 3 : Math.max(1, Math.round(loadOf(name) / (CARGO[unitOfModel(name)] || { size: 10 }).size)));
+  // what the game said about each cargo kind it has offered: which vehicles may carry it, how much each takes (learned from the game's own vehicle answers)
+  const catsOf = () => load('cats', {});
+  function learnCat(o, info) {
+    if (!info || !info.all || !info.all.length) return;
+    const cats = catsOf(), fresh = !cats[o.cargo];
+    cats[o.cargo] = { unit: o.unit, able: info.all.filter(x => x.ok).map(x => x.num), cap: Object.fromEntries(info.all.filter(x => x.ok).map(x => [x.num, x.cap])), seen: info.all.map(x => x.num), at: Date.now() };
+    save('cats', cats);
+    if (fresh) log('Jobs: new cargo kind ' + o.cargo + ' (' + o.unit + '): ' + cats[o.cargo].able.length + ' vehicle(s) may carry it');
+  }
+  // can the free trucks carry this offer at all? From the game's last answer for this cargo kind; unknown or stale: yes, look (the look teaches it)
+  function freeCarry(o, free) {
+    const c = catsOf()[o.cargo];
+    if (!c || !free.nums || Date.now() - c.at > 20 * 60000 || free.nums.some(n => !c.seen.includes(n))) return true;
+    const caps = free.nums.filter(n => c.able.includes(n)).map(n => c.cap[n] || 0).sort((a, b) => b - a);
+    return caps.slice(0, CARGO[o.unit].maxTrucks).reduce((n, x) => n + x, 0) >= o.units;
+  }
   // every shop visit teaches the script the models, classes, loads and prices that exist now (new trucks show up here first)
   function learnShop(shop) {
     const known = learnedModels(), fresh = [];
@@ -1034,18 +1068,18 @@
   const panel = () => [...document.querySelectorAll('[role=tabpanel]')].find(e => e.offsetParent !== null);
   const onContracts = () => { const p = panel(); return !!p && /CONTRACT OFFERS/i.test(p.innerText); };
   // The footer number includes buses, so open its list (screen only, no server request) and count the trucks.
-  let idle = { pallets: 0, t: 0 };
+  let idle = { pallets: 0, t: 0, nums: [] };
   async function idleTrucks() {
     const button = () => [...document.querySelectorAll('button')].find(b => /\d+\s+vehicles?\s+free for a job/i.test(txt(b)));
     const b = button();
-    if (!b || /^0\s/.test(txt(b))) return idle = idleByUnit([]);
+    if (!b || /^0\s/.test(txt(b))) return idle = Object.assign(idleByUnit([]), { nums: [] });
     const due = load('due', []);
     const names = () => [...button().parentElement.querySelectorAll('li')].map(txt);
     const opened = b.getAttribute('aria-expanded') !== 'true';
     if (opened) b.click();
     const list = await waitFor(() => names().length && names(), 3000);
     if (opened && button().getAttribute('aria-expanded') === 'true') button().click();
-    return idle = idleByUnit(list || [], due);
+    return idle = Object.assign(idleByUnit(list || [], due, unitOfModel, weightOfModel), { nums: idleNums(list || [], due) });
   }
   const offerItems = () => {
     const p = panel(); if (!p) return [];
@@ -1108,18 +1142,22 @@
     const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
     if (!await waitFor(() => isOpen(findOffer(o)))) return false;
-    await nap(1000);
-    for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
-      const li = findOffer(o); if (!li) return false;
-      if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await nap(800); }
+    // the game answers the page's own vehicle request when the offer opens; that answer holds the whole calculation (pay, costs, profit, delivery time)
+    let info = await waitFor(() => answerFor(o, since), 4000), c = info && info.calc;
+    if (!c) {   // no answer read: fall back to the Calculation block on screen
+      for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
+        const li = findOffer(o); if (!li) return false;
+        if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await nap(800); }
+      }
+      c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
+      info = await waitFor(() => answerFor(o, since), 3000);
     }
-    const c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
     if (!findOffer(o)) return false;
-    const info = await waitFor(() => answerFor(o, since), 3000);
+    if (info) learnCat(o, info);
     // box trucks: an answer naming no route at all, although night routes exist, is not trusted
     const fit = info && (o.unit !== 'pallets' || info.routed || !hasNight()) ? freeFit(info, CARGO[o.unit].maxTrucks, o.km) : null;
     if (fit && fit.route) log('Jobs: ' + dest(o.route) + ' left, the free trucks would miss their route departure');
-    book.set(o.key, { c, at: Date.now(), freed, fit, info });
+    book.set(o.key, { c: c && { totalKm: c.totalKm, cost: c.cost, profit: c.profit, spare: c.spare, delivery: c.delivery, trucks: c.vehicles || o.trucks }, at: Date.now(), freed, fit, info });
     return true;
   }
   // any job that makes money and arrives on time is good enough: a parked truck earns nothing
@@ -1129,8 +1167,10 @@
   const blocked = o => o.fit ? !o.fit.ok : nightBlocks(o, o.delivery);
   const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !blocked(o);
   function worthOpening(o, free) {
-    const kind = CARGO[o.unit];
-    if (o.cargo.toLowerCase() !== kind.name.toLowerCase() || o.trucks > kind.maxTrucks || o.trucks > free[o.unit]) return false;
+    const kind = CARGO[o.unit];   // the game's answer for this cargo kind decides who can carry it (freeCarry); the table only sizes unknown kinds
+    if (o.trucks > kind.maxTrucks) return false;
+    if (!freeCarry(o, free)) return false;
+    if (!catsOf()[o.cargo] && !free.nums.length) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
     const e = book.get(o.key);
     if (!e) return o.estProfit > -60;
@@ -1156,7 +1196,7 @@
     if (parsed.length) for (const k of book.keys()) if (!parsed.some(o => o.key === k)) book.delete(k);
     for (const o of parsed) {
       const e = book.get(o.key);
-      if (e && e.c) { Object.assign(o, e.c); o.fit = e.fit; o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }
+      if (e && e.c) { Object.assign(o, e.c); o.fit = e.fit; o.score = o.profit / (o.delivery * o.trucks); o.deep = true; }   // o.trucks is what the game itself plans after a read, so a semi that carries more counts for more
     }
     return parsed.sort((a, b) => b.score - a.score);
   }
@@ -1326,7 +1366,7 @@
     try {
       const trucks = await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
       save('due', dueList.map(t => t.num));
-      save('tippers', trucks.filter(t => VEHICLES[t.model] === 't').length);
+      save('tippers', trucks.filter(t => unitOfModel(t.model) === 't').length);
       for (const t of dueList) try { notes.push(await serviceTruck(t, dry)); } catch (e) { notes.push(e.message); }
     } finally {
       await toMap();
@@ -2798,7 +2838,7 @@
     if (unreadable >= 3) return alarm(bad + ' offers could not be read - the game may have changed: ' + stats.odd);
     if (unreadable) return say('Most offers could not be read, looking again');
     if (bad && stats.odd !== skippedRow) { skippedRow = stats.odd; log('Jobs: skipping an offer that cannot be read: ' + stats.odd); }
-    const free = await idleTrucks(), total = free.pallets + free.t, who = free.pallets + ' truck(s), ' + free.t + ' tipper(s) free';
+    const free = await idleTrucks(), total = free.nums.length, who = free.nums.length + ' vehicle(s) free (' + free.pallets + ' box, ' + free.t + ' bulk weight)';
     if (total > prevFree) freed++;
     prevFree = total;
     const a = acceptsLog();
@@ -2835,7 +2875,7 @@
       return;
     }
     forgetPlan(job);
-    const left = await idleTrucks(); prevFree = left.pallets + left.t;
+    const left = await idleTrucks(); prevFree = left.nums.length;
     log(plan ? 'Sent: ' + best.route + ' (' + plan.trucks.map(t => '#' + t.num + (t.busy ? ' after its job' : '')).join(', ') + ', ' + Math.floor((plan.deadline - plan.finish) / 60) + ' min to spare)'
       : 'Sent: ' + best.route + ' (+EUR ' + best.profit.toFixed(0) + ')', { pay: best.pay, follow: !!plan });
     return true;
@@ -2848,8 +2888,8 @@
     if (!followOn() || Date.now() < followAt) return false;
     const fits = o => {
       const kind = CARGO[o.unit];
-      // tippers only: box trucks share their nights with the recurring routes
-      return o.unit === 't' && o.cargo.toLowerCase() === kind.name.toLowerCase() && !(o.expiresMin !== null && o.expiresMin <= 1) && Date.now() - (passed.get(o.key) || 0) > FOLLOW.againMin * 60000
+      // not plain general cargo: box trucks share their nights with the recurring routes
+      return o.unit !== 'pallets' && o.cargo !== 'General cargo' && !(o.expiresMin !== null && o.expiresMin <= 1) && Date.now() - (passed.get(o.key) || 0) > FOLLOW.againMin * 60000
         && followWorth(o, kind.size, kind.maxTrucks, free[o.unit]);
     };
     const o = followOrder(scan().filter(fits), CARGO.t.size)[0];

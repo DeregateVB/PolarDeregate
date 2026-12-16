@@ -859,3 +859,37 @@ test('no pause between clicks is configured any more', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
   assert.ok(!/clickMinSec|clickMaxSec|nextClick/.test(src));
 });
+
+// ---- 0.32.0: the jobs button reads the game's own vehicle answer; any truck, any cargo kind
+test('vehicle answer: calculation, categories and reasons come from the game', () => {
+  const veh = (number, cat, extra = {}) => ({ vehicle: { number, model: { id: 'm' + number }, cargoCategory: { id: cat }, conditionBp: 9000, reserved: false, trailer: null }, dispatchable: true, etaSeconds: 100, handling: { seconds: 300 }, capacity: 10, ...extra });
+  const semi = (number, cat) => ({ ...veh(number, '', {}), vehicle: { number, model: { id: 'zug' }, cargoCategory: { id: '' }, conditionBp: 9000, trailer: { cargoCategory: { id: cat }, capacity: 27 } }, capacity: 27 });
+  const j = { vehicles: [veh(1, 'bulk'), semi(2, 'bulk'), veh(3, 'bulk', { dispatchable: false, reason: 'reserved', capacity: 0, etaSeconds: null }), semi(4, 'heavy', { }) ].map((x, i) => i === 3 ? { ...x, dispatchable: false, reason: 'wrong_cargo', needsBody: { id: 'tipper' }, capacity: 0, etaSeconds: null } : x),
+    estimate: { verdict: 'on_time', amount: 28, deadlineSeconds: 4020, driveSeconds: 733, totalSeconds: 2888, carries: 28, costs: { totalCents: 21043, metres: 264016, profitCents: 120043, vehicles: [{}, {}] } } };
+  const r = PARSE.vehicles(j);
+  assert.strictEqual(r.calc.profit, 1200.43);
+  assert.strictEqual(r.calc.cost, 210.43);
+  assert.strictEqual(Math.round(r.calc.spare * 60), 1132);
+  assert.strictEqual(Math.round(r.calc.delivery * 60), 2888);
+  assert.strictEqual(r.calc.vehicles, 2);
+  assert.deepStrictEqual(r.trucks.map(t => [t.num, t.cat]), [[1, 'bulk'], [2, 'bulk']]);
+  assert.deepStrictEqual(r.all.map(x => [x.num, x.ok, x.reason, x.needs]), [[1, true, '', ''], [2, true, '', ''], [3, false, 'reserved', ''], [4, false, 'wrong_cargo', 'tipper']]);
+});
+test('offers of any cargo kind and unit are read', () => {
+  const o = PARSE.offer('6 TEU · Container €900.00 STANDARD Hafen A → Lager B 40.0 km · deliver within 2 h €22.50/km Expires in 8 minutes');
+  assert.strictEqual(o.unit, 'teu'); assert.strictEqual(o.cargo, 'Container'); assert.strictEqual(o.units, 6);
+  const r = PARSE.offer('8 pallets · Refrigerated €500.00 STANDARD A → B 20.0 km · deliver within 1 h €10.00/km Expires in 8 minutes');
+  assert.strictEqual(r.unit, 'pallets'); assert.strictEqual(r.cargo, 'Refrigerated');
+  assert.strictEqual(PARSE.cover('2 vehicles · 6 TEU of 6 TEU · first pickup in 4 min').need, 6);
+});
+test('free trucks: any model the shop taught, buses never', () => {
+  const unit = n => ({ 'Velmar Pendler': 'pallets', 'Grubner Schwerzug': 't' })[n] || (n === 'Stoltra Kiesel' ? 't' : null);
+  const names = ['Velmar Pendler #70', 'Grubner Schwerzug #61 + Trailer #17', 'Stoltra Stadtbus #17', 'Stoltra Kiesel #5'];
+  assert.deepStrictEqual(PLAN.idleByUnit(names, [], unit, n => n === 'Grubner Schwerzug' ? 3 : 1), { pallets: 1, t: 4 });
+  assert.deepStrictEqual(PLAN.idleNums(names, [5]), [70, 61]);
+});
+test('the jobs button reads the calculation from the game answer first', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  assert.ok(/info\.calc|info && info\.calc/.test(src));
+  assert.ok(!/VEHICLES\[m\[1\]\]\) continue/.test(src), 'the service list must not be limited to three models');
+});

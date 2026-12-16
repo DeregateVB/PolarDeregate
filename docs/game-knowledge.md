@@ -270,3 +270,9 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - The Fleet page loads by hand but not inside the script (statistics load late): Reserved is read and set on each vehicle's page (/play/fleet/<id>, button "Reserved" with aria-checked), reached from the depot panel link.
 - An opened sell stop sometimes shows the price list without our good at first; closing and opening the stop again fixes it.
 - Coupling: in the depot panel, "Couple trailer" on an uncoupled tractor row shows buttons "Trailer #N · X t" inside that row.
+
+## The game's own vehicle answer (read by the page, used by the script since 0.32.0)
+- Opening an offer makes the page load `/api/contracts/<id>/vehicles`; the script's fetch hook reads the answer (it never asks for it itself; headers and credentials are never read).
+- `estimate`: verdict, approach/loading/drive/unloading/total seconds, deadlineSeconds, carries, amount, `costs` {totalCents, metres, profitCents, vehicles[]}. Equals the Calculation block (profit = pay - costs; spare = deadline - total).
+- `vehicles[]`: `vehicle` {number, model.id, class, body, cargoCategory (bulk, heavy, ...; tractors carry theirs on `trailer`), conditionBp, reserved, inService, tractor, trailer{body, cargoCategory, capacity, tier}}, `dispatchable`, `reason` (reserved, wrong_cargo), `needsBody`, `etaSeconds`, `capacity`, `suggested`, route info (`routes`, `nextDepartureAt`, `backInSeconds`).
+- Seen cargo kinds: General cargo (pallets), Bulk (t), Refrigerated, Liquid (recurring list); Low-loader trailers are cargo category `heavy`.

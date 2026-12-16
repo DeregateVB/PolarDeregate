@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.0 (Dec 16 2026)
+- Jobs overhaul, with the developer's wider permission (CLAUDE.md): the script uses what the page itself already loads.
+- Opening an offer no longer needs the Pay and Deadline toggles: the profit, costs, delivery time and spare time come from the game's own vehicle answer (checked equal to the Calculation block). The score uses the number of vehicles the game plans, so semis that carry more rank higher.
+- Which vehicles may carry a cargo kind is learned from that answer (`cats`): General cargo, Bulk, Refrigerated, Liquid, Container (TEU), Heavy or anything new. Offers of any cargo kind and unit are read and considered; a new kind is logged.
+- Free trucks are counted by number for every model (vans, reefers, Schwerzug and any new truck), not only three models; the service list covers every truck model too.
+- Follow-ups also cover bulk-like kinds other than General cargo.
+
 ## 0.31.6 (Dec 16 2026)
 - A buyer stop whose price list comes without our good is closed, opened and read once more; the error shows more of the text read.
 

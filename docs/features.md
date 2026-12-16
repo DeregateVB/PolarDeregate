@@ -108,3 +108,8 @@ Both show under "Done by this check". Only on "check now".
 - Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 3 days >= price, cash after purchase >= EUR 150,000, max 2 per check, max 4 per 24 h), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
 - **Untested live** (written from the Dec 16 hand run): `fixLoop`, `topUp`, `reserveNums`, `buyRig`, `coupleTrailers`, `noReturn`. Anything unexpected throws and the button stops with a warning. `fixtures/depot-info.txt` and `fixtures/shop.txt` are rebuilt from what was read by hand; re-capture them on first use.
 - Dead for now: Dairy 1 (needs a Farm with Dairy herd) and the Cement works (needs a Quarry with Limestone face): no route is made for them.
+
+## Jobs, since 0.32.0
+- Reads profit, costs, times from the game's vehicle answer (no toggles to open); falls back to the screen when no answer is read.
+- Any cargo kind and unit is a candidate; `cats` in localStorage remembers per kind which vehicles may carry it and how much (from the game's answers). Offers whose kind the free trucks can't carry are not opened; unknown or stale kinds are opened once to learn them.
+- Free trucks are counted for every model; new trucks join automatically (the game says per offer what fits).
