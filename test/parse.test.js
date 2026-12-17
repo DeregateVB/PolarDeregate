@@ -277,6 +277,13 @@ test('bus: with two depots a loose stop joins the nearest line (v0.32.3)', () =>
   assert.deepStrictEqual(PLAN.planLines([l(1, ['A', 'B']), l(2, ['D', 'E'])], ['A', 'B', 'D', 'E', 'C'], 22, 2).keep.map(k => k.stops), [['A', 'B'], ['D', 'E']]);
 });
 
+test('usage: a truck on two routes reads clean ("A and B")', () => {
+  const routes = [{ number: 8, name: 'PLA Holz' }, { number: 31, name: 'PLA dadada GmbH' }];
+  const u = PLAN.usage('PLA Holz and PLA dadada GmbH', routes);
+  assert.deepStrictEqual([[...u.on].sort((a, b) => a - b), u.clean], [[8, 31], true]);
+  assert.strictEqual(PLAN.usage('PLA Holz and Something else', routes).clean, false);
+});
+
 test('recurring v0.33.0: the fleet from the game, trucks of every kind, no shared trucks while spare ones exist', () => {
   const veh = (number, model, cat, extra = {}) => Object.assign({ number, model: { id: model }, cargoCategory: { id: cat }, conditionBp: 9000, reserved: false, inService: false, onJob: false, tractor: false, trailer: null }, extra);
   const j = { depots: [

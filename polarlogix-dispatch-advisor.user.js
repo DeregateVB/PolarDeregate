@@ -195,7 +195,7 @@
       const re = new RegExp(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\d)');
       if (re.test(rest)) { if (!on.includes(n)) on.push(n); rest = rest.replace(re, ' '); }
     }
-    return { on, clean: !rest.replace(/[·,;\s]+/g, '') };
+    return { on, clean: !rest.replace(/\band\b/g, ' ').replace(/[·,;\s]+/g, '') };   // the editor joins several routes with "and"
   }
   // the game's rule: a departure takes the lowest-numbered ticked truck that is ready, otherwise it is missed
   function simulate(routes) {
