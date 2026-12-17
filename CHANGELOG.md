@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.5 (Dec 17 2026)
+- Recurring: stricter choice of new contracts (user order). A contract must now earn at least EUR 400 a night AND at least EUR 250 per truck hour (loads x lap), so small ones like Essen -> REWE Koch (EUR 254 a period) are never accepted and never block new accepts.
+
 ## 0.34.4 (Dec 17 2026)
 - Bus: a line never gets more than 20 stops (the game refuses 21: no lap time, "game refused the line"). Extra stops stay loose for a new line.
 
