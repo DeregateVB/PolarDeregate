@@ -52,7 +52,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 ## Bus (button)
 **Intention:** passenger income, but money goes into buses only once a line is shown to be profitable.
 **Does:** about every 30 min checks every line: round trip on, adds unserved stops and orders them by their position on the map (shortest straight path, so no zigzag), tunes "Every N minutes" on the line's own profit, pauses lines that lose or repeat others, creates `PLA` if there is none. Buys nothing.
-**Limits:** service hours fixed 06-22.
+**Limits:** service hours fixed 06-22. With 2+ lines a loose stop joins the nearest line within 2.5 km (v0.32.3). Check-up method: docs/bus-checkup.md.
 **Open:** tuning, pausing and adding stops have not run live. On Dec 12 the check showed a small loss after upkeep.
 
 ## Goods routes (button "routes"; v0.15.0)
