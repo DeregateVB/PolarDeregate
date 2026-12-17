@@ -1,5 +1,10 @@
 # Roadmap
 
+## UPDATE Dec 17 2026, 19:35 (spend-all)
+- Cash was EUR 230K. Built 13 bus stops (EUR 195K), ready about 20:00-20:15: Kuthsweg 418, Bingener Weg 417, Erkelenzer Strasse 393, Am Seestern 371, Am Birkenhain 345, Rheinallee 313, Spichernstrasse 454 (nb1), Bruchstrasse 380 (nb1), Tulpenweg 343 (nb1), Hammer Strasse 355 (nb1), Heinrich-Heine-Allee 339 (nb1), Seydlitzstrasse 472 (nb2), Froschkoenigweg 299 (nb1). Stops now 43 of 135. They are NOT on lines yet: the bus button (ON in the built-in browser with jobs) joins loose stops to the nearest line once they are ready; it said "bus stop names not readable" while they were under construction. Check Line 2/3 laps and "Stop statistics" tomorrow; if a line is too long, split a third line once bus depot 2 is level 4 (21:53).
+- Took the max loan available (EUR 4,834; headroom is only EUR 333 now). Production level 2 skipped (EUR 100K for +20 % batch, poor value). Remaining cash EUR 48K: reserve for tipper rigs at Depots 4/5 (22:05) and buses (21:53).
+- Scan values now fall to 300-420 points per stop (3-4 day payback at EUR 9.4/point); the next scan finds ~270 and below: stop building stops after this batch.
+
 ## UPDATE Dec 17 2026, 17:10
 - **Script v0.34.0** (pushed; loaded in the built-in browser; the user must paste it into Tampermonkey): the bus button survives "Could not load the statistics." (game-side error on Line 2) and still adds stops. It added Solenanderstrasse to Line 3 itself (lap about 22 min, 11+1 stops): check Erna-Eckstein-Strasse crowding; give Line 3 more buses at bus depot 2 level 4 (21:53).
 - Bank: credit limit EUR 827K, open loans EUR 822K, only EUR 4.6K available: no loan money left (excess costs +1.5 %/day). Cash EUR 45K. Not spent: all depots full, lines already long, so more stops need more buses first. Reserve for tonight: Depots 4/5 level 4 (22:05) -> tipper rigs (EUR 15K each) and bus depot 2 level 4 -> buses.
