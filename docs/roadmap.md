@@ -249,3 +249,8 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - Level 4 upgrades running: Depot 4 and 5 ready Dec 17 22:05, Depot 6 ready Dec 18 12:55 (EUR 30,000 each, 24 h). Depots 1-3 are at the top level 4.
 - Cash left ~EUR 39,000: no free vehicle slots (all depots and bus depots full), so no vehicle can be bought (my first conclusion that stops earn nothing was wrong: stops can be added to existing lines, see CLAUDE.md 'Think for yourself'). Next: when level 4 is ready (slots 11, trailer spaces 4, Semi tractor), buy tipper rigs (Zugpferd 9,000 + tipper trailer 6,000) because bulk offers are the jobs bottleneck.
 - Shop UI: select the model radio first, check the price in "Buy for", then click.
+
+## Dec 17 13:02 two bus stops built (EUR 30,000), cash ~EUR 12,000
+- Bachstrasse 323/217 (shares circle with Weiherstrasse, Suitbertusstrasse) and Erna-Eckstein-Strasse 266/64, ready 13:14. 20 of 135 stops.
+- TO DO right after 13:14: add both to line 3 (Linie 3 Niederkassel, Routes tab -> Edit -> "Add a stop"; the picker lists only stops that are ready, so it cannot be done earlier). Insert by position in the chain (Bachstrasse between Weiherstrasse/Max-Brandts/Suitbertus; Erna-Eckstein south-east, near Suitbertus/Kirchfeld), check the lap time, Save line.
+- Bus depots are full, so no new buses; the existing line 3 buses serve the new stops. Previews: Hellweg 291/117, Windscheidstr. 260/77 (shared circles).
