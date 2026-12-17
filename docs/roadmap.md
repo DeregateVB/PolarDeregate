@@ -1,5 +1,11 @@
 # Roadmap
 
+## UPDATE Dec 17 2026, 17:00
+- Built 5 more bus stops (EUR 75K; cash left ~EUR 39K): Pflugstrasse 372/101, Jung-Stilling-Strasse 334/78, Solenanderstrasse 205/316 (shares 1), Simrockstrasse 358/132 (shares 1), Josef-Gockeln-Strasse 234/124. Stops now 30 of 135.
+- On lines: Line 2 + Simrock, Pflugstrasse, Josef-Gockeln (lap 17:48 -> 24:48); Line 3 + Jung-Stilling (15:01 -> 17:40). **Solenanderstrasse is NOT on a line**: +4.4 min on Line 3; add it after bus depot 2 gets level 4 (Dec 17 21:53) and Line 3 gets more buses. Check "Stop statistics" in 1-2 days for arrivals; if Line 2's far stops get little, trim.
+- Scan note: outer ring (up to 2.8 km) tops out at ~410-520 value points per stop; the next scan should go beyond Neuss/Ratingen/Meerbusch borders or use denser grid around Oberkassel/Heerdt.
+- Jobs + routes are ON in the built-in browser; bus OFF (stats bug).
+
 ## UPDATE Dec 17 2026, 16:10 (newest, read first)
 - **Running in the built-in browser (tab "seed"): jobs + routes ON, bus OFF.** If the user's own Tampermonkey also has jobs/routes on, switch them off there (never two browsers).
 - Done: all free skill points spent (10 production buildings: cycle-time/output/stock nodes; Depots 3-6 Quick checks; HQ point kept for Franchise network; Depot 1's 2 points are keystones only, left). Note: Concrete plant took "Sand screening", Quarry took "Mixed face" and Farm "Seed contract" because nothing better was learnable (recipe unlocks/low value; harmless).
