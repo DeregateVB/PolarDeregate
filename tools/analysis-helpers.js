@@ -38,5 +38,5 @@ window.stopCandidates = (minM = 520, maxM = 1700, box = [6.70, 51.17, 6.90, 51.3
 window.scanStops = (cands, n = 45) => { window.SCAN = []; window.scanDone = false; window.scanStop = false;
   (async () => { for (const c of cands.slice(0, n)) { if (scanStop) break; try { const o = await pv(c.p[0], c.p[1]);
     SCAN.push({ p: c.p, dn: Math.round(c.dn), h: o && o.homeValue && Math.round(o.homeValue), d: o && o.destinationValue && Math.round(o.destinationValue), nm: o && (o.defaultName || o.error), nb: o && o.neighbours && o.neighbours.length }); } catch (e) { SCAN.push({ p: c.p, err: String(e) }); } await W(1200); } window.scanDone = true; })(); return 'started'; };
-// Ranking: value points = home + destination; unshared (nb = 0) are worth the full value, shared ones only a part.
-window.scanTop = (k = 12) => SCAN.filter(s => s.h).sort((a, b) => (b.h + b.d) / (1 + b.nb * 0.5) - (a.h + a.d) / (1 + a.nb * 0.5)).slice(0, k).map(s => [s.p.join(','), s.nm, s.h + '/' + s.d, 'nb ' + s.nb].join(' | '));
+// Ranking (Dec 17 fit on 35 own stops: demand/h ~ 0.25 x home + 2.1 x destination, so destination counts ~8x):  unshared (nb = 0) are worth the full value, shared ones only a part.
+window.scanTop = (k = 12) => SCAN.filter(s => s.h).sort((a, b) => (0.25 * b.h + 2.1 * b.d) / (1 + b.nb * 0.5) - (0.25 * a.h + 2.1 * a.d) / (1 + a.nb * 0.5)).slice(0, k).map(s => [s.p.join(','), s.nm, s.h + '/' + s.d, 'nb ' + s.nb].join(' | '));
