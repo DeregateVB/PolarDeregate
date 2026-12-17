@@ -1,3 +1,5 @@
+**UPDATE Dec 17 20:20:** v0.34.4: lines capped at 20 stops (both lines full, 20 each). Loose stops: Froschkonigweg, Am Seestern, Rheinallee -> third line at 21:53 (bus depot 2 level 4 = 2 more buses). Company level 20 (~194K XP, ~19 h at 10K XP/h) unlocks bus depot 3, quarry/farm 5, +1 HQ point. Max loan taken (EUR 7,103).
+
 # Roadmap
 
 ## UPDATE Dec 17 2026, 19:35 (spend-all)
