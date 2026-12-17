@@ -187,7 +187,9 @@ test('which offers may be accepted', () => {
 test('time rules', () => {
   assert.strictEqual(PLAN.mayAccept(6 * 60), false, 'period would end at night after the clock change');
   assert.strictEqual(PLAN.mayAccept(12 * 60), true);
-  assert.strictEqual(PLAN.mayAccept(23 * 60), false);
+  assert.strictEqual(PLAN.mayAccept(23 * 60), true, 'evening set-up before bed (v0.33.0)');
+  assert.strictEqual(PLAN.mayAccept(24 * 60 - 1), false);
+  assert.strictEqual(PLAN.mayAccept(10), false);
   assert.strictEqual(PLAN.blockOneOff(12 * 60, 60, true), false);
   assert.strictEqual(PLAN.blockOneOff(23 * 60, 60, true), true);
   assert.strictEqual(PLAN.blockOneOff(23 * 60, 20, true), false);
@@ -273,6 +275,34 @@ test('bus: with two depots a loose stop joins the nearest line (v0.32.3)', () =>
   const r = PLAN.planLines([l(1, ['A', 'B']), l(2, ['D', 'E'])], ['A', 'B', 'D', 'E', 'C', 'F'], 22, 2, near);
   assert.deepStrictEqual(r.keep.map(k => k.stops), [['A', 'B'], ['D', 'E', 'C']]);   // F is far from both: left for a new line
   assert.deepStrictEqual(PLAN.planLines([l(1, ['A', 'B']), l(2, ['D', 'E'])], ['A', 'B', 'D', 'E', 'C'], 22, 2).keep.map(k => k.stops), [['A', 'B'], ['D', 'E']]);
+});
+
+test('recurring v0.33.0: the fleet from the game, trucks of every kind, no shared trucks while spare ones exist', () => {
+  const veh = (number, model, cat, extra = {}) => Object.assign({ number, model: { id: model }, cargoCategory: { id: cat }, conditionBp: 9000, reserved: false, inService: false, onJob: false, tractor: false, trailer: null }, extra);
+  const j = { depots: [
+    { number: 1, mode: 'freight', level: 4, slots: 13, position: [6, 51], recurringContracts: 5, recurringOffers: 3, vehicles: [
+      veh(5, 'stoltra_cityliner', 'general'), veh(6, 'stoltra_cityliner_frost', 'refrigerated'), veh(7, 'stoltra_kiesel', 'bulk', { reserved: true }),
+      veh(33, 'norrig_zugpferd', '', { tractor: true, trailer: { number: 1, capacity: 27, conditionBp: 8000, cargoCategory: { id: 'bulk' } } }),
+      veh(34, 'norrig_zugpferd', '', { tractor: true })] },
+    { number: 1, mode: 'passenger', vehicles: [veh(99, 'stoltra_stadtbus', '')] }] };
+  const f = PARSE.depotsApi(j);
+  assert.deepStrictEqual(f.vehicles.map(v => [v.num, v.cargo, v.unit, v.cap]), [[5, 'General cargo', 'pallets', 15], [6, 'Refrigerated', 'pallets', 12], [7, 'Bulk', 't', 10], [33, 'Bulk', 't', 27], [34, '', '', null]]);
+  assert.strictEqual(PLAN.nightTruck(f.vehicles[0]), true);
+  assert.strictEqual(PLAN.nightTruck(f.vehicles[2]), false, 'reserved');
+  assert.strictEqual(PLAN.nightTruck(f.vehicles[3]), true, 'tractor with a tipper trailer');
+  assert.strictEqual(PLAN.nightTruck(f.vehicles[4]), false, 'tractor without trailer');
+  assert.strictEqual(f.vehicles[3].cond, 80, 'the worse of tractor and trailer');
+  // a truck on another route is only used when no free truck is enough
+  const pool = [{ num: 13, cap: 15, costKm: 0.45, free: false }, { num: 72, cap: 15, costKm: 0.45, free: true }, { num: 73, cap: 15, costKm: 0.45, free: true }];
+  const p = PLAN.bestPlan(30, 40, pool, []);
+  assert.deepStrictEqual([p.trucks.every(n => n !== 13), p.shared], [true, false]);
+  const q = PLAN.bestPlan(30, 40, [pool[0]], []);
+  assert.strictEqual(q.shared, true);
+  // heavy loads: two classes, the class with fewer trucks wins
+  const mixed = [{ num: 1, cap: 15, costKm: 0.45, free: true }, { num: 2, cap: 33, costKm: 0.95, free: true }];
+  assert.strictEqual(PLAN.bestPlan(60, 80, mixed, []).cap, 33);
+  assert.strictEqual(PLAN.judge({ unit: 'pallets', cargo: 'Refrigerated', from: 'A', to: 'B', pair: 'A → B', units: 24, unitPay: 50, km: 20, expiresMin: 100 }, [], { pool: [], routes: [] }).reason, 'no free Refrigerated truck');
+  assert.strictEqual(PARSE.route('PLA X\nRoute 5\nDepot 1 → A → B → Depot 1\n2 vehicles · daily at 00:30 and 01:00 · lap 40 min\n2 departure conflicts\nResume route').conflicts, 2);
 });
 
 test('routes: each source is shared out once, and a semi counts as 27 t', () => {
