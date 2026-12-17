@@ -1,5 +1,12 @@
 # Roadmap
 
+## CURRENT STATE, Dec 17 2026, 13:25 (read this first)
+- Script **v0.33.1** (repo main). The user pastes it into his own Tampermonkey. **In the built-in browser all buttons are OFF** (bus button pressed once at 13:15, then stopped); nothing scheduled. Cash about EUR 12,000; bank at its limit (no loan possible).
+- Done today: v0.32.1-0.32.3 (jobs free-vehicle card, cargo chips off, bus loose stops join nearest line), v0.33.0 recurring overhaul (`docs/recurring-overhaul.md`), v0.33.1 jobs read speed-ups, spend-all order (vehicles, depot upgrades, two bus stops; details in the Dec 17 13:00 sections below and in `docs/game-knowledge.md` "Dec 17 2026 (13:00-13:25)").
+- Waiting on timers (do not wait in-session): depots 4 and 5 level 4 ready Dec 17 22:05; depot 6 level 4 ready Dec 18 12:55. Then: 2 extra slots each + 4 trailer spaces + semi tractors: buy **tipper rigs** (Zugpferd 9,000 + tipper trailer 6,000) for bulk, which is the jobs bottleneck; Liquid/Container rigs for recurring if wanted.
+- Open: recurring Sprockhoevel -> Intensiv-Filter (0/32 delivered; route 16 must carry it tonight; check routes 10/11/14/16 for conflicts in the morning); Quarry 2/3 speed chains; Franchise network at HQ; production level-2 upgrades (EUR 90-140K, need cash); more bus stops with no shared circle once cash allows (build, wait 15 min, press bus button).
+- Rules learned today: think for yourself (CLAUDE.md); do not claim "nothing to buy" before checking stops on existing lines, upgrades, builds; never press buttons that cost coins.
+
 ## Dec 17 2026, 12:45: jobs check-up (0.33.1)
 - Free 15-20 Cityliners at midday: there are only 10-17 general-cargo offers at a time, and few pay; refrigerated offers need a Frost truck (4 owned, 2 on a night route). Reserved trucks (#11, #16, #33, #36, #37, #50, #57-61, #18, #23, #51) were all checked: each is on a goods or hand-made route.
 - Bulk is the bottleneck: 14-19 bulk offers at a time (27-40 t, EUR 1,200-3,400, 1-1.5 h deadline) and every tipper (6 Kiesel 10 t + tipper rigs #34/#35/#52) is already out. A tipper rig (Zugpferd EUR 9,000 + tipper trailer EUR 6,000 = 27 t) would pay back in one job. Not bought: buying only on the user's word. Cash EUR 128K.
