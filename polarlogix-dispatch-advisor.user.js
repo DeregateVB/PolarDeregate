@@ -95,7 +95,7 @@
     hole: [120, 180],                                  // 02:00-03:00 does not exist on the spring DST night
     acceptFrom: 7 * 60, acceptTo: 23 * 60 + 55,        // accepted by evening the period ends the next evening: the night in between is in period 1
     capacity: { 'Stoltra Cityliner': 15 },             // trucks the night routes may use
-    cargo: 'General cargo', minProfit: 100, maxPerDay: 16, perPass: 4, minCondition: 45, prefix: 'PLA',
+    cargo: 'General cargo', minProfit: 100, maxPerDay: 16, perPass: 4, minCondition: 45, maxTrucks: 5, prefix: 'PLA',
   };
   const lines = s => String(s || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const toMin = s => { const m = String(s || '').match(/(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
@@ -282,7 +282,7 @@
         const trucks = pool.filter(t => t.cap === cap && (!exclusive || t.free)).map(t => t.num);
         if (!trucks.length) continue;
         const p = planNight(units, lap, trucks, others, cap);
-        if (!p) continue;
+        if (!p || p.trucks.length > NIGHT.maxTrucks) continue;
         const cost = Math.max(...pool.filter(t => t.cap === cap).map(t => t.costKm)) * p.trucks.length;
         if (!best || p.trucks.length < best.trucks.length || (p.trucks.length === best.trucks.length && cost < best.cost)) best = { ...p, cap, cost, shared: !exclusive };
       }
@@ -1564,7 +1564,7 @@
     if (inForm(/^Show \d+ more/)) { inForm(/^Show \d+ more/).click(); await nap(800); }
     return [...form().querySelectorAll('input[type=checkbox]')].filter(i => i.value.length > 20).map(input => {
       const m = (input.closest('li') || input.closest('label') || input.parentElement).textContent.replace(/\s+/g, ' ').trim().match(/^(.*?)\s*#(\d+)(.*)$/);
-      return m ? { id: input.value, model: m[1], num: +m[2], others: m[3].replace(/·?\s*Out on a job/i, '').trim(), checked: input.checked } : null;
+      return m ? { id: input.value, model: m[1], num: +m[2], others: m[3].replace(/·?\s*Out on a job/i, '').trim(), out: /Out on a job/i.test(m[3]), checked: input.checked } : null;
     }).filter(Boolean);
   }
   async function addStop(name, kind) {
@@ -1643,26 +1643,39 @@
         for (const t of await editorTrucks()) {             // all of them, so every route's trucks are known
           const u = usage(t.others, routes), v = info.get(t.num);
           // the game's list says what each truck is and carries; the editor lists only trucks that are not reserved
-          fleet.push({ num: t.num, depot, on: u.on, reserved: !!(v && v.reserved), cargo: v ? v.cargo : '', unit: v ? v.unit : '', cap: v ? v.cap : null, costKm: v ? v.costKm : 0.9, cond: v ? v.cond : 0,
+          fleet.push({ num: t.num, depot, on: u.on, out: !!t.out, reserved: !!(v && v.reserved), cargo: v ? v.cargo : '', unit: v ? v.unit : '', cap: v ? v.cap : null, costKm: v ? v.costKm : 0.9, cond: v ? v.cond : 0,
             usable: u.clean && nightTruck(v) && (u.on.length > 0 || !out(t.num)) });
         }
       }
     } finally { await closeEditor(); }
+    // a truck that is already on a route is left out of a new route's list ("N on a route"): ask each daily route for its own ticked trucks (v0.33.0)
+    for (const r of routes.filter(x => !x.paused && x.departures.length && fleet.filter(f => f.on.includes(x.number)).length < x.vehicles)) {
+      try {
+        await openEditor(r.number);
+        for (const t of (await editorTrucks()).filter(x => x.checked)) {
+          const v = info.get(t.num);
+          let f = fleet.find(x => x.num === t.num);
+          if (!f) fleet.push(f = { num: t.num, depot: r.depot, on: [], out: !!t.out, reserved: !!(v && v.reserved), cargo: v ? v.cargo : '', unit: v ? v.unit : '', cap: v ? v.cap : null, costKm: v ? v.costKm : 0.9, cond: v ? v.cond : 0, usable: !!nightTruck(v) });
+          if (!f.on.includes(r.number)) f.on.push(r.number);
+        }
+      } catch (e) { if (!(e instanceof Abort)) throw e; } finally { await closeEditor(); }
+    }
     return fleet;
   }
   const timetable = (routes, fleet) => routes.map(r => ({ id: r.number, trucks: fleet.filter(f => f.on.includes(r.number)).map(f => f.num), departures: r.departures, lap: r.lap, paused: r.paused }));
   async function setTicks(nums) {
     const trucks = await editorTrucks();
-    for (const t of trucks) {
+    // untick first: the game allows at most 5 vehicles on a route and refuses a 6th while old ones are still ticked (v0.33.0)
+    for (const want of [false, true]) for (const t of trucks.filter(x => nums.includes(x.num) === want)) {
       const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === t.id);
-      if (box().checked !== nums.includes(t.num)) { box().click(); await nap(400); }
-      need(box().checked === nums.includes(t.num), 'truck #' + t.num + ' could not be set');
+      if (box().checked !== want) { box().click(); await nap(400); }
+      need(box().checked === want, 'truck #' + t.num + ' could not be set');
     }
   }
 
   // ---- fixing routes
   // the planner's pool: trucks of this depot that carry this cargo; free = on no other route (or only on `own`)
-  const poolFor = (c, depot, fleet, own) => fleet.filter(f => f.depot === depot && f.usable && f.cargo === c.cargo && f.unit === c.unit && f.cap)
+  const poolFor = (c, depot, fleet, own) => fleet.filter(f => f.depot === depot && f.usable && !(f.out && !(own && f.on.includes(own))) && f.cargo === c.cargo && f.unit === c.unit && f.cap)
     .map(f => ({ num: f.num, cap: f.cap, costKm: f.costKm, free: !f.on.length || (!!own && f.on.length === 1 && f.on[0] === own) }));
   // depots to try for a contract: the offer's own first, then those with the most free trucks of the right kind
   const depotOrder = (c, fleet, first) => [...new Set(fleet.map(f => f.depot))].sort((a, b) => (b === first) - (a === first) || poolFor(c, b, fleet).filter(t => t.free).length - poolFor(c, a, fleet).filter(t => t.free).length || a - b);
@@ -1763,7 +1776,8 @@
       const others = n => timetable(routes, fleet).filter(x => x.id !== n);
       // dry run only: walk through the route editor once (fill, then cancel) to prove it still works
       if (dry && data.running.length && !await makeRoute(groups(data.running)[0], depotOrder(groups(data.running)[0], fleet), 45, true, fleet, others())) actions.push('editor self-test: no truck time left');
-      const open = [];                                                 // contracts the night does not yet cover
+      const open = [], soft = [];                                      // soft: shown, but does not stop new accepts (v0.33.0)
+      // contracts the night does not yet cover
       for (const c of groups(data.running)) {
         if (!dry && !runNight) break;
         if (byHand(routes.find(x => serves(x, c)))) continue;
@@ -1785,7 +1799,7 @@
           else if (!dry) {
             routes = await readRoutes(); fleet = await readNightFleet(routes); night = simulate(timetable(routes, fleet));
             const now2 = routes.find(x => serves(x, c));
-            if (!now2 || now2.paused || !covers(now2, c.units, lap, routeCap(now2, fleet))) { fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); open.push(c.pair + ': route still not enough'); }
+            if (!now2 || now2.paused || !covers(now2, c.units, lap, routeCap(now2, fleet))) { fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); soft.push(c.pair + ': route still not enough'); }
             else if (now2.conflicts) log('Recurring: route ' + now2.number + ' still shows ' + now2.conflicts + ' departure conflict(s): no spare truck of its kind');          }
         } catch (e) {
           if (!(e instanceof Abort)) throw e;
@@ -1801,14 +1815,14 @@
       if (!dry && actions.length) fleet = await readNightFleet(routes);
       const lines = timetable(routes, fleet);
       night = simulate(lines);
-      for (const x of lines.filter(y => !y.paused && y.departures.length && y.trucks.length !== routes.find(r => r.number === y.id).vehicles)) open.push('route ' + x.id + ': cannot tell which trucks drive it');
-      for (const m of night.missed) open.push('route ' + m.split('@')[0] + ': no truck at ' + hhmm(+m.split('@')[1]));
+      for (const x of lines.filter(y => !y.paused && y.departures.length && ours(routes.find(r => r.number === y.id)) && y.trucks.length !== routes.find(r => r.number === y.id).vehicles)) open.push('route ' + x.id + ': cannot tell which trucks drive it');
+      for (const m of night.missed.filter(m => ours(routes.find(r => r.number == m.split('@')[0])))) open.push('route ' + m.split('@')[0] + ': no truck at ' + hhmm(+m.split('@')[1]));
       nightFree = fleet.filter(f => f.usable).map(f => '#' + f.num + ' ' + slotText(freeSlots(night.busy[f.num]))).join(' · ');
       log('Night free: ' + (nightFree || 'no truck'));
 
       const now = berlinMinutes(new Date());
       for (const c of data.running) if (!byHand(routes.find(x => serves(x, c))) && atRisk(c, routes.find(x => serves(x, c)), now)) open.push('SHORT ' + c.delivered + '/' + c.required + ' ' + c.to + ': send by hand');
-      nightWarn = open.join(' | ');
+      nightWarn = open.concat(soft).join(' | ');
 
       // new contracts (v0.33.0: several per pass, best night profit first), only while everything already accepted is covered
       if (!open.length && mayAccept(now) && load('nightAccepts', []).filter(t => Date.now() - t < 864e5).length < NIGHT.maxPerDay) {
