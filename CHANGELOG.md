@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.32.1 (Dec 17 2026)
+- Fix: the game moved the list of free vehicles into a floating card, so the script read an empty list and reported "All trucks are busy" while up to 23 trucks stood at home. The card is read first, the old place stays as a fallback. Live test: 23 idle trucks found, jobs accepted and sent, idle count fell to 10 within 80 s.
+
 ## 0.32.0 (Dec 16 2026)
 - Jobs overhaul, with the developer's wider permission (CLAUDE.md): the script uses what the page itself already loads.
 - Opening an offer no longer needs the Pay and Deadline toggles: the profit, costs, delivery time and spare time come from the game's own vehicle answer (checked equal to the Calculation block). The score uses the number of vehicles the game plans, so semis that carry more rank higher.

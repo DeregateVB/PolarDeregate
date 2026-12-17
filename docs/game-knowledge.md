@@ -276,3 +276,6 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 - `estimate`: verdict, approach/loading/drive/unloading/total seconds, deadlineSeconds, carries, amount, `costs` {totalCents, metres, profitCents, vehicles[]}. Equals the Calculation block (profit = pay - costs; spare = deadline - total).
 - `vehicles[]`: `vehicle` {number, model.id, class, body, cargoCategory (bulk, heavy, ...; tractors carry theirs on `trailer`), conditionBp, reserved, inService, tractor, trailer{body, cargoCategory, capacity, tier}}, `dispatchable`, `reason` (reserved, wrong_cargo), `needsBody`, `etaSeconds`, `capacity`, `suggested`, route info (`routes`, `nextDepartureAt`, `backInSeconds`).
 - Seen cargo kinds: General cargo (pallets), Bulk (t), Refrigerated, Liquid (recurring list); Low-loader trailers are cargo category `heavy`.
+
+## Free-vehicle list (Dec 17 2026)
+The footer button "N vehicles free for a job" opens a floating card (`div.animate-print`), not a list inside the button's parent. Items are `li > button` "Model #N [+ Trailer #M]". The number N counts buses too. The script reads the card first (v0.32.1).
