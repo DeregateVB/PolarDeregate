@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.0
+// @version      0.34.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1048,7 +1048,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, maxPerHour: 80, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };

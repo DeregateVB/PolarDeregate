@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.1 (Dec 17 2026)
+- Jobs: hourly accept cap raised from 40 to 80 (the user hit it at 19:26 with real, paying accepts and the button idled; reads stay spaced by the 15 s look interval, the cap is only a runaway backstop; day cap stays 500).
+
 ## 0.34.0 (Dec 17 2026)
 - Bus: when the game answers "Could not load the statistics." (or the page is slow), the line is no longer skipped: stops are still added and ordered, buses ticked, and the interval is left alone (never tuned or paused without a profit figure). Waits up to 25 s for the page.
 
