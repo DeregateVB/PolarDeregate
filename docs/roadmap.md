@@ -1,5 +1,9 @@
 # Roadmap
 
+## Dec 17 2026, 07:50: depots filled with box trucks
+- Took the last loan (EUR 3,892, bank is at its limit), bought 14 Stoltra Cityliner (EUR 7,500 each) and 1 Velmar Pendler (EUR 4,500): Depot 3 +4 (now 11/11), Depot 4 +6 (6/9), Depot 5 +4 Cityliner +1 Pendler (8/9). Cash left EUR 1.9K. Depot 6 stays empty (0/7). Plan: sell them when the depots are upgraded and buy better trucks.
+- Shop pages: after a purchase the page often shows "Something went wrong" - press "Try again"; the buy happened.
+
 ## Dec 16 2026, 22:22: 3 more bus stops built (EUR 45,000), cash EUR 38K
 - Built, ready 22:35-22:36, NOT yet on a line: Cheruskerstrasse (6.750,51.231; 413/0) -> line 3 north end; Kirchfeldstrasse (6.780,51.212; 329/108) and Max-Brandts-Strasse (6.764,51.202; 301/58) -> line 3 south end (check lap time; bus depot 2 has 10/10 buses on line 3, bands 06-07 5, 07-09 10).
 - Bank: open loans EUR 667K, limit EUR 674K (50 % of company value 1.34M + 5K): only EUR 6.5K can be borrowed; production level-2 upgrades (EUR 90-140K) not reachable. Stop previews that overlap existing stops: Niederkasseler Str 402/60, Kronprinzenstr 229/130, Rheinkniebruecke 98/10, Brehmstr 256/40, Heerdter Feld 162/107, Suedring 136/110.
