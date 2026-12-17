@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.3 (Dec 17 2026)
+- Jobs: no daily accept cap any more (user order); `maxPerDay` is 1e9. The hourly cap of 200 and the 15 s look interval stay.
+
 ## 0.34.2 (Dec 17 2026)
 - Jobs: hourly accept cap raised from 80 to 200 on the user's order (day cap stays 500; look interval of 15 s and the reads per look are unchanged).
 
