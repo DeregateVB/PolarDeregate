@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.33.1
+// @version      0.34.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.33.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2011,12 +2011,18 @@
   async function readLineStats(n) {
     need(await click(() => lineRow(n) && [...lineRow(n).querySelectorAll('a')].find(a => /^Statistics$/.test(txt(a)))), 'no line statistics');
     const main = () => (document.querySelector('main') || document.body).innerText;
-    need(await waitFor(() => PARSE.lineStats(main())), 'line statistics not readable');
-    const all = () => [...document.querySelectorAll('button,a')].find(b => /^All time$/.test(txt(b)));
-    if (all()) { await click(all); await nap(2500); }
-    const s = need(await waitFor(() => PARSE.lineStats(main())), 'line statistics not readable');
+    // the game sometimes answers "Could not load the statistics." (0.34): then the line is still served (stops, buses), only its profit is unknown
+    const failed = () => /Could not load the statistics/.test(main());
+    const got = await waitFor(() => PARSE.lineStats(main()) || failed(), 25000);
+    let s = null;
+    if (got && !failed()) {
+      const all = () => [...document.querySelectorAll('button,a')].find(b => /^All time$/.test(txt(b)));
+      if (all()) { await click(all); await nap(2500); }
+      s = await waitFor(() => PARSE.lineStats(main()), 12000) || null;
+    }
+    if (!s) log('Bus: line ' + n + ' statistics not available, keeping its timetable');
     await toMap();
-    return s;
+    return s || { profit: 0, revenue: 0, costs: 0, unreadable: true };
   }
   async function busBuildings() {
     // a building left open stays open across tabs; its "All depots" button leads back to the list
@@ -2058,6 +2064,11 @@
       delete trials[line.number];
       done.push(...changes.map(c => tag + c));
       return { note: tag + 'time bands · total EUR ' + stats.profit.toFixed(0) + (stats.satisfaction === undefined ? '' : ' · satisfaction ' + stats.satisfaction), rate: null };
+    }
+    if (stats.unreadable) {   // no profit figure: never tune the interval or pause on a guess
+      if (!dry && changes.length) await submitLine(); else await closeLine();
+      done.push(...changes.map(c => tag + c));
+      return { note: tag + 'statistics not available' + (changes.length ? ' · ' + changes.join(', ') : ''), rate: null };
     }
     const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
