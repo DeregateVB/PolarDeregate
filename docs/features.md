@@ -17,7 +17,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 **Intention:** the player is short of cash and contracts are the main income, so no truck should stand idle.
 **Does:** counts idle trucks (not buses), opens the best-looking offers to read the real calculation, accepts one that pays and arrives on time, sends trucks, repeats. General cargo with box trucks (15 pallets, max 2), bulk with tippers (10 t, max 4).
 **Choosing:** any profitable on-time job is good enough; ranked by profit per delivery minute and truck. Skips trucks below 30 % condition. Keeps each truck clear of its own route departures (below).
-**Limits:** max 80/h (was 40 until Dec 17) and 500/day (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
+**Limits:** max 200/h (was 40 until Dec 17) and 500/day (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
 **Seen live:** bulk job with two tippers sent Dec 12 17:11.
 
 **Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`.

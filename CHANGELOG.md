@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.2 (Dec 17 2026)
+- Jobs: hourly accept cap raised from 80 to 200 on the user's order (day cap stays 500; look interval of 15 s and the reads per look are unchanged).
+
 ## 0.34.1 (Dec 17 2026)
 - Jobs: hourly accept cap raised from 40 to 80 (the user hit it at 19:26 with real, paying accepts and the button idled; reads stay spaced by the 15 s look interval, the cap is only a runaway backstop; day cap stays 500).
 

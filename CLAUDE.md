@@ -49,7 +49,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - **No dry runs (user, Dec 12, 21:00):** test functions for real by pressing the buttons and doing the action. The hard rules above still apply (no selling, coins, buying or building unasked).
 - **Advisor acts on "check now" (user, Dec 13):** learns free skill points (order in `SKILL_ORDER`, keep it equal to docs/skills.md). It no longer lists stock on the market (user, Dec 14: listings rarely sell and block storage; sell by goods routes). Approved; no need to ask. It still never buys or builds (only the routes button buys rigs, see the Dec 16 exception).
 - **Decide on live values (user, Dec 12):** skill points, levels and depot limits change production times, costs and capacity. Read them from the game every time; numbers in docs/economy.md are level-1 starting values.
-- Each button is stopped until the user presses it (remembered separately). Caps of 80/h (raised from 40 on Dec 17, user hit it with real accepts) and 500/day are only a runaway backstop.
+- Each button is stopped until the user presses it (remembered separately). Caps of 200/h (raised from 40 on Dec 17 by the user order) and 500/day are only a runaway backstop.
 
 ## When the user says they want to change chats
 Without being asked: update the overall project context (project doc `claude/START-HERE.md`), `docs/roadmap.md`, `docs/game-knowledge.md` and this file where something changed, push `main`, and say whether the script is running.
