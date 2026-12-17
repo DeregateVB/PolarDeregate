@@ -267,6 +267,14 @@ test('bus line plan: all lines checked, surplus paused, every stop served', () =
   assert.deepStrictEqual([two.keep.map(k => k.number), two.pause], [[1, 2], [3]]);
 });
 
+test('bus: with two depots a loose stop joins the nearest line (v0.32.3)', () => {
+  const l = (number, stops) => ({ number, name: 'x', paused: false, stops });
+  const near = (s, kept) => (s === 'C' ? 2 : null);
+  const r = PLAN.planLines([l(1, ['A', 'B']), l(2, ['D', 'E'])], ['A', 'B', 'D', 'E', 'C', 'F'], 22, 2, near);
+  assert.deepStrictEqual(r.keep.map(k => k.stops), [['A', 'B'], ['D', 'E', 'C']]);   // F is far from both: left for a new line
+  assert.deepStrictEqual(PLAN.planLines([l(1, ['A', 'B']), l(2, ['D', 'E'])], ['A', 'B', 'D', 'E', 'C'], 22, 2).keep.map(k => k.stops), [['A', 'B'], ['D', 'E']]);
+});
+
 test('routes: each source is shared out once, and a semi counts as 27 t', () => {
   const plant = name => ({ name, recipe: { inputs: [{ good: 'gravel', perHour: 14.4 }, { good: 'sand', perHour: 9.6 }] } });
   const g = (gravel, sand) => [{ good: 'gravel', unit: 't', perHour: gravel }, ...(sand ? [{ good: 'sand', unit: 't', perHour: sand }] : [])];

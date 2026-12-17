@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.32.2
+// @version      0.32.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.32.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.32.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -276,6 +276,7 @@
   const BUS = {
     name: 'PLA', from: '06:00', to: '22:00', intervals: [5, 10, 15, 20, 30, 60], start: 15,
     everyMin: 30,                        // how often the line is looked at
+    joinKm: 2.5,                         // a stop on no line joins the nearest line if one of its stops is this close (km)
     lossHours: 3, dayHours: 16,          // service hours before reacting to a loss / before comparing two intervals
     upkeep: { depot: 70, stop: 20, bus: 35 },   // EUR a day
   };
@@ -329,7 +330,7 @@
   // Which lines run, with which stops. list = [{ number, name, paused, stops }] as read from the line editors,
   // stops = all own bus stops. A line that only repeats another's stops, or that has no bus to run on, is paused
   // and its stops move to the main line; stops on no line join the main line. No lines: one new line.
-  function planLines(list, stops, buses, depots) {
+  function planLines(list, stops, buses, depots, near) {
     const order = [...list].sort((a, b) => (b.name === BUS.name) - (a.name === BUS.name) || a.paused - b.paused || b.stops.length - a.stops.length || a.number - b.number);
     const keep = [], pause = [], covered = new Set(), spare = [];
     for (const l of order) {
@@ -341,6 +342,11 @@
     }
     // with a second bus depot, a stop on no line is being collected for another line: leave it
     const loose = [...spare, ...(depots > 1 && keep.length ? [] : stops.filter(s => !covered.has(s)))];
+    // with several lines, a new stop joins the line it lies next to (near says which, or null if none is close): the network grows by itself
+    if (depots > 1 && keep.length && near) for (const s of stops.filter(x => !covered.has(x))) {
+      const n = near(s, keep), k = keep.find(x => x.number === n);
+      if (k && !k.stops.includes(s)) k.stops.push(s);
+    }
     if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
     for (const s of loose) if (!keep[0].stops.includes(s)) keep[0].stops.push(s);
     return { keep, pause, create: null };
@@ -1963,7 +1969,16 @@
         await closeLine();
       }
       log('Bus: ' + list.length + ' line(s), ' + b.stops + ' stops, ' + b.buses + ' bus(es)');
-      const todo = planLines(list, b.names, b.buses, b.depots);
+      // where each stop is: a stop on no line joins the line whose stops are nearest, if one is within BUS.joinKm
+      const at = stopPoints();
+      const near = at && ((name, kept) => {
+        const me = at.find(p => p.name === name); if (!me) return null;
+        const km = (a, c) => Math.hypot((a.lon - c.lon) * Math.cos(a.lat * Math.PI / 180), a.lat - c.lat) * 111;
+        let best = null;
+        for (const k of kept) for (const sn of k.stops) { const q = at.find(p => p.name === sn); const d = q && km(me, q); if (d !== undefined && d !== null && (!best || d < best.d)) best = { d, number: k.number }; }
+        return best && best.d <= BUS.joinKm ? best.number : null;
+      });
+      const todo = planLines(list, b.names, b.buses, b.depots, near);
       for (const n of todo.pause) if (!isPaused(n)) { if (!dry) await pauseLine(n); done.push('line ' + n + ': pause, not needed'); }
       if (todo.create) {
         log('Bus: setting up a new line');

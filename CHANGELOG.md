@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.32.3 (Dec 17 2026)
+- Bus: with two or more lines, a bus stop that is on no line joins the line whose stops are nearest (within 2.5 km, positions from the game map). Before, loose stops were left alone for ever (v0.28.0) so three new stops stayed unused. Far stops stay loose for a new line.
+
 ## 0.32.2 (Dec 17 2026)
 - Cargo filters: every pressed cargo chip (General cargo, Refrigerated, Bulk, Liquid, Container, Heavy / oversize) is switched off in the offers, your contracts and the recurring lists, so nothing is filtered out. Before, the script turned General cargo and Bulk on.
 
