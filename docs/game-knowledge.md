@@ -279,3 +279,11 @@ opening its Pay and Deadline toggles, and of the vehicle picker; save them as te
 
 ## Free-vehicle list (Dec 17 2026)
 The footer button "N vehicles free for a job" opens a floating card (`div.animate-print`), not a list inside the button's parent. Items are `li > button` "Model #N [+ Trailer #M]". The number N counts buses too. The script reads the card first (v0.32.1).
+
+## Recurring / routes facts (Dec 17 2026, live-tested)
+- `/api/depots` (the page loads it when a recurring offer is opened; the script's fetch hook reads it as it passes): per depot `recurringContracts` = running-contract limit (depots 1-3: 5, 4-5: 4, 6: 3, total 26), `recurringOffers` = open-offer limit (3/3/3/2/2/2); per vehicle model.id, cargoCategory, conditionBp, reserved, inService, onJob, tractor, trailer{capacity}. Truck models have no capacity key: static `CAPACITY` table in the script (Cityliner 15 pallets, Frost 12, Kiesel 10 t, Pendler 5; semi rigs take the trailer: box 33, tipper 27 t, tank 25 t, low-loader 35 t).
+- A route holds at most 5 vehicles. The editor refuses to save while a truck that is out on a job is ticked ("N vehicles cannot go"). Untick before ticking.
+- New route editor: trucks already on a route are not listed ("N on a route"); read a route's own ticked trucks by opening that route's editor.
+- The Routes list (and Lines) shows only the newest routes after any change until the page is reloaded (seen 07:50: 5 of 34). Never create a route from such a list: the script reloads after each change and distrusts a list shorter than 70 % of the last.
+- The route list row shows "N departure conflicts" (two laps of one truck meet); the detail has "DEPARTURES THAT MEET". A truck on two routes reads "A and B" in the editor.
+- National offers pay by far the most (e.g. Mercedes-Benz-Werk 21 pallets 418 km: about EUR 8,700 a night) but need long laps (3 h+).

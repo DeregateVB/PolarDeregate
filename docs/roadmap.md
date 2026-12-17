@@ -1,5 +1,8 @@
 # Roadmap
 
+## Dec 17 2026, 08:00: recurring overhaul 0.33.0 (pushed; user pastes it into Tampermonkey)
+- Live test accepted 4 new contracts: Mercedes-Benz-Werk national (routes 41), Seppenrade reefer (42), Kussebode-Lidl (43), Bergerhof-Stuerzelberg (44). Open loop to confirm tonight: that routes with conflicts (10, 11, 14, 16) end up clean; check "Night free" and the journal in the morning. Liquid (one tanker rig) and Container have no spare trucks: buy more rigs if offers of those kinds should be taken.
+
 ## Dec 17 2026, 07:50: depots filled with box trucks
 - Took the last loan (EUR 3,892, bank is at its limit), bought 14 Stoltra Cityliner (EUR 7,500 each) and 1 Velmar Pendler (EUR 4,500): Depot 3 +4 (now 11/11), Depot 4 +6 (6/9), Depot 5 +4 Cityliner +1 Pendler (8/9). Cash left EUR 1.9K. Depot 6 stays empty (0/7). Plan: sell them when the depots are upgraded and buy better trucks.
 - Shop pages: after a purchase the page often shows "Something went wrong" - press "Try again"; the buy happened.

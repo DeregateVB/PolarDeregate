@@ -48,6 +48,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 **Open:** a shared truck has not been saved or driven live; an auto-service or delay affects both its routes.
 **Limits:** only general cargo; max 6 accepts a day; never touches routes without the `PLA` prefix. All cases: `docs/failure-cases.md`.
 **Live (Dec 12, 0.20.0):** resume and delete ran; a refused offer is logged with the reason.
+**Overhaul 0.33.0 (user, Dec 17):** before bed the button sets up the whole night. Trucks come from `/api/depots` (every model, cargo kind, capacity), all cargo kinds and depots are offered, nothing filtered; up to 4 accepts per pass (16/day, until 23:55), best profit first; routes with conflicts are repaired once per 3 h; max 5 trucks per route; trucks out on a job are not planned (the game refuses to save them); after each route change the page reloads (Routes list is incomplete until then). Method and live findings: `docs/recurring-overhaul.md`. The older "Limits: only general cargo, 6 accepts a day" above is superseded.
 
 ## Bus (button)
 **Intention:** passenger income, but money goes into buses only once a line is shown to be profitable.

@@ -53,3 +53,12 @@ Open: Supply stops and factory recipes never seen live; new route never saved fo
 - Verified live Dec 12: `Accept`, `Save route`, `Resume route` (Route 4) and `Delete route` (throwaway `PLA Test`).
 - The game marks paused routes with an icon only (fixed 0.20.0). If the icon label changes, paused routes look active again.
 - A run whose pickup and drop-off have the same name (e.g. two `Warehouse near Dortmund`) is always skipped.
+
+## Added in 0.33.0 (Dec 17 2026)
+| Case | What the script does |
+|---|---|
+| Routes list shorter than the last one (page glitch) | does not believe it; waits and re-reads, then stops with "route list not readable" |
+| Truck ticked while out on a job | never planned; the game would refuse to save |
+| Route would need more than 5 trucks | that plan is not used |
+| Conflict that no spare truck can fix | repaired once, then shown (soft warning), not repaired again for 3 h |
+| Accepted contract but no route (reload mid-way) | the next pass builds the route (every running contract is checked) |

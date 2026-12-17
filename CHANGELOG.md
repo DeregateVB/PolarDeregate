@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.0 (Dec 17 2026) - recurring overhaul
+- The night function now knows the whole fleet from the game's own `/api/depots` answer (model, cargo kind, capacity, condition, reserved, in service, out on a job) and plans with every truck type: general cargo, refrigerated (Cityliner Frost), bulk (Kiesel / tipper rigs), liquid, with the real capacity of each. Nothing is filtered: the cargo chips and the depot filter are reset before every read, and offers of every depot and cargo kind are judged.
+- Planner `bestPlan`: fewest trucks that carry the units, own (free) trucks before shared ones, cheaper truck first; at most 5 trucks per route (the game's limit).
+- Several accepts per pass (4), best night profit first, up to 16 a day, accepted until 23:55. After every change to a route the page is reloaded (see below) and the next pass continues from a complete list.
+- Departure conflicts: read from the route list ("N departure conflicts"); a route with conflicts or with trucks that cannot drive it is repaired, but not again within 3 h (no endless repair loop).
+- Fixes found by live tests: (1) the game refuses to save a route with a truck ticked that is out on a job right now: such trucks are not planned; (2) route editor: untick old trucks before ticking new ones (5-vehicle limit); (3) trucks already on a route are hidden in a new route's list: each daily route is asked for its own ticked trucks; (4) the Routes list shows only the newest routes after any change until the page is reloaded; the script reloaded the page after each change and ignores a list far shorter than the last one (it had created 5 duplicate routes, deleted again); (5) a truck on two routes reads "A and B".
+- Only PLA routes are checked for missing trucks, so the user's own routes never block accepting.
+
 ## 0.32.3 (Dec 17 2026)
 - Bus: with two or more lines, a bus stop that is on no line joins the line whose stops are nearest (within 2.5 km, positions from the game map). Before, loose stops were left alone for ever (v0.28.0) so three new stops stayed unused. Far stops stay loose for a new line.
 
