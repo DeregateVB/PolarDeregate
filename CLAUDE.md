@@ -56,3 +56,6 @@ Without being asked: update the overall project context (project doc `claude/STA
 
 ## Think for yourself (user, Dec 17 2026, 12:57)
 Don't stop at the first obstacle and don't call something useless because one route is blocked. Before saying "nothing more can be done" or "X earns nothing", look for the other way. Example: a new bus stop does earn without a new bus: add it to an existing line, and the buses already on that line serve it (full bus depots only block new buses, not stops). The user should not have to point out such things. With "spend everything" the order stands: find every profitable use of the cash (stops on existing lines, vehicles, upgrades) and do it; report what was done afterwards.
+
+## Always recommend the next step (user, Dec 17 2026, 15:57)
+The user's goal is to become the richest and best player. End every reply in this project with a concrete, ranked recommendation for the next step toward that goal (script and workflow improvements that earn more, investments, research), with expected gain. Work and write in English only (chat, docs, commits), even when the user writes German.
