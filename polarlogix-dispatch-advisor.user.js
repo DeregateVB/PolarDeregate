@@ -1515,6 +1515,7 @@
   // ---- route list
   const routeRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => { const b = li.querySelector('button'); return b && /Route \d+/.test(txt(b)) && /Depot \d+ →/.test(txt(b)); }); };
   const readRouteRows = () => routeRows().map(li => { const r = PARSE.route(li.innerText); if (r) r.paused = r.paused || PARSE.pausedRow(li) || /\bPaused\b/.test(txt(li.querySelector('button'))); return r; });
+  let routeCountSeen = 0;
   async function readRoutes() {
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     if (panelButton(/^Show \d+ more/)) await click(() => panelButton(/^Show \d+ more/), false);
@@ -1523,7 +1524,8 @@
     for (let i = 0; i < 5; i++) {
       await sleep(a.length ? 1500 : 3000);
       const b = readRouteRows();
-      if (b.every(Boolean) && JSON.stringify(a) === JSON.stringify(b)) return b;
+      // the list once showed only the 5 newest routes for a while (7:50): a list far shorter than the last one is not believed, it would create duplicates
+      if (b.every(Boolean) && JSON.stringify(a) === JSON.stringify(b) && (!routeCountSeen || b.length >= routeCountSeen * 0.7 - 1)) { routeCountSeen = b.length; return b; }
       a = b;
     }
     throw new Abort('route list not readable');
@@ -1759,6 +1761,11 @@
     const sel = depotSelect();
     if (sel && sel.value !== '') { setValue(sel, ''); await nap(900); }
   }
+  // the game's Routes list shows only the newest routes after any change until the page is reloaded (seen Dec 17: it made the script create duplicates)
+  async function freshPage() {
+    log('Recurring: reloading the game so the route list is complete');
+    await closeEditor(); await nap(1500); location.reload(); await new Promise(() => {});
+  }
   async function nightPass(dry) {
     await toContracts();
     await unfilter();
@@ -1793,14 +1800,13 @@
           if (!r) done = await makeRoute(c, depotOrder(c, fleet), lap, dry, fleet, others());
           else {
             if (r.paused) await resumeRoute(r, dry);
+            const rep = load('repaired', {});
+            if (rep[r.number] && Date.now() - rep[r.number] < 3 * 36e5) { soft.push('route ' + r.number + ': ' + (clash ? 'conflict remains (no spare truck)' : 'not fully covered') + ', not repaired again within 3 h'); continue; }
             if (clash || !covers(r, c.units, lap, cap) || fleet.some(t => (t.reserved || !t.usable) && t.on.includes(r.number)) || night.missed.some(m => m.startsWith(r.number + '@'))) done = await repairRoute(c, r, dry, fleet, others(r.number));
           }
+          if (done && r && !dry) { const rep = load('repaired', {}); rep[r.number] = Date.now(); save('repaired', rep); }
           if (!done) open.push(c.pair + ': no truck time left');
-          else if (!dry) {
-            routes = await readRoutes(); fleet = await readNightFleet(routes); night = simulate(timetable(routes, fleet));
-            const now2 = routes.find(x => serves(x, c));
-            if (!now2 || now2.paused || !covers(now2, c.units, lap, routeCap(now2, fleet))) { fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); soft.push(c.pair + ': route still not enough'); }
-            else if (now2.conflicts) log('Recurring: route ' + now2.number + ' still shows ' + now2.conflicts + ' departure conflict(s): no spare truck of its kind');          }
+          else if (!dry) await freshPage();                  // the game's route list is incomplete after a change; the next pass reads and judges it fresh
         } catch (e) {
           if (!(e instanceof Abort)) throw e;
           fails.set(c.pair, { n: tried.n + 1, at: Date.now() }); open.push(c.pair + ': ' + e.message);
@@ -1845,10 +1851,8 @@
           const km = load('km', {}); km[o.pair] = o.km; save('km', km);
           const got = await acceptRecurring(o);
           if (got !== true) { skipped.set(o.key, got); log('Recurring: not ' + o.to + ', ' + got); continue; }
-          routes = await readRoutes();
-          if (!await makeRoute(o, order, lapEstimate(o.km), false, fleet, timetable(routes, fleet))) throw new Abort('NO ROUTE for ' + o.pair + ': set it up before midnight');
-          routes = await readRoutes(); fleet = await readNightFleet(routes); lns = timetable(routes, fleet);
-          accepted = true; taken++;
+          accepted = true; taken++; nightSig = '';
+          await freshPage();                                  // then the next pass sets up the route from a complete list (an accepted contract without a route is always repaired)
         }
       }
       await toContracts();
