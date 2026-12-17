@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.32.1
+// @version      0.32.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.32.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.32.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1092,16 +1092,17 @@
   };
   const rowOfOffer = li => PARSE.offer(txt(li.querySelector('button')));
   const findOffer = o => offerItems().find(li => { const r = rowOfOffer(li); return !!r && r.key === o.key; });
-  // a cargo filter left on would hide jobs: show general cargo and bulk in the offers and in your contracts
+  // a cargo filter left on would hide jobs: every cargo chip (General cargo, Refrigerated, Bulk, Liquid, Container, Heavy / oversize)
+  // in the offers, your contracts and the recurring lists is switched off, so nothing is filtered out
   const cargoChips = title => { const p = panel(); return !p ? [] : [...p.querySelectorAll('button[aria-pressed]')].filter(b => {
-    if (!/^(General cargo|Bulk|Refrigerated)\s*\d+$/.test(txt(b))) return false;
+    if (!/^(General cargo|Refrigerated|Bulk|Liquid|Container|Heavy \/ oversize)\s*\d+$/.test(txt(b))) return false;
     let e = b; while (e && !e.querySelector('h2')) e = e.parentElement;
     return !!e && title.test(txt(e.querySelector('h2')));
   }); };
   async function showCargo() {
-    for (const title of [/^CONTRACT OFFERS/i, /^YOUR CONTRACTS/i]) {
-      const hidden = () => { const c = cargoChips(title), on = b => b.getAttribute('aria-pressed') === 'true'; return c.some(on) ? c.find(b => !on(b) && /^(General cargo|Bulk)/.test(txt(b))) : null; };
-      for (let n = 0; n < 2 && hidden(); n++) await click(hidden, false);
+    for (const title of [/^CONTRACT OFFERS/i, /^YOUR CONTRACTS/i, /^RECURRING OFFERS/i, /^RECURRING CONTRACTS/i]) {
+      const pressed = () => cargoChips(title).find(b => b.getAttribute('aria-pressed') === 'true') || null;
+      for (let n = 0; n < 8 && pressed(); n++) await click(pressed, false);
     }
   }
   const jobItems = () => [...(panel() || document).querySelectorAll('li')];

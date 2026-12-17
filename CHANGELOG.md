@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.32.2 (Dec 17 2026)
+- Cargo filters: every pressed cargo chip (General cargo, Refrigerated, Bulk, Liquid, Container, Heavy / oversize) is switched off in the offers, your contracts and the recurring lists, so nothing is filtered out. Before, the script turned General cargo and Bulk on.
+
 ## 0.32.1 (Dec 17 2026)
 - Fix: the game moved the list of free vehicles into a floating card, so the script read an empty list and reported "All trucks are busy" while up to 23 trucks stood at home. The card is read first, the old place stays as a fallback. Live test: 23 idle trucks found, jobs accepted and sent, idle count fell to 10 within 80 s.
 
