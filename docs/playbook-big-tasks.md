@@ -48,3 +48,7 @@ Conflict: the **jobs script (goHome) leaves build mode**, so stop it (`__plaAdvi
 
 ## 5. Reporting
 After each grand task: what was bought/changed with amounts and expected payback, what was skipped and why, and the remaining cash. Update `docs/roadmap.md` and `docs/economy.md` with new calibrations.
+
+
+## Always include: replace worse trucks (user, Dec 17 2026, 22:03)
+In every 'use all my money' task, add vehicle replacement to the candidate list: sell idle weak vehicles (not on a route, not reserved, not on a job; check `/api/depots` `onJob` and `/api/routes` vehicles) and buy rigs in the freed slot. Order: Pendler (5 pal) -> Cityliner (15 pal) -> Kiesel (10 t) -> Zugpferd + box trailer (33 pal, EUR 14,500) or + tipper trailer (27 t, EUR 15,000). Net cost per swap about EUR 8-10K (resale ~87-90 %). Depots 1-5 (level 4) park semis; Depot 6 only from level 4. Rank it against stops, buses and depot levels by payback and do the best first; report what was sold and bought.
