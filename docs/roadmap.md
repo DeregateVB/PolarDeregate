@@ -1,5 +1,13 @@
 # Roadmap
 
+## UPDATE Dec 17 2026, 16:10 (newest, read first)
+- **Running in the built-in browser (tab "seed"): jobs + routes ON, bus OFF.** If the user's own Tampermonkey also has jobs/routes on, switch them off there (never two browsers).
+- Done: all free skill points spent (10 production buildings: cycle-time/output/stock nodes; Depots 3-6 Quick checks; HQ point kept for Franchise network; Depot 1's 2 points are keystones only, left). Note: Concrete plant took "Sand screening", Quarry took "Mixed face" and Farm "Seed contract" because nothing better was learnable (recipe unlocks/low value; harmless).
+- Done: the 5 new stops are on lines by hand in the line editor: Line 2 + Moltkestrasse, Schumannstrasse, Graf-Recke-Strasse, Hoeherweg (lap 11:51 -> 17:48); Line 3 + Kaiser-Friedrich-Ring (lap 15:01). Check "Stop statistics" tomorrow for arrivals and the lost/waiting numbers (Erna-Eckstein-Strasse was overcrowded: 66 waiting).
+- Bug: bus button stops with "line statistics not readable" (the statistics page loads slowly, skeleton for ~6 s; PARSE.lineStats waitFor is too short). Fix in v0.34: wait longer or read /api data. Until then add stops to lines by hand (editor: select "Add a stop" via native value setter + change event, then Save line).
+- Routes button (16:08): re-pointed Route 37 -> Delrath (+727/day), 29 -> Obschwarzbach (+1,483/day), 19 -> Gruiten (+760/day). Could not buy rigs for Quarry 2/3 and Farm 3 (cash 45K < the EUR 150K floor). Farm 4: "no buyer for Grain" (own Mill 2 is not in the buyer list: build a route by hand Farm 3/4 -> Mill 2, needs a free tractor + trailer). Forestry 2: "buyer price not readable" for the WSVD site (parse bug); its route goes to a sports club with a 1 h 2 min lap instead of Sawmill 2.
+- Next: Depots 4/5 level 4 at 22:05 (tipper rigs), Depot 7 ready Dec 18 02:15 (empty), bus depot 2 level 4 at 21:53 (more buses for Line 3), v0.34 (page-data reading, lineStats wait, WSVD price parse).
+
 ## CURRENT STATE, Dec 17 2026, 13:25 (read this first)
 - Script **v0.33.1** (repo main). The user pastes it into his own Tampermonkey. **In the built-in browser all buttons are OFF** (bus button pressed once at 13:15, then stopped); nothing scheduled. Cash about EUR 12,000; bank at its limit (no loan possible).
 - Done today: v0.32.1-0.32.3 (jobs free-vehicle card, cargo chips off, bus loose stops join nearest line), v0.33.0 recurring overhaul (`docs/recurring-overhaul.md`), v0.33.1 jobs read speed-ups, spend-all order (vehicles, depot upgrades, two bus stops; details in the Dec 17 13:00 sections below and in `docs/game-knowledge.md` "Dec 17 2026 (13:00-13:25)").
