@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.32.0
+// @version      0.32.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.32.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.32.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1074,7 +1074,12 @@
     const b = button();
     if (!b || /^0\s/.test(txt(b))) return idle = Object.assign(idleByUnit([]), { nums: [] });
     const due = load('due', []);
-    const names = () => [...button().parentElement.querySelectorAll('li')].map(txt);
+    // the game shows the free vehicles in a floating card (not inside the footer button's parent since Dec 17): read that card first, the old place as a fallback
+    const names = () => {
+      const card = [...document.querySelectorAll('li')].filter(li => /#\d+/.test(txt(li)) && li.closest('[class*="animate-print"]'));
+      const old = [...button().parentElement.querySelectorAll('li')];
+      return (card.length ? card : old).map(txt);
+    };
     const opened = b.getAttribute('aria-expanded') !== 'true';
     if (opened) b.click();
     const list = await waitFor(() => names().length && names(), 3000);
