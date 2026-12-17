@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.33.0
+// @version      0.33.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.33.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.33.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1048,7 +1048,7 @@
   }
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 20, maxReads: 5, maxPerHour: 40, maxPerDay: 500 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, maxPerHour: 40, maxPerDay: 500 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -1203,6 +1203,7 @@
 
   // ---------------------------------------------------------------- choosing
   const book = new Map();
+  const noFree = {};   // per cargo kind: the smallest load (and longest deadline) the game said no free vehicle can take, since the last freed truck
   let seen = null;
   let freed = 0, prevFree = 0, lastAccept = 0, stats = { rows: 0, parsed: 0 };
   const isOpen = li => !!li && /CALCULATION/i.test(li.innerText);
@@ -1214,13 +1215,23 @@
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
     if (!await waitFor(() => isOpen(findOffer(o)))) return false;
     // the game answers the page's own vehicle request when the offer opens; that answer holds the whole calculation (pay, costs, profit, delivery time)
-    let info = await waitFor(() => answerFor(o, since), 4000), c = info && info.calc;
+    // v0.33.1: "No free vehicle can take this cargo now" comes with no vehicle answer: do not wait 10 s for one (reads took 9 s each, the good offers expired unread)
+    const nofree = () => { const li = findOffer(o); return !!li && /No free vehicle can take this cargo now/i.test(li.innerText); };
+    let info = await waitFor(() => answerFor(o, since) || (nofree() && { none: true }), 3000);
+    // no vehicle answer and no calculation after 3 s (the card shows only "Costs ..."): no truck of this kind can take it now, the game does not even calculate
+    if (info && info.none) {
+      const was = noFree[o.cargo] && noFree[o.cargo].freed === freed ? noFree[o.cargo] : { units: Infinity, deadline: 0 };
+      noFree[o.cargo] = { units: Math.min(o.units, was.units), deadline: Math.max(o.deadline, was.deadline), freed, at: Date.now() };
+      book.set(o.key, { c: null, at: Date.now(), freed, fit: { ok: false, route: false }, info: null });
+      return true;
+    }
+    let c = info && info.calc;
     if (!c) {   // no answer read: fall back to the Calculation block on screen
       for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
         const li = findOffer(o); if (!li) return false;
         if (!need.test(li.innerText)) { await click(() => buttonIn(findOffer(o), label), false); await nap(800); }
       }
-      c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 6000);
+      c = await waitFor(() => { const li = findOffer(o); return li && PARSE.calc(txt(li)); }, 3000);   // v0.33.1: was 6000
       info = await waitFor(() => answerFor(o, since), 3000);
     }
     if (!findOffer(o)) return false;
@@ -1244,6 +1255,9 @@
     if (!catsOf()[o.cargo] && !free.nums.length) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
     const e = book.get(o.key);
+    // the game already said no to a smaller (or equal) load of this kind with at least as long a deadline, and no truck has come home since
+    const nf = noFree[o.cargo];
+    if (!e && nf && nf.freed === freed && Date.now() - nf.at < 150000 && o.units >= nf.units && o.deadline <= nf.deadline) return false;
     if (!e) return o.estProfit > -60;
     return good(o) || freed > e.freed;
   }

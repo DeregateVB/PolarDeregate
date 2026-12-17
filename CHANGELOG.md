@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.1 (Dec 17 2026)
+- Jobs: reading an offer took 8-10 s because the script waited 4 s for a vehicle answer and then 6 s for a calculation the game never shows when no truck of that kind is free. Now: 3 s for the answer, 3 s for the calculation, and "No free vehicle can take this cargo now" ends the wait at once. A smaller load of a cargo kind that got that answer rules out bigger loads with an equal or shorter deadline until a truck is freed (`noFree`). Reads are now 2-5 s.
+- Jobs: up to 8 reads per look (was 5), look every 15 s (was 20 s): 32 requests a minute at most, so the whole offer list (50-70 offers, expiring in 5-17 min) is seen before the good ones expire.
+- Check-up result (Dec 17, 12:25-12:45): all 14 reserved trucks are really on a route (goods routes, Hessler-EDEKA, Route 34); idle trucks are box trucks without matching offers, and bulk offers (27-40 t, up to EUR 3,400) find no free tipper: see roadmap.
+
 ## 0.33.0 (Dec 17 2026) - recurring overhaul
 - The night function now knows the whole fleet from the game's own `/api/depots` answer (model, cargo kind, capacity, condition, reserved, in service, out on a job) and plans with every truck type: general cargo, refrigerated (Cityliner Frost), bulk (Kiesel / tipper rigs), liquid, with the real capacity of each. Nothing is filtered: the cargo chips and the depot filter are reset before every read, and offers of every depot and cargo kind are judged.
 - Planner `bestPlan`: fewest trucks that carry the units, own (free) trucks before shared ones, cheaper truck first; at most 5 trucks per route (the game's limit).

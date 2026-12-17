@@ -1,5 +1,10 @@
 # Roadmap
 
+## Dec 17 2026, 12:45: jobs check-up (0.33.1)
+- Free 15-20 Cityliners at midday: there are only 10-17 general-cargo offers at a time, and few pay; refrigerated offers need a Frost truck (4 owned, 2 on a night route). Reserved trucks (#11, #16, #33, #36, #37, #50, #57-61, #18, #23, #51) were all checked: each is on a goods or hand-made route.
+- Bulk is the bottleneck: 14-19 bulk offers at a time (27-40 t, EUR 1,200-3,400, 1-1.5 h deadline) and every tipper (6 Kiesel 10 t + tipper rigs #34/#35/#52) is already out. A tipper rig (Zugpferd EUR 9,000 + tipper trailer EUR 6,000 = 27 t) would pay back in one job. Not bought: buying only on the user's word. Cash EUR 128K.
+- Recurring Sprockhoevel -> Intensiv-Filter showed 0 delivered with 23 h left: tonight's route 16 must carry it.
+
 ## Dec 17 2026, 08:00: recurring overhaul 0.33.0 (pushed; user pastes it into Tampermonkey)
 - Live test accepted 4 new contracts: Mercedes-Benz-Werk national (routes 41), Seppenrade reefer (42), Kussebode-Lidl (43), Bergerhof-Stuerzelberg (44). Open loop to confirm tonight: that routes with conflicts (10, 11, 14, 16) end up clean; check "Night free" and the journal in the morning. Liquid (one tanker rig) and Container have no spare trucks: buy more rigs if offers of those kinds should be taken.
 
