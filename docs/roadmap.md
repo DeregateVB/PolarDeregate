@@ -247,5 +247,5 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 ## Dec 17 13:00 spend-all order (done)
 - Bought in Depot 6: 6 Kiesel (EUR 12,000), 2 Cityliner Frost, 1 Pendler (mistaken click, kept). Depot 4: 3 Cityliner Frost, Depot 5: 1 Cityliner Frost (EUR 8,700 each). Depots 4, 5, 6 now full (9/9).
 - Level 4 upgrades running: Depot 4 and 5 ready Dec 17 22:05, Depot 6 ready Dec 18 12:55 (EUR 30,000 each, 24 h). Depots 1-3 are at the top level 4.
-- Cash left ~EUR 39,000: no free vehicle slots (all depots and bus depots full), so nothing else pays right away. Next: when level 4 is ready (slots 11, trailer spaces 4, Semi tractor), buy tipper rigs (Zugpferd 9,000 + tipper trailer 6,000) because bulk offers are the jobs bottleneck.
+- Cash left ~EUR 39,000: no free vehicle slots (all depots and bus depots full), so no vehicle can be bought (my first conclusion that stops earn nothing was wrong: stops can be added to existing lines, see CLAUDE.md 'Think for yourself'). Next: when level 4 is ready (slots 11, trailer spaces 4, Semi tractor), buy tipper rigs (Zugpferd 9,000 + tipper trailer 6,000) because bulk offers are the jobs bottleneck.
 - Shop UI: select the model radio first, check the price in "Buy for", then click.

@@ -53,3 +53,6 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 
 ## When the user says they want to change chats
 Without being asked: update the overall project context (project doc `claude/START-HERE.md`), `docs/roadmap.md`, `docs/game-knowledge.md` and this file where something changed, push `main`, and say whether the script is running.
+
+## Think for yourself (user, Dec 17 2026, 12:57)
+Don't stop at the first obstacle and don't call something useless because one route is blocked. Before saying "nothing more can be done" or "X earns nothing", look for the other way. Example: a new bus stop does earn without a new bus: add it to an existing line, and the buses already on that line serve it (full bus depots only block new buses, not stops). The user should not have to point out such things. With "spend everything" the order stands: find every profitable use of the cash (stops on existing lines, vehicles, upgrades) and do it; report what was done afterwards.
