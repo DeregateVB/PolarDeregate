@@ -1259,7 +1259,7 @@
     const nf = noFree[o.cargo];
     if (!e && nf && nf.freed === freed && Date.now() - nf.at < 150000 && o.units >= nf.units && o.deadline <= nf.deadline) return false;
     if (!e) return o.estProfit > -60;
-    return good(o) || freed > e.freed;
+    return good(o) || (freed > e.freed && Date.now() - e.at > 90000);   // v0.33.1: a bad verdict is re-read only after a truck came home AND 90 s passed (the same 5 offers were re-read every pass)
   }
   function scan() {
     const items = offerItems(), parsed = items.map(li => { const o = rowOfOffer(li); if (o && o.expiresMin === null) o.expiresMin = PARSE.expires(txt(li)); return o; }).filter(Boolean);
