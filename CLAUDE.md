@@ -54,6 +54,9 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 ## "Use all my money" always includes replacing worse trucks (user, Dec 17 2026, 22:03)
 Whenever the user says to spend/use all money, ALWAYS also consider replacing worse vehicles with better ones (slots are the scarce thing): sell idle, route-free, unreserved weak vehicles (Pendler, then Cityliner, then Kiesel) and buy rigs (Zugpferd + box trailer 33 pal, or + tipper trailer 27 t) in the same slot; weigh it against all other uses (stops, buses, depots, upgrades) and do the best-value ones first. Selling is allowed without asking (see 'Selling and replacing vehicles'); state what was sold and bought. Plan and ranking: `docs/roadmap.md` ("REPLACE WORSE TRUCKS") and `docs/playbook-big-tasks.md`.
 
+## Recurring contracts must beat the goods routes (user, Dec 17 2026, 22:24)
+More trucks will haul from production buildings, so trucks must not be tied up by weak recurring contracts. New recurring contracts need `NIGHT.minProfit` 600/night and `NIGHT.minPerHour` 450 per truck hour (a goods-route rig earns about 350-420/h). Raise the limits further as more rigs go on goods routes; never let a recurring contract take trucks from goods routes.
+
 ## When the user says they want to change chats
 Without being asked: update the overall project context (project doc `claude/START-HERE.md`), `docs/roadmap.md`, `docs/game-knowledge.md` and this file where something changed, push `main`, and say whether the script is running.
 

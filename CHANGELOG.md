@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.6 (Dec 17 2026)
+- Recurring: stricter again (user order): at least EUR 600 a night and EUR 450 per truck hour. Trucks are needed for hauling from production buildings (a rig on a goods route earns about EUR 350-420 per hour), so a recurring contract only gets night truck time when it clearly pays more than that.
+
 ## 0.34.5 (Dec 17 2026)
 - Recurring: stricter choice of new contracts (user order). A contract must now earn at least EUR 400 a night AND at least EUR 250 per truck hour (loads x lap), so small ones like Essen -> REWE Koch (EUR 254 a period) are never accepted and never block new accepts.
 

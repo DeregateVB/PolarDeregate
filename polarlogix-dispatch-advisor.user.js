@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.5
+// @version      0.34.6
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.5'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.6'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -95,7 +95,7 @@
     hole: [120, 180],                                  // 02:00-03:00 does not exist on the spring DST night
     acceptFrom: 7 * 60, acceptTo: 23 * 60 + 55,        // accepted by evening the period ends the next evening: the night in between is in period 1
     capacity: { 'Stoltra Cityliner': 15 },             // trucks the night routes may use
-    cargo: 'General cargo', minProfit: 400, minPerHour: 250, maxPerDay: 16, perPass: 4, minCondition: 45, maxTrucks: 5, prefix: 'PLA',
+    cargo: 'General cargo', minProfit: 600, minPerHour: 450, maxPerDay: 16, perPass: 4, minCondition: 45, maxTrucks: 5, prefix: 'PLA',
   };
   const lines = s => String(s || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const toMin = s => { const m = String(s || '').match(/(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
