@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.3
+// @version      0.34.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -332,6 +332,7 @@
   const BUS = {
     name: 'PLA', from: '06:00', to: '22:00', intervals: [5, 10, 15, 20, 30, 60], start: 15,
     everyMin: 30,                        // how often the line is looked at
+    maxStops: 20,                        // the game takes at most 20 stops on a line (21: no lap time, save refused)
     joinKm: 2.5,                         // a stop on no line joins the nearest line if one of its stops is this close (km)
     lossHours: 3, dayHours: 16,          // service hours before reacting to a loss / before comparing two intervals
     upkeep: { depot: 70, stop: 20, bus: 35 },   // EUR a day
@@ -401,10 +402,10 @@
     // with several lines, a new stop joins the line it lies next to (near says which, or null if none is close): the network grows by itself
     if (depots > 1 && keep.length && near) for (const s of stops.filter(x => !covered.has(x))) {
       const n = near(s, keep), k = keep.find(x => x.number === n);
-      if (k && !k.stops.includes(s)) k.stops.push(s);
+      if (k && !k.stops.includes(s) && k.stops.length < BUS.maxStops) k.stops.push(s);
     }
     if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
-    for (const s of loose) if (!keep[0].stops.includes(s)) keep[0].stops.push(s);
+    for (const s of loose) if (!keep[0].stops.includes(s) && keep[0].stops.length < BUS.maxStops) keep[0].stops.push(s);
     return { keep, pause, create: null };
   }
 

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.4 (Dec 17 2026)
+- Bus: a line never gets more than 20 stops (the game refuses 21: no lap time, "game refused the line"). Extra stops stay loose for a new line.
+
 ## 0.34.3 (Dec 17 2026)
 - Jobs: no daily accept cap any more (user order); `maxPerDay` is 1e9. The hourly cap of 200 and the 15 s look interval stay.
 
