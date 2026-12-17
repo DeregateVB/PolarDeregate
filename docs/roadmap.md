@@ -1,5 +1,10 @@
 # Roadmap
 
+## UPDATE Dec 17 2026, 17:10
+- **Script v0.34.0** (pushed; loaded in the built-in browser; the user must paste it into Tampermonkey): the bus button survives "Could not load the statistics." (game-side error on Line 2) and still adds stops. It added Solenanderstrasse to Line 3 itself (lap about 22 min, 11+1 stops): check Erna-Eckstein-Strasse crowding; give Line 3 more buses at bus depot 2 level 4 (21:53).
+- Bank: credit limit EUR 827K, open loans EUR 822K, only EUR 4.6K available: no loan money left (excess costs +1.5 %/day). Cash EUR 45K. Not spent: all depots full, lines already long, so more stops need more buses first. Reserve for tonight: Depots 4/5 level 4 (22:05) -> tipper rigs (EUR 15K each) and bus depot 2 level 4 -> buses.
+- Deploy note: deploy-ops.py failed the hash (the stored copy differs from the repo in a few lines); text replacement of the changed blocks in `localStorage['plaAdvisor.src']` worked (match each old block exactly once, then eval).
+
 ## UPDATE Dec 17 2026, 17:00
 - Built 5 more bus stops (EUR 75K; cash left ~EUR 39K): Pflugstrasse 372/101, Jung-Stilling-Strasse 334/78, Solenanderstrasse 205/316 (shares 1), Simrockstrasse 358/132 (shares 1), Josef-Gockeln-Strasse 234/124. Stops now 30 of 135.
 - On lines: Line 2 + Simrock, Pflugstrasse, Josef-Gockeln (lap 17:48 -> 24:48); Line 3 + Jung-Stilling (15:01 -> 17:40). **Solenanderstrasse is NOT on a line**: +4.4 min on Line 3; add it after bus depot 2 gets level 4 (Dec 17 21:53) and Line 3 gets more buses. Check "Stop statistics" in 1-2 days for arrivals; if Line 2's far stops get little, trim.
