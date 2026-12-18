@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.25
+- Routes: a candidate buyer whose lap the game does not show (live Dec 18 21:15: Cement works 1 after Construction site near Wülfrath, editor shows 'End: back at Cement works 1, stop 1' and no lap line for 10 s) is skipped and logged instead of ending the whole building's pass. The first try (the present buyer / the first shortlist entry) still must read.
+
 ## 0.34.24
 - Routes: the editor's lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07: e.g. 17.43 -> 14.92 min 544 ms after the buyer stop was in). Buyers were ranked on the previous stop's lap. `freshLap()` now waits until the figure changed and held 150 ms (or 1.5 s passed) after the last edit (`touch()` in pickStop, setActions, cutStops); used for all lap reads after an edit.
 

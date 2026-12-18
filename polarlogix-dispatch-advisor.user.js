@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.24
+// @version      0.34.25
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.24'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.25'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2600,7 +2600,10 @@
           }
           const lap0 = editorLap();
           if (dry) { const trace = []; for (let t0 = Date.now(), last = '#'; Date.now() - t0 < 3000; await sleep(100)) { const v = editorLap(); if (v !== last) { trace.push(Date.now() - t0 + 'ms=' + v); last = v; } } log('Routes: lap trace ' + label + ' after ' + b.name + ': before ' + lap0 + ', ' + trace.join(' ')); }
-          const lap = need(await freshLap(), label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
+          const lap1 = await freshLap();
+          // v0.34.24: a buyer whose lap the game does not show is skipped (Dec 18 21:15: Cement works 1 lost its whole pass to one such buyer); only the present buyer is needed for the comparison
+          if (lap1 === null && seen.length && !(b === now && route)) { log('Routes: ' + label + ': skipped ' + b.name + ', lap not shown' + PARSE.lapDiag(form() ? form().innerText : '')); continue; }
+          const lap = need(lap1, label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
