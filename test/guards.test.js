@@ -33,7 +33,7 @@ function load(world) {
     sleep: ms => new Promise(r => setTimeout(r, 1)), nap: async () => {}, S: { pollMs: 1 },
     form: () => (world.noForm ? null : { querySelectorAll: () => list() }),
     openStop: async () => () => ({ querySelectorAll: () => list() }),
-    labelOf: b => b.label,
+    labelOf: b => b.label, touch: () => {},
   });
   const code = ['class Abort extends Error {}', NEED, cut('async function waitFor(fn, timeout = 20000) {'), cut('async function tick(ids) {'), cut('async function setActions(i, want) {'), '({ tick, setActions, Abort })'].join('\n');
   return vm.runInContext(code, ctx);
@@ -143,4 +143,22 @@ test('PARSE.lapDiag and the fuller PARSE.optionDiag', () => {
   const d = PARSE.optionDiag(['Quarry 1', 'Warehouse near X \u00b7 pickup', 'Aldi \u20ac1.00for 1 t buys Gravel \u00b7 2 km'], 'Port near Sankt Peter', { km: 10.9, prices: { Logs: 7.65 } });
   assert.match(d, /same name 0, head \["Quarry 1","Warehouse near X \u00b7 pickup"\] tail \["Warehouse near X \u00b7 pickup","Aldi/);
   assert.match(d, /expected km 10\.9 prices \{"Logs":7\.65\}\]$/);
+});
+
+test('freshLap: waits out the stale lap figure after an edit, then returns the new one', async () => {
+  const i = src.indexOf('  let lastEdit = '), j = src.indexOf('\n  };\n', src.indexOf('const freshLap = ')) + 6;
+  assert.ok(i > 0 && j > i, 'lastEdit/touch/freshLap moved: update test/guards.test.js');
+  const run = async (timeline, polls) => {   // timeline(ms since the edit) -> lap shown by the editor
+    let clock = 1e6, t = 0;
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async ms => { clock += 100; }, S: { pollMs: 100 } });
+    const code = 'let n = 0; const editorLap = () => TL(Date.now() - T0);\n' + src.slice(i, j) + '\n({ touch, freshLap })';
+    ctx.TL = timeline; ctx.T0 = clock;
+    const env = vm.runInContext(code, ctx);
+    env.touch();
+    return env.freshLap();
+  };
+  assert.strictEqual(await run(ms => (ms < 550 ? 17.4 : 14.9)), 14.9, 'stale 17.4 is not returned, the new 14.9 is');
+  assert.strictEqual(await run(ms => 14.9), 14.9, 'an unchanged lap is returned after 1.5 s');
+  assert.strictEqual(await run(ms => (ms < 800 ? null : 12)), 12, 'a missing line is waited for');
+  assert.strictEqual(await run(ms => null), null, 'a line that never appears gives null after the limit');
 });

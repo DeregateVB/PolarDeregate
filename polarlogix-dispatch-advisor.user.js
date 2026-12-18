@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.23
+// @version      0.34.24
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.23'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.24'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2438,6 +2438,21 @@
   let goodsNote = '', goodsWarn = '', goodsAt = 0;
   const stopRows = () => [...form().querySelectorAll('li')].filter(li => [...li.querySelectorAll('button')].some(b => /^Remove stop/.test(b.getAttribute('aria-label') || txt(b))));
   const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
+  // v0.34.23: the lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07), so a read right after an edit
+  // ranked buyers by the previous stop's lap. touch() notes each edit and the figure then shown; freshLap() waits until the figure changed (and held 150 ms) or 1.5 s passed.
+  let lastEdit = { at: 0, lap: null };
+  const touch = () => { try { lastEdit = { at: Date.now(), lap: editorLap() }; } catch (e) { lastEdit = { at: Date.now(), lap: null }; } };
+  const freshLap = async (limit = 10000) => {
+    const t0 = Date.now(); let v = null, since = t0;
+    while (Date.now() - t0 < limit) {
+      const cur = editorLap();
+      if (cur !== v) { v = cur; since = Date.now(); }
+      const sinceEdit = Date.now() - lastEdit.at;
+      if (v !== null && ((v !== lastEdit.lap && Date.now() - since >= 150) || sinceEdit >= 1500)) return v;
+      await sleep(S.pollMs);
+    }
+    return null;
+  };
   const optionEls = () => [...document.querySelectorAll('[role=option]')];
   async function openOptions() {
     if (!optionEls().length) need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
@@ -2453,7 +2468,7 @@
     let found = null, size = -1, since = Date.now();
     for (const t0 = Date.now(); !found && Date.now() - t0 < 8000 && Date.now() - since < 1500; await sleep(S.pollMs)) { found = el(); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } }
     need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect) + ' stops=' + stopRows().map(r => txt(r).slice(0, 36)).join(' > ')));   // v0.34.21: say what the list held
-    need(await click(el), 'cannot add stop ' + what);
+    touch(); need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
   }
@@ -2469,13 +2484,13 @@
     const row = await openStop(i), box = name => [...row().querySelectorAll('input[type=checkbox]')].find(x => labelOf(x) === name);
     need(await waitFor(() => want.every(box), 5000), 'stop has no ' + want.join('/') + ' switch');
     for (const name of [...want, ...['Collect', 'Supply', 'Sell'].filter(n => !want.includes(n))])
-      if (box(name) && box(name).checked !== want.includes(name)) { box(name).click(); await nap(500); }
+      if (box(name) && box(name).checked !== want.includes(name)) { touch(); box(name).click(); await nap(500); }
     need(await waitFor(() => want.every(n => box(n) && box(n).checked), 3000), 'could not set the stop');
   }
   async function cutStops(keep) {
     for (let i = 0; i < 8 && stopRows().length > keep; i++) {
       const n = stopRows().length;
-      need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
+      touch(); need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
       need(await waitFor(() => stopRows().length === n - 1, 5000), 'stop was not removed');
       await nap(500);
     }
@@ -2585,7 +2600,7 @@
           }
           const lap0 = editorLap();
           if (dry) { const trace = []; for (let t0 = Date.now(), last = '#'; Date.now() - t0 < 3000; await sleep(100)) { const v = editorLap(); if (v !== last) { trace.push(Date.now() - t0 + 'ms=' + v); last = v; } } log('Routes: lap trace ' + label + ' after ' + b.name + ': before ' + lap0 + ', ' + trace.join(' ')); }
-          const lap = need(await waitFor(editorLap, 10000), label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
+          const lap = need(await freshLap(), label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
@@ -2660,14 +2675,14 @@
           const seen = [];
           for (const b of tries) {
             await cutStops(2); await pickStop(offered(b), b.name, b); await setActions(2, ['Sell']);
-            const l = need(await waitFor(editorLap, 10000), name + ': lap not readable');
+            const l = need(await freshLap(), name + ': lap not readable');
             seen.push({ b, l, eur: valueOf(b, out, l, vehiclesFor(goods, l, size), size) });
           }
           const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
           await cutStops(2); await pickStop(offered(best.b), best.b.name, best.b); await setActions(2, ['Sell']);
           buyer = best.b; expected.push(buyer.name);
         }
-        lap = need(await waitFor(editorLap, 10000), name + ': lap not readable');
+        lap = need(await freshLap(), name + ': lap not readable');
         const n = Math.max(1, Math.min(vehiclesFor(goods, lap, size), free.length));
         await tick(free.slice(0, n).map(t => t.id));
         const what = 'new ' + shape + ' route ' + expected.join(' → ') + ' (lap ' + Math.round(lap) + ' min, ' + n + ' ' + RIGS[rig].tractor + ')';

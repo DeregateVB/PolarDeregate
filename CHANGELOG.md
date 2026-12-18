@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.24
+- Routes: the editor's lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07: e.g. 17.43 -> 14.92 min 544 ms after the buyer stop was in). Buyers were ranked on the previous stop's lap. `freshLap()` now waits until the figure changed and held 150 ms (or 1.5 s passed) after the last edit (`touch()` in pickStop, setActions, cutStops); used for all lap reads after an edit.
+
 ## 0.34.23
 - Routes: a buyer that is not in the stop list is reported as soon as the list has stopped growing (1.5 s without a change) instead of after a fixed 8 s; the failure line also says the first and last entries of the list and the stops in the editor (Dec 18 20:58: list 50, no Mettmann; dry run 21:0x: list 100, no Port near Sankt Peter).
 - Routes: 'lap not readable' now says what the editor shows around its End line (`PARSE.lapDiag`); a dry run logs 'Routes: lap trace' (how the lap line changes in the 3 s after a buyer stop is added: the line still showed the old lap 0.1 s after adding a stop on Dec 18).
