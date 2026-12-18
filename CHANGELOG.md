@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.17
+- Routes: missing buyer price lines go straight to a fresh editor after 3 s (measured on Dec 18: in 3 of 10 routes per pass the lines were missing; reopening the stop never fixed it, reopening the editor always did). Saves about 12 s per affected route.
+
 ## 0.34.16
 - Rigs: after buying, the script first gives the game 2.5 s to couple the trailer itself (it does, on purchase) and re-reads the depot before calling a coupling failed; a bought Schwerzug #111 had ended the pass with 'trailer was not coupled' although it was coupled.
 

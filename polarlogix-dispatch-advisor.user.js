@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.16
+// @version      0.34.17
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.16'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.17'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2496,17 +2496,17 @@
         if (route) {
           const last = job.stops.length - 1, row = await openStop(last);
           const prices = {};
-          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000);   // the price text arrives a moment after the stop opens (seen Dec 18: about 4 s; waitFor returns the moment it shows)
+          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 3000);   // the price text arrives a moment after the stop opens (seen Dec 18: about 4 s; waitFor returns the moment it shows)
           const readPrices = () => { for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; } };
           readPrices();
-          for (let again = 0; again < 2 && !Object.keys(prices).length; again++) {   // the list sometimes comes without our good at first: close the stop, open it again, read again
+          for (let again = 0; again < 0 && !Object.keys(prices).length; again++) {   // (off Dec 18 20:30: measured, a reopened stop never brought the lines back, a reopened editor always did) the list sometimes comes without our good at first: close the stop, open it again, read again
             const hd = () => row().querySelector('button[aria-expanded]');
             await click(hd, false); await nap(600); await openStop(last);
             await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
           }
           if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
             await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
-            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
+            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 4000); readPrices();
             log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then'));
           }
           // the game sometimes shows no price lines at all (Dec 18, routes 17, 19, 39, 40): fall back to the last price read for this route, at most 12 h old
