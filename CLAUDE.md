@@ -11,6 +11,13 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - Always spend ALL money (cash plus the max loan) on the best uses available NOW.
 - **If a planned purchase is more than 1 hour away, never hold money for it.** Spend on other profitable uses now; the income (about EUR 20K an hour) pays the later purchase when it becomes possible. Never write or say "we need to save this money for X in N hours".
 
+## Climb the mountain: act, don't look (user, Dec 18 2026, 19:22, applies to EVERYTHING, never has to be repeated)
+- The user's next-step ranking is liked, and **every item I rank as "Now" must be done immediately, in the same reply**. Never list a "Now" step and stop. Only steps that are truly blocked by a timer (ready later, PC off) may wait, and for those I do everything possible beforehand.
+- The only objective is THE GOAL (the most hyper-optimized script and game state). Do everything in my power, think beyond what the user said: brainstorm on my own what the best way is, what the current limits and hurdles are, and **get over them step by step**. Standing and looking at the mountain is a failure.
+- Every task: first list limits and hurdles (idle trucks, depot slots, trailer space, buyers, timers, script bugs, cash), then remove them one by one.
+- **Routes need idle vehicles.** A new or extended goods route only works if suitable idle (or reservable) trucks exist; the jobs button sends idle trucks to normal contracts every few seconds. Before building a route make sure rigs exist for it: reserve trucks (Fleet page "Reserved"), buy rigs (slot plus trailer space), or sell weak vehicles to free the slot. Check this for every route.
+- Do not wait for the user to point out obvious improvements: bugs, slow waits, weak vehicles, idle buildings, unused cash.
+
 ## Start of every session
 1. Read `docs/game-plan.md` (the strategy and building choices; follow it unless the user changes it), `docs/features.md` (what each feature is for; update it with every feature change), `docs/economy.md` (all prices, costs, calculations - don't look them up again), `docs/locations.md` (where to build), `docs/skills.md` (skill trees, late game), `docs/game-knowledge.md` (how the game behaves), `docs/dev-notes.md` (how to test and update the script in the browser) and `docs/roadmap.md` (what to build next) and, for grand tasks (spend all money, overhaul buses/trucks), `docs/playbook-big-tasks.md` with `tools/analysis-helpers.js`. Don't re-derive them.
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
