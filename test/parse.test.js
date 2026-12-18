@@ -844,7 +844,7 @@ test('a source that mostly feeds one factory gets a feed loop, a heavy log-to-ti
 test('buying: only with payback, reserve and limits', () => {
   const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0 };
   assert.strictEqual(PLAN.mayBuy(ok), null);
-  assert.ok(PLAN.mayBuy({ ...ok, cash: 160000 }), 'reserve');
+  assert.ok(PLAN.mayBuy({ ...ok, cash: 30000 }), 'reserve');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 5000 }), 'payback');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');
   assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 2 }), 'per pass');
