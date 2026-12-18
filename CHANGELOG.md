@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.9
+- Routes: buyer price wait trimmed to 6 s per try (live it shows after about 4 s; waitFor returns as soon as it is there), 2 retries with a 0.6 s pause: worst case 18 s instead of 33 s.
+
 ## 0.34.8
 - Routes: reading the buyer price waits up to 15 s and retries twice (the price list of an opened sell stop loads a few seconds late, seen live on Route 36 and 19 on Dec 18).
 
