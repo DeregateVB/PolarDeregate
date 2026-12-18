@@ -356,3 +356,8 @@ The footer button "N vehicles free for a job" opens a floating card (`div.animat
 - Bought Grubner Schwerzug #110 + Low-loader (EUR 21,000) at Depot 4 (the game couples the trailer itself on purchase). Cash was EUR 42K, now about EUR 21K; loan headroom about 0.
 - Bus pass ran at 19:51: 78 stops, line 4 took 5 new stops.
 - Open bug: Sawmill 2 -> "no buyer for Timber" even with a free Schwerzug (the buyer list the editor shows must hide timber buyers, while Sawmill 1's Ship panel lists them at EUR 22-29/t). Also "buyer price not readable" on Routes 39, 17, 40: the price list sometimes shows only other goods (sand, limestone) for the buyer; read it from the Ship panel / fix the pass next.
+
+## Dec 18 20:20 routes pass fixed (v0.34.13)
+- Sawmill 2: the "no buyer for Timber" note came from a pass with no free Grubner Schwerzug; once #110 (bought 19:52) was free the pass set "new route for Sawmill 2 -> Hilden (1.3 km, EUR 29.12/t, lap 55 min)" and reserved #110. The buyer list in the editor does list timber buyers (50 of them, "buys Timber", EUR 22-29).
+- "buyer price not readable" is a one-off render fault: by hand the price lines show within 1.5-2 s every time, offscreen or with the map moved away; no network request is involved. Fixes: last known price per route (12 h), editor close-and-reopen once, and routes that sell a factory's product (Route 17) are left as they are. A full pass at 20:20 showed no unreadable-price note.
+- Farm 3/4 "no buyer for Grain (list 0)" is expected until Mills 3/4 are ready (04:54): grain has no market buyer, only our mills.
