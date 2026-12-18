@@ -221,7 +221,7 @@ test('bus line row, statistics and buildings', () => {
   assert.strictEqual(PARSE.line('PLA\nLine 1\nA – B\nResume line').paused, true);
   assert.deepStrictEqual(PARSE.lineStats('Profit -€1.50 = revenue €3.00 + costs -€4.50'), { profit: -1.5, revenue: 3, costs: -4.5 });
   const b = PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\n2 of 25 bus stops');
-  assert.deepStrictEqual(b, { stops: 2, names: [], depots: 1, buses: 1 });
+  assert.deepStrictEqual(b, { stops: 2, names: [], building: 0, depots: 1, buses: 1 });
   assert.strictEqual(PLAN.upkeepPerDay(b), 145);
 });
 
@@ -937,4 +937,10 @@ test('the jobs button reads the calculation from the game answer first', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
   assert.ok(/info\.calc|info && info\.calc/.test(src));
   assert.ok(!/VEHICLES\[m\[1\]\]\) continue/.test(src), 'the service list must not be limited to three models');
+});
+
+test('bus stops still being built are counted, not named', () => {
+  const b = PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\nA · home 1 · destination 2\nB · being built, ready Dec 18, 2026, 7:32 PM\nConcrete plant 2 · being built, ready on Dec 19, 2026, 7:14 AM\n2 of 25 bus stops');
+  assert.strictEqual(b.building, 1);
+  assert.strictEqual(b.names.length + b.building, b.stops);
 });
