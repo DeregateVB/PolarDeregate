@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.7
+// @version      0.34.8
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.7'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.8'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2493,13 +2493,13 @@
         if (route) {
           const last = job.stops.length - 1, row = await openStop(last);
           const prices = {};
-          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 8000);   // the price text arrives a moment after the stop opens
+          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 15000);   // the price text arrives a moment after the stop opens (seen Dec 18: a few seconds, slower while jobs run)
           const readPrices = () => { for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; } };
           readPrices();
-          if (!Object.keys(prices).length) {   // the list sometimes comes without our good at first: close the stop, open it again, read again
+          for (let again = 0; again < 2 && !Object.keys(prices).length; again++) {   // the list sometimes comes without our good at first: close the stop, open it again, read again
             const hd = () => row().querySelector('button[aria-expanded]');
-            await click(hd, false); await nap(400); await openStop(last);
-            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 8000); readPrices();
+            await click(hd, false); await nap(1500); await openStop(last);
+            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 15000); readPrices();
           }
           need(Object.keys(prices).length, label + ': buyer price not readable (' + JSON.stringify(row().innerText.slice(0, 420)) + ')');
           current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');

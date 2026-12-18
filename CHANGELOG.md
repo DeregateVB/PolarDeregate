@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.8
+- Routes: reading the buyer price waits up to 15 s and retries twice (the price list of an opened sell stop loads a few seconds late, seen live on Route 36 and 19 on Dec 18).
+
 ## 0.34.7 (Dec 18 2026)
 - Routes: the cash floor for buying rigs falls from EUR 150,000 to EUR 20,000 (user rule: never hold money back, see CLAUDE.md 'Never save money for later').
 
