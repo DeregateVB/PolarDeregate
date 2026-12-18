@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.25
+// @version      0.34.26
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.25'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.26'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -485,6 +485,14 @@
     const shared = Object.keys(a.prices || {}).filter(g => b.prices && g in b.prices);
     return shared.length > 0 && shared.every(g => Math.abs(a.prices[g] - b.prices[g]) < 0.005);
   };
+  // v0.34.26: is the buyer list complete? It fills in steps: first ~48 unpriced pickup/drop-off entries, then the priced buyers (Dec 18 21:20: list 48, no Port near Sankt Peter).
+  // Done when a priced buyer is in and the size held 1.5 s, or nothing priced came and it held 2 s.
+  PARSE.listDone = function (texts, heldMs) {
+    const priced = (texts || []).some(t => /\u20ac\s?\d.*buys /.test(String(t)));
+    return heldMs >= (priced ? 1500 : 2000);
+  };
+  // v0.34.25/26: a candidate buyer whose lap the game does not show is skipped, but never the first try and never the present buyer of an existing route
+  PARSE.skipNoLap = (lap, seenCount, isPresentBuyer) => lap === null && seenCount > 0 && !isPresentBuyer;
   // what the route editor says around its lap line when the lap cannot be read (v0.34.23)
   PARSE.lapDiag = function (text) {
     const t = String(text || '').replace(/\s+/g, ' ').trim(), i = t.indexOf('End:');
@@ -2440,15 +2448,16 @@
   const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
   // v0.34.23: the lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07), so a read right after an edit
   // ranked buyers by the previous stop's lap. touch() notes each edit and the figure then shown; freshLap() waits until the figure changed (and held 150 ms) or 1.5 s passed.
-  let lastEdit = { at: 0, lap: null };
-  const touch = () => { try { lastEdit = { at: Date.now(), lap: editorLap() }; } catch (e) { lastEdit = { at: Date.now(), lap: null }; } };
+  let lastEdit = { at: 0, lap: null, rows: null };
+  const touch = rows => { const keep = rows === undefined ? lastEdit.rows : rows; try { lastEdit = { at: Date.now(), lap: editorLap(), rows: keep }; } catch (e) { lastEdit = { at: Date.now(), lap: null, rows: keep }; } };
   const freshLap = async (limit = 10000) => {
     const t0 = Date.now(); let v = null, since = t0;
     while (Date.now() - t0 < limit) {
       const cur = editorLap();
       if (cur !== v) { v = cur; since = Date.now(); }
       const sinceEdit = Date.now() - lastEdit.at;
-      if (v !== null && ((v !== lastEdit.lap && Date.now() - since >= 150) || sinceEdit >= 1500)) return v;
+      // v0.34.26: never read before the editor shows the stop count the last edit led to (a 1-stop editor has 'End: back at X, stop 1' and no lap line)
+      if (v !== null && (lastEdit.rows == null || stopRows().length === lastEdit.rows) && ((v !== lastEdit.lap && Date.now() - since >= 150) || sinceEdit >= 1500)) return v;
       await sleep(S.pollMs);
     }
     return null;
@@ -2466,9 +2475,9 @@
     const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
     // v0.34.23: the list is complete when its size has not changed for 1.5 s (it fills in steps within 0.3 s): no 8 s wait for a buyer that is not there
     let found = null, size = -1, since = Date.now();
-    for (const t0 = Date.now(); !found && Date.now() - t0 < 8000 && Date.now() - since < 1500; await sleep(S.pollMs)) { found = el(); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } }
+    for (const t0 = Date.now(); ; await sleep(S.pollMs)) { found = el(); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } if (found || Date.now() - t0 >= 8000 || PARSE.listDone(optionEls().map(txt), Date.now() - since)) break; }   // look first, then judge the list
     need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect) + ' stops=' + stopRows().map(r => txt(r).slice(0, 36)).join(' > ')));   // v0.34.21: say what the list held
-    touch(); need(await click(el), 'cannot add stop ' + what);
+    touch(rows + 1); need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
   }
@@ -2490,7 +2499,7 @@
   async function cutStops(keep) {
     for (let i = 0; i < 8 && stopRows().length > keep; i++) {
       const n = stopRows().length;
-      touch(); need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
+      touch(n - 1); need(await click(() => inForm(new RegExp('^Remove stop ' + n + '$'))), 'cannot remove stop ' + n);
       need(await waitFor(() => stopRows().length === n - 1, 5000), 'stop was not removed');
       await nap(500);
     }
@@ -2602,7 +2611,7 @@
           if (dry) { const trace = []; for (let t0 = Date.now(), last = '#'; Date.now() - t0 < 3000; await sleep(100)) { const v = editorLap(); if (v !== last) { trace.push(Date.now() - t0 + 'ms=' + v); last = v; } } log('Routes: lap trace ' + label + ' after ' + b.name + ': before ' + lap0 + ', ' + trace.join(' ')); }
           const lap1 = await freshLap();
           // v0.34.24: a buyer whose lap the game does not show is skipped (Dec 18 21:15: Cement works 1 lost its whole pass to one such buyer); only the present buyer is needed for the comparison
-          if (lap1 === null && seen.length && !(b === now && route)) { log('Routes: ' + label + ': skipped ' + b.name + ', lap not shown' + PARSE.lapDiag(form() ? form().innerText : '')); continue; }
+          if (PARSE.skipNoLap(lap1, seen.length, b === now && !!route)) { log('Routes: ' + label + ': skipped ' + b.name + ', lap not shown' + PARSE.lapDiag(form() ? form().innerText : '')); continue; }
           const lap = need(lap1, label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }

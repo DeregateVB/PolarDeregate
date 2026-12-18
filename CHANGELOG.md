@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.26
+- Routes: `pickStop` no longer ends its wait on the first, unpriced loading step of the buyer list (Dec 18 21:20: list 48 = pickups/drop-offs only, no Port near Sankt Peter): `PARSE.listDone` needs a priced buyer plus 1.5 s without growth, or 2 s without growth when nothing priced came (8 s cap kept).
+- Routes: `freshLap` does not read until the editor shows the stop count the last edit led to (`touch(rows)` in pickStop and cutStops).
+- The skip rule of 0.34.25 is now `PARSE.skipNoLap` and covered by tests.
+
 ## 0.34.25
 - Routes: a candidate buyer whose lap the game does not show (live Dec 18 21:15: Cement works 1 after Construction site near Wülfrath, editor shows 'End: back at Cement works 1, stop 1' and no lap line for 10 s) is skipped and logged instead of ending the whole building's pass. The first try (the present buyer / the first shortlist entry) still must read.
 

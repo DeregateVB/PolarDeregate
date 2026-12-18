@@ -148,17 +148,77 @@ test('PARSE.lapDiag and the fuller PARSE.optionDiag', () => {
 test('freshLap: waits out the stale lap figure after an edit, then returns the new one', async () => {
   const i = src.indexOf('  let lastEdit = '), j = src.indexOf('\n  };\n', src.indexOf('const freshLap = ')) + 6;
   assert.ok(i > 0 && j > i, 'lastEdit/touch/freshLap moved: update test/guards.test.js');
-  const run = async (timeline, polls) => {   // timeline(ms since the edit) -> lap shown by the editor
+  const run = async (timeline, rowsAt = () => 2, wantRows) => {   // timeline(ms since the edit) -> lap shown by the editor
     let clock = 1e6, t = 0;
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async ms => { clock += 100; }, S: { pollMs: 100 } });
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async ms => { clock += 100; }, S: { pollMs: 100 }, stopRows: () => new Array(rowsAt(clock - 1e6)) });
     const code = 'let n = 0; const editorLap = () => TL(Date.now() - T0);\n' + src.slice(i, j) + '\n({ touch, freshLap })';
     ctx.TL = timeline; ctx.T0 = clock;
     const env = vm.runInContext(code, ctx);
-    env.touch();
+    env.touch(wantRows);
     return env.freshLap();
   };
   assert.strictEqual(await run(ms => (ms < 550 ? 17.4 : 14.9)), 14.9, 'stale 17.4 is not returned, the new 14.9 is');
   assert.strictEqual(await run(ms => 14.9), 14.9, 'an unchanged lap is returned after 1.5 s');
   assert.strictEqual(await run(ms => (ms < 800 ? null : 12)), 12, 'a missing line is waited for');
   assert.strictEqual(await run(ms => null), null, 'a line that never appears gives null after the limit');
+});
+
+test('freshLap: does not read while the editor still shows fewer stops than the edit led to', async () => {
+  const i = src.indexOf('  let lastEdit = '), j = src.indexOf('\n  };\n', src.indexOf('const freshLap = ')) + 6;
+  const run = async (lapAt, rowsAt, want) => {
+    let clock = 1e6;
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, stopRows: () => new Array(rowsAt(clock - 1e6)), TL: lapAt, T0: clock });
+    const env = vm.runInContext('const editorLap = () => TL(Date.now() - T0);\n' + src.slice(i, j) + '\n({ touch, freshLap })', ctx);
+    env.touch(want);
+    const t0 = clock, v = await env.freshLap();
+    return { v, waited: clock - t0 };
+  };
+  const late = await run(ms => 14.9, ms => (ms < 2500 ? 1 : 2), 2);
+  assert.strictEqual(late.v, 14.9);
+  assert.ok(late.waited >= 2500, 'waited for the second stop (' + late.waited + ' ms)');
+  const never = await run(ms => 14.9, ms => 1, 2);
+  assert.strictEqual(never.v, null, 'a one-stop editor never yields a lap');
+  const free = await run(ms => 14.9, ms => 1, undefined);
+  assert.strictEqual(free.v, 14.9, 'without a stop count the old rule applies');
+});
+
+test('PARSE.listDone: an unpriced 48-entry list is not complete after 1.5 s', () => {
+  const unpriced = Array.from({ length: 48 }, (_, i) => 'Warehouse near X' + i + ' \u00b7 pickup');
+  assert.strictEqual(PARSE.listDone(unpriced, 1500), false);
+  assert.strictEqual(PARSE.listDone(unpriced, 1999), false);
+  assert.strictEqual(PARSE.listDone(unpriced, 2000), true, 'nothing priced ever came: done after 2 s');
+  const priced = unpriced.concat(['Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km']);
+  assert.strictEqual(PARSE.listDone(priced, 1400), false);
+  assert.strictEqual(PARSE.listDone(priced, 1500), true);
+  assert.strictEqual(PARSE.listDone([], 1500), false);
+});
+
+test('pickStop: keeps polling past an unpriced intermediate list until the priced buyer shows up', async () => {
+  const code = ['class Abort extends Error {}', NEED, cut('async function pickStop(match, what, expect) {'), '({ pickStop, Abort })'].join('\n');
+  const run = async appearAt => {
+    let clock = 1e6, clicked = null, rows = 1;
+    const unpriced = Array.from({ length: 48 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' }));
+    const buyer = { t: 'Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km' };
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, PARSE,
+      openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
+      optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
+      click: async f => { clicked = f(); rows++; return true; },
+      waitFor: async f => f() });
+    const env = vm.runInContext(code, ctx);
+    const r = await env.pickStop(t => /Port near Sankt Peter/.test(t), 'Port near Sankt Peter', { km: 10.9, prices: { Logs: 7.65 } }).then(() => 'ok', e => e.message);
+    return { r, clicked: !!clicked && clicked.t };
+  };
+  const late = await run(1800);   // the priced entries arrive 1.8 s in: the old 1.5 s rule gave up at 1.5 s
+  assert.strictEqual(late.r, 'ok');
+  assert.match(late.clicked, /Port near Sankt Peter/);
+  const absent = await run(1e9);
+  assert.match(absent.r, /stop not offered: Port near Sankt Peter \[list 48/);
+});
+
+test('PARSE.skipNoLap: a candidate without a lap is skipped, the first try and the present buyer are not', () => {
+  assert.strictEqual(PARSE.skipNoLap(null, 1, false), true);
+  assert.strictEqual(PARSE.skipNoLap(null, 0, false), false, 'first try must read');
+  assert.strictEqual(PARSE.skipNoLap(null, 2, true), false, 'present buyer must read');
+  assert.strictEqual(PARSE.skipNoLap(14.9, 2, false), false);
+  assert.ok(/PARSE\.skipNoLap\(lap1, seen\.length, b === now && !!route\)/.test(src), 'goods() uses PARSE.skipNoLap');
 });
