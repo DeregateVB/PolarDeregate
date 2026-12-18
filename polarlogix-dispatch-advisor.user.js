@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.10
+// @version      0.34.11
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.10'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.11'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2502,6 +2502,10 @@
             await click(hd, false); await nap(600); await openStop(last);
             await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
           }
+          // the game sometimes shows no price lines at all (Dec 18, routes 17, 19, 39, 40): fall back to the last price read for this route, at most 12 h old
+          const seenPrices = load('seenPrices', {}), key = route.number + '|' + job.stops[last].name;
+          if (Object.keys(prices).length) { seenPrices[key] = { t: Date.now(), prices }; save('seenPrices', seenPrices); }
+          else if (seenPrices[key] && Date.now() - seenPrices[key].t < 432e5) Object.assign(prices, seenPrices[key].prices);
           need(Object.keys(prices).length, label + ': buyer price not readable (' + JSON.stringify(row().innerText.slice(0, 420)) + ')');
           current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
           await cutStops(1);
@@ -2525,7 +2529,7 @@
         const offered = b => t => b.plain ? t === b.name : sameBuyer(PARSE.option(t), b);
         const others = list.filter(b => !job.taken.some(t => sameBuyer(t, b)) && !sameBuyer(b, now));
         const tries = (now ? [now] : []).concat(shortlist(others, goods, now ? now.km : 1, lapNow || 16, Math.max(1, have)));
-        need(tries.length, label + ': no buyer for ' + goods.map(g => g.good).join(', '));
+        need(tries.length, label + ': no buyer for ' + goods.map(g => g.good).join(', ') + ' (list ' + list.length + ', others ' + others.length + ', priced ' + others.filter(b => mixPrice(b.prices, goods) > 0).length + ', taken ' + job.taken.length + ', first ' + JSON.stringify(list.slice(0, 2)) + ')');
         const seen = [];
         for (const b of tries) {
           await cutStops(keep);

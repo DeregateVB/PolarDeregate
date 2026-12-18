@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.11
+- Routes: when the game shows no price lines for a route's buyer (routes 17, 19, 39, 40 on Dec 18), the pass uses the last price it read for that route (at most 12 h old) instead of giving up on the whole building. 'no buyer for' notes now say how long the list was.
+
 ## 0.34.10 - bus pass no longer stops with "names not readable" while new bus stops are being built (they have no name line yet)
 
 ## 0.34.9
