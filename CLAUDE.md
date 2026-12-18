@@ -6,6 +6,11 @@ We strive for the **most hyper-optimized script and game state**. Before every a
 Project: Tampermonkey helper + game knowledge for the browser game https://polarlogix.de (player "Deregate", company "Calradia Inc.").
 The developer allowed scripts as long as they are not hyper-automated, meaning above all: no hammering the server (not 100 checks a minute). Keep it slow, smart and resource-efficient.
 
+## Full permission and the 1-hour rule (user, Dec 18 2026, 19:11, absolutely always follow)
+- The user gives full permission to do anything that serves THE GOAL (most hyper-optimized script and game state).
+- Always spend ALL money (cash plus the max loan) on the best uses available NOW.
+- **If a planned purchase is more than 1 hour away, never hold money for it.** Spend on other profitable uses now; the income (about EUR 20K an hour) pays the later purchase when it becomes possible. Never write or say "we need to save this money for X in N hours".
+
 ## Start of every session
 1. Read `docs/game-plan.md` (the strategy and building choices; follow it unless the user changes it), `docs/features.md` (what each feature is for; update it with every feature change), `docs/economy.md` (all prices, costs, calculations - don't look them up again), `docs/locations.md` (where to build), `docs/skills.md` (skill trees, late game), `docs/game-knowledge.md` (how the game behaves), `docs/dev-notes.md` (how to test and update the script in the browser) and `docs/roadmap.md` (what to build next) and, for grand tasks (spend all money, overhaul buses/trucks), `docs/playbook-big-tasks.md` with `tools/analysis-helpers.js`. Don't re-derive them.
 2. Reply in English. Be concise; the user watches a quota, so work token-efficiently:
