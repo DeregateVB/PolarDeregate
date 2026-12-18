@@ -120,3 +120,18 @@ test('PARSE.optionDiag says what the stop list held when a buyer is missing', ()
   assert.match(PARSE.optionDiag([], 'X'), /list 0, same name 0\]$/);
   assert.match(PARSE.optionDiag(null, 'X', { plain: true }), /list 0, same name 0\]$/);
 });
+
+// texts captured live on Dec 18 2026, 20:52 (route editor of Quarry 1 with Concrete plant 1 as supply stop; 9 sites are named Mettmann)
+test('PARSE.sameBuyer finds a buyer again although the list shows other goods and another km', () => {
+  const full = PARSE.option('Construction site near Mettmann \u20ac28.03for 1 t of Concrete buys Gravel \u20ac14.06, Sand \u20ac11.50, Limestone \u20ac4.95, Concrete \u20ac28.03 \u00b7 2.4 km \u00b7 Nordrhein-Westfalen 105% \u00b7 demand today: Gravel \u25b2 110.34%');
+  const concreteOnly = PARSE.option('Construction site near Mettmann \u20ac28.03for 1 t buys Concrete \u00b7 1.5 km \u00b7 Nordrhein-Westfalen 105% \u00b7 demand today \u25b2 107.96%');
+  const other = PARSE.option('Construction site near Mettmann \u20ac28.51for 1 t buys Concrete \u00b7 1.5 km \u00b7 Nordrhein-Westfalen 105% \u00b7 demand today \u25b2 107.96%');
+  const expected = { name: 'Construction site near Mettmann', km: 2.4, prices: { Gravel: 14.06, Concrete: 28.03 } };
+  assert.deepStrictEqual(Object.keys(full.prices), ['Gravel', 'Sand', 'Limestone', 'Concrete']);
+  assert.ok(PARSE.sameBuyer(full, expected), 'the same site, more goods listed');
+  assert.ok(PARSE.sameBuyer(concreteOnly, expected), 'the same site, only Concrete listed, other km');
+  assert.ok(!PARSE.sameBuyer(other, expected), 'another site of the same name has another Concrete price');
+  assert.ok(!PARSE.sameBuyer(PARSE.option('Aldi \u20ac28.03for 1 t buys Concrete \u00b7 1 km'), expected), 'another name');
+  assert.ok(!PARSE.sameBuyer(PARSE.option('Construction site near Mettmann \u20ac3.00for 1 t buys Sand \u00b7 1 km'), { name: 'Construction site near Mettmann', prices: { Gravel: 14.06 } }), 'no good in common is no match');
+  assert.ok(!PARSE.sameBuyer(null, expected) && !PARSE.sameBuyer(expected, undefined));
+});

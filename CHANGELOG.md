@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.22
+- Routes: 'stop not offered: <buyer>' (Dec 18 20:43 and 20:52: Quarry 1 'Construction site near Mettmann', Forestry 2 'Port near Sankt Peter') was a wrong match, not a missing stop. The buyer was found again in the list by name, km AND every price; but the list shows only the goods the route carries at that moment (expected Gravel + Concrete, list 'buys Concrete') and the km depends on the stop before, so it never matched. `PARSE.sameBuyer` now compares the name and the goods both sides list (at least one, all at the same price); 9 sites share the name Mettmann, the price tells them apart.
+
 ## 0.34.21
 - Routes: 'stop not offered: <buyer>' now says what the stop list held: its size, the entries that carry the buyer's name exactly as the game shows them, and the km and prices the script expected (`PARSE.optionDiag`). Dec 18 20:43: Quarry 1 'Construction site near Mettmann' and Forestry 2 'Port near Sankt Peter' were not found; the cause is read from this line.
 

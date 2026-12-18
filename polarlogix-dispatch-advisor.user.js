@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.21
+// @version      0.34.22
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.21'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.22'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -476,6 +476,14 @@
   PARSE.sellPrice = function (text, good) {
     const L = lines(text), i = L.indexOf(good), m = i >= 0 && String(L[i + 1]).match(/^€([\d,]+(?:\.\d+)?) for 1 .*demand today \D*([\d.]+)%/);
     return m ? { price: +m[1].replace(/,/g, ''), demand: +m[2] } : null;
+  };
+  // the same buyer in two reads of the stop list (v0.34.22). Several sites carry one name (9 'Construction site near Mettmann'), so the prices tell them apart;
+  // the list shows only the goods the route carries at that moment (seen Dec 18 20:52: expected Gravel + Concrete, list 'buys Concrete'), and the km depends on the stop before.
+  // So: same name, at least one good in both, and every good in both at the same price.
+  PARSE.sameBuyer = function (a, b) {
+    if (!a || !b || a.name !== b.name) return false;
+    const shared = Object.keys(a.prices || {}).filter(g => b.prices && g in b.prices);
+    return shared.length > 0 && shared.every(g => Math.abs(a.prices[g] - b.prices[g]) < 0.005);
   };
   // why a wanted buyer was not found in the stop list (v0.34.21): list size, the entries with the same name as the game shows them, and what was expected
   PARSE.optionDiag = function (texts, name, expect) {
@@ -2441,7 +2449,7 @@
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
   }
-  const sameBuyer = (a, b) => !!a && !!b && a.name === b.name && a.km === b.km && JSON.stringify(a.prices) === JSON.stringify(b.prices);
+  const sameBuyer = PARSE.sameBuyer;   // v0.34.22: by name and the prices of the goods both sides list (see PARSE.sameBuyer)
   async function openStop(i) {
     const row = () => stopRows()[i], head = () => row() && row().querySelector('button[aria-expanded]');
     need(head(), 'stop missing');
