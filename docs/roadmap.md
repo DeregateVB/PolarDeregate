@@ -294,3 +294,13 @@ Overall strategy: `docs/game-plan.md`. Teach the jobs button trailers before a t
 - TO DO right after 13:14: add both to line 3 (Linie 3 Niederkassel, Routes tab -> Edit -> "Add a stop"; the picker lists only stops that are ready, so it cannot be done earlier). Insert by position in the chain (Bachstrasse between Weiherstrasse/Max-Brandts/Suitbertus; Erna-Eckstein south-east, near Suitbertus/Kirchfeld), check the lap time, Save line.
 - Bus depots are full, so no new buses; the existing line 3 buses serve the new stops. Previews: Hellweg 291/117, Windscheidstr. 260/77 (shared circles).
 - DONE Dec 17 13:15: the bus button (v0.33.1, pressed once in the built-in browser, then stopped) added Bachstrasse and Erna-Eckstein-Strasse to line 3 by itself (loose-stop rule v0.32.3) and re-ordered the line by map position. Line 3 now has 11 stops. No code change needed. Stops can only be added once they are ready (15 min after building), so build, wait for "ready", then press the bus button.
+
+## HANDOFF Dec 18 20:35 (end of chat, script v0.34.19)
+State: script v0.34.19 was loaded into the built-in browser tab "seed" with jobs, routes and bus started (last action; the final check was interrupted, so verify the panel title and that all three buttons are on). Tests: 104 pass. Everything is pushed to `main`.
+Open items for the next chat (in order):
+1. Missing buyer price lines in routes passes (Route 37 "present buyer is not in the list / not even then"): by hand the lines appear within 0.3 s. v0.34.19 logs a `Routes: diag <label>` journal line (stop row HTML, expanded state, page visibility) when it happens: read `await __plaAdvisor.journal(2)`, filter `diag`, and fix from that exact DOM. Also test the interference hypothesis (jobs/bus acting while the routes editor is open).
+2. `Quarry 1: stop not offered: Construction site near Erkrath`, `Forestry 2: stop not offered: Port near Sankt Peter`: check the editor stop list for those names.
+3. Second Grubner Schwerzug for the Forestry 2 -> Sawmill 2 logs feed (routes button buys it when cash stays >= EUR 20,000, payback <= 5 days).
+4. Timers: Mills 3/4 ready 04:54 (Farm 3/4 grain routes, idle Zugpferd #100-#103), Concrete plants 2/3 ready 07:14 (switch Quarry 2/4 to Aggregate mix), bus depot 3 ready 23:30 (Gelenkbusse), Depot 7 level 2 ready 23:27.
+5. Set Auto-service "On arrival home below 50 %" on every vehicle and retire the script's service visits (a vehicle page visit kills the eval-injected script).
+6. Add DOM-level guard tests (only parse-level tests exist).
