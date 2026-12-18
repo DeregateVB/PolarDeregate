@@ -25,7 +25,7 @@ The developer allowed scripts as long as they are not hyper-automated, meaning a
 - **Buses are the priority (user, Dec 13 2026):** "we are going to work on maximizing buses" because the game runs lines by itself, also with the PC off. First full-stop laps were clearly profitable (docs/game-knowledge.md); confirm with a full day. Buying and building still only when asked.
 - The game Terms ("Fair play") forbid scripts and bots; the user says the developer allows non-hyper-automated ones. Told on Dec 12, asked to get it in writing.
 - Bus lines (user, Dec 12): the bus button checks all existing lines and may edit or replace them to make them efficient. The next bus stops should also raise passenger satisfaction.
-- Build/buy only when the user explicitly asks (state the cost; bus stops cost EUR 15,000). **Exception (user, Dec 16 2026):** the script's routes button may buy the vehicle rigs production routes need (tractor + trailer or box truck), couple trailers and set vehicles on its routes to Reserved, within the limits in `ROUTING`/`mayBuy` (payback <= 3 days, cash stays >= EUR 150,000, 2 per check, 4 a day). It never buys anything else and never builds. Previewing a bus stop is free - always cancel the preview.
+- Build/buy only when the user explicitly asks (state the cost; bus stops cost EUR 15,000). **Exception (user, Dec 16 2026):** the script's routes button may buy the vehicle rigs production routes need (tractor + trailer or box truck), couple trailers and set vehicles on its routes to Reserved, within the limits in `ROUTING`/`mayBuy` (payback <= 3 days, cash stays >= EUR 20,000, 2 per check, 4 a day). It never buys anything else and never builds. Previewing a bus stop is free - always cancel the preview.
 - Accepting and dispatching contracts is fine for testing, but never leave an accepted job without a dispatched truck (deadline clock runs). Check the vehicle picker's "N pallets of N pallets" line and condition >= 30 % before dispatching.
 - Don't accept offers the fleet can't serve (bulk without a tipper, refrigerated without a reefer): failing costs reputation.
 - Market listings reserve stock - tell the user when leaving test listings open.
@@ -56,6 +56,13 @@ Whenever the user says to spend/use all money, ALWAYS also consider replacing wo
 
 ## Recurring contracts must beat the goods routes (user, Dec 17 2026, 22:24)
 More trucks will haul from production buildings, so trucks must not be tied up by weak recurring contracts. New recurring contracts need `NIGHT.minProfit` 600/night and `NIGHT.minPerHour` 450 per truck hour (a goods-route rig earns about 350-420/h). Raise the limits further as more rigs go on goods routes; never let a recurring contract take trucks from goods routes.
+
+## Never save money for later (user, Dec 18 2026, 18:04, for now and every future time)
+Whenever the user says to spend all money, spend ALL of it now (cash plus the max loan). Re-evaluated and decided: saving cash for a later purchase is not worth it. Idle money earns nothing, money spent on a profitable asset keeps earning, and income keeps arriving (about EUR 20K an hour at the moment), so the amount you would have saved is back in the account soon anyway and the later purchase is paid from that income. Rules:
+- Spend on the best profitable use available now; never hold a reserve for a purchase that is not possible yet (example: bus depot 3 upgrade and buses wait for the depot to finish, the money for them comes from the income until then).
+- Only a small operating buffer stays (about EUR 20,000 for service and upkeep; income covers daily costs of EUR 60-115K).
+- The routes button's cash floor for rigs is EUR 20,000 (`ROUTING.cashReserve`), not EUR 150,000.
+- Don't ask "is it worth keeping some for later?" again; this question is settled. Only skip a purchase if it is not profitable (payback too long, no free slot), never to keep cash.
 
 ## When the user says they want to change chats
 Without being asked: update the overall project context (project doc `claude/START-HERE.md`), `docs/roadmap.md`, `docs/game-knowledge.md` and this file where something changed, push `main`, and say whether the script is running.

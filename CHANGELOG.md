@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.7 (Dec 18 2026)
+- Routes: the cash floor for buying rigs falls from EUR 150,000 to EUR 20,000 (user rule: never hold money back, see CLAUDE.md 'Never save money for later').
+
 ## 0.34.6 (Dec 17 2026)
 - Recurring: stricter again (user order): at least EUR 600 a night and EUR 450 per truck hour. Trucks are needed for hauling from production buildings (a rig on a goods route earns about EUR 350-420 per hour), so a recurring contract only gets night truck time when it clearly pays more than that.
 

@@ -52,3 +52,7 @@ After each grand task: what was bought/changed with amounts and expected payback
 
 ## Always include: replace worse trucks (user, Dec 17 2026, 22:03)
 In every 'use all my money' task, add vehicle replacement to the candidate list: sell idle weak vehicles (not on a route, not reserved, not on a job; check `/api/depots` `onJob` and `/api/routes` vehicles) and buy rigs in the freed slot. Order: Pendler (5 pal) -> Cityliner (15 pal) -> Kiesel (10 t) -> Zugpferd + box trailer (33 pal, EUR 14,500) or + tipper trailer (27 t, EUR 15,000). Net cost per swap about EUR 8-10K (resale ~87-90 %). Depots 1-5 (level 4) park semis; Depot 6 only from level 4. Rank it against stops, buses and depot levels by payback and do the best first; report what was sold and bought.
+
+
+## Never save money for later (user, Dec 18 2026)
+Spend ALL cash plus the max loan on the best profitable uses now. A reserve earns nothing; the same money invested keeps earning and income (about EUR 20K/h) refills the account before any later purchase is possible. Keep only about EUR 20,000 for service and upkeep. Settled: do not ask again. Details in CLAUDE.md.
