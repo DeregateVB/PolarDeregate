@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.17
+// @version      0.34.18
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.17'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.18'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1425,6 +1425,7 @@
   async function serviceTruck(t, dry) {
     const tag = '#' + t.num, page = () => (document.querySelector('main') || document.body).innerText;
     if (Date.now() - (booked.get(t.num) || 0) < 36e5) return tag + ' is in the workshop';
+    if (Date.now() - (load('svcSkip', {})[t.num] || 0) < 216e5) return tag + ': service too dear for the script, skipped for 6 h (set its auto-service rule on its vehicle page)';   // visiting its page every pass cost a page load for nothing (Dec 18, #35)
     await buildingsList();
     need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + t.depot + ' ·'))), 'cannot open depot ' + t.depot);
     need(await waitFor(() => truckLink(t)), tag + ' not listed');
@@ -1442,6 +1443,7 @@
       need(await click(serviceButton, false), 'cannot press Service on ' + tag);
       need(await waitFor(payButton), 'no price shown for ' + tag);
       const price = money(txt(payButton()));
+      if (!(price !== null && price <= S.serviceMaxEur)) { const sk = load('svcSkip', {}); sk[t.num] = Date.now(); save('svcSkip', sk); }
       need(price !== null && price <= S.serviceMaxEur, 'service of ' + tag + ' costs more than EUR ' + S.serviceMaxEur + ', left to you');
       need(await click(payButton), 'cannot pay the service of ' + tag);
       booked.set(t.num, Date.now());

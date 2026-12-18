@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.18
+- Service: a truck whose service costs more than the EUR 1,500 limit is skipped for 6 h instead of being opened again every pass (#35 was opened every 4 min). The game has its own auto-service rule on each vehicle page (Service below N % when arriving home, or on a schedule): that is the way to cover such trucks.
+
 ## 0.34.17
 - Routes: missing buyer price lines go straight to a fresh editor after 3 s (measured on Dec 18: in 3 of 10 routes per pass the lines were missing; reopening the stop never fixed it, reopening the editor always did). Saves about 12 s per affected route.
 
