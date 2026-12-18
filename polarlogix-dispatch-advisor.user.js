@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.13
+// @version      0.34.14
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.13'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.14'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -573,7 +573,7 @@
     everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 3, tries: 3, holdHours: 6, spareMin: 2000,
     feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
-    paybackDays: 3, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+    paybackDays: 5, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
   };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
   // the inputs and the recipe cost. price(good) = best price a buyer pays today.
@@ -2413,7 +2413,8 @@
   async function openOptions() {
     if (!optionEls().length) need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
     need(await waitFor(() => optionEls().length, 8000), 'the stop list did not open');
-    await nap(500);
+    // the list fills in steps (seen Dec 18: 50 entries, then 100): return when two reads 150 ms apart agree
+    for (let last = -1, k = 0; k < 40 && optionEls().length !== last; k++) { last = optionEls().length; await sleep(150); }
     return optionEls().map(o => PARSE.option(txt(o))).filter(Boolean);
   }
   async function pickStop(match, what) {
@@ -2505,6 +2506,7 @@
           if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
             await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
             await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
+            log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then'));
           }
           // the game sometimes shows no price lines at all (Dec 18, routes 17, 19, 39, 40): fall back to the last price read for this route, at most 12 h old
           const seenPrices = load('seenPrices', {}), key = route.number + '|' + job.stops[last].name;
@@ -2534,7 +2536,7 @@
         const offered = b => t => b.plain ? t === b.name : sameBuyer(PARSE.option(t), b);
         const others = list.filter(b => !job.taken.some(t => sameBuyer(t, b)) && !sameBuyer(b, now));
         const tries = (now ? [now] : []).concat(shortlist(others, goods, now ? now.km : 1, lapNow || 16, Math.max(1, have)));
-        need(tries.length, label + ': no buyer for ' + goods.map(g => g.good).join(', ') + ' (list ' + list.length + ', others ' + others.length + ', priced ' + others.filter(b => mixPrice(b.prices, goods) > 0).length + ', taken ' + job.taken.length + ', first ' + JSON.stringify(list.slice(0, 2)) + ')');
+        need(tries.length, label + (list.length ? ': no buyer for ' : ': no market buyer yet for ') + goods.map(g => g.good).join(', ') + ' (list ' + list.length + ', others ' + others.length + ', priced ' + others.filter(b => mixPrice(b.prices, goods) > 0).length + ', taken ' + job.taken.length + ', first ' + JSON.stringify(list.slice(0, 2)) + ')');
         const seen = [];
         for (const b of tries) {
           await cutStops(keep);
@@ -2785,6 +2787,7 @@
       const depots = [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]);
       const buildings = [];
       for (const b of made) {
+        if (/^Warehouse\b/.test(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)
         const { info, buyers: near } = await readBuilding(b.name, true);
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
         if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }

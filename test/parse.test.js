@@ -845,7 +845,7 @@ test('buying: only with payback, reserve and limits', () => {
   const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0 };
   assert.strictEqual(PLAN.mayBuy(ok), null);
   assert.ok(PLAN.mayBuy({ ...ok, cash: 30000 }), 'reserve');
-  assert.ok(PLAN.mayBuy({ ...ok, perDay: 5000 }), 'payback');
+  assert.ok(PLAN.mayBuy({ ...ok, perDay: 3000 }), 'payback');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');
   assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 2 }), 'per pass');
   assert.ok(PLAN.mayBuy({ ...ok, boughtToday: 4 }), 'per day');
@@ -943,4 +943,22 @@ test('bus stops still being built are counted, not named', () => {
   const b = PARSE.busBuildings('Bus depot 1 · level 2 · 1/7\nA · home 1 · destination 2\nB · being built, ready Dec 18, 2026, 7:32 PM\nConcrete plant 2 · being built, ready on Dec 19, 2026, 7:14 AM\n2 of 25 bus stops');
   assert.strictEqual(b.building, 1);
   assert.strictEqual(b.names.length + b.building, b.stops);
+});
+
+// texts captured live on Dec 18 2026 (the pass once failed on them)
+test('buyer price block with a buyer share and a takes line', () => {
+  const t = '2\nWSVD / Wasser-Sport-Verein Düsseldorf Rudergesellschaft von 1893 e.V.\nSell\nLogs\n€8.05 for 1 t · demand today ▲ 109.7% · 60% buyer share\ntakes 475 t of 480 t · +48 t an hour\nSell\nSell for\nAll goods that apply here';
+  assert.deepStrictEqual(PARSE.sellPrice(t, 'Logs'), { price: 8.05, demand: 109.7 });
+  assert.strictEqual(PARSE.sellPrice(t, 'Gravel'), null);
+  assert.strictEqual(PARSE.sellPrice('2\nAldi\nSell\nSell\nSell for\nAll goods that apply here', 'Flour'), null, 'a block without lines is "not there yet", not a price');
+});
+
+test('stop list entry of a timber buyer', () => {
+  const o = PARSE.option('Construction site near Hilden€27.05for 1 tbuys Timber · 0.9 km · Nordrhein-Westfalen 105% · demand today ▲ 106.96%');
+  assert.deepStrictEqual(o, { name: 'Construction site near Hilden', km: 0.9, prices: { Timber: 27.05 } });
+});
+
+test('a warehouse panel has no recipe', () => {
+  const b = PARSE.building('Warehouse 1\nWarehouse level 1\n0 of 60 pallets\n0 of 40 t\nUpkeep €60.00/day');
+  assert.ok(!b || !b.recipe || !b.recipe.outputs.length);
 });

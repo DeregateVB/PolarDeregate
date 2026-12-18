@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.14
+- Routes: the stop list is read when it stops growing (two reads 150 ms apart agree) instead of after a fixed 500 ms: the list arrives in steps (50, then 100 entries), which gave "no buyer price" / "list 0" now and then.
+- Routes: warehouses are skipped silently (no recipe by design, seen live).
+- Routes: an empty buyer list says "no market buyer yet for Grain" (our mills are the only buyers) instead of "no buyer for".
+- Routes: a log line says when the price lines only came back after reopening the editor, so the fault can be counted.
+- Rigs: payback limit 5 days (was 3): the user's Dec 18 rule is to spend everything on profitable uses.
+
 ## 0.34.13
 - Routes: a route that sells its factory's product (quarry -> concrete plant -> buyer) shows a price for the product, not for the source's goods; it is left as it is instead of reported as unreadable.
 
