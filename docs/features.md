@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.26.1.
+Keep it up to date with every change. Current version: 0.34.20.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -20,7 +20,7 @@ Keep it up to date with every change. Current version: 0.26.1.
 **Limits:** max 200/h (was 40 until Dec 17), no daily cap (user, Dec 17) (runaway backstop only). Stops with a red `!!` if an accepted job got no truck or the page cannot be read.
 **Seen live:** bulk job with two tippers sent Dec 12 17:11.
 
-**Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`.
+**Truck service (v0.16.0, user Dec 12):** below 40 % (`S.serviceBelow`) a truck gets no more jobs; when home the script presses "Service" (costs money - asked for by the user). **Why 40:** cost is EUR 12.50 per restored point whatever the limit (about EUR 16 per 100 km), so only safety and downtime count. 10 points above the 30 % risk = 770 km, enough for one more day job (up to ~2.6) plus a night route (~5). 35 would not cover both; 50 (the game's "due") costs more visits (15 min fixed each). Dry run: `await __plaAdvisor.service()`. **Limit (v0.34.18):** a service dearer than EUR 1,500 (`S.serviceMaxEur`) is left to the vehicle's own auto-service rule and not tried again for 6 h.
 **Recovery (v0.16.0):** waiting jobs are sent after 60 s; errors are retried, not fatal.
 **Live (Dec 12 17:46):** #6 serviced by the jobs button at 39 % for EUR 765.50 (42 min, page shows "In service until ..."), next pass said "#6 is in the workshop", jobs went on. **Not run live:** the other 0.16.0 recovery paths (waiting job without a truck, retry after an error).
 
@@ -106,7 +106,7 @@ Both show under "Done by this check". Only on "check now".
 - Shapes: **sell** (source -> factories -> one buyer, as before); **feed** (source -> factory only, when the factory takes at least 74 % of the source's output); **chain** (source Collect -> factory Supply+Collect -> buyer of the product; when input and product are both heavy, e.g. Forestry N -> Sawmill N, same number first; the sawmill then gets no route of its own). Hand-made feed and chain routes are recognised (`shapeOfStops`) and only get more rigs (`topUp`), never re-routed.
 - New routes: loop without depot return, empty-lap pause "Never", named "Goods <building>"; the lap is read from the editor.
 - Reserved: every vehicle on a managed route is set to Reserved on its vehicle page (no contracts, no recurring), up to 6 per check.
-- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 3 days >= price, cash after purchase >= EUR 20,000, max 2 per check, max 4 per 24 h), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
+- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 5 days >= price (`ROUTING.paybackDays`, 5 since v0.34.14), cash after purchase >= EUR 20,000 (`ROUTING.cashReserve`), max 2 per check (`buyPerPass`), max 4 per 24 h (`buyPerDay`)), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
 - **Untested live** (written from the Dec 16 hand run): `fixLoop`, `topUp`, `reserveNums`, `buyRig`, `coupleTrailers`, `noReturn`. Anything unexpected throws and the button stops with a warning. `fixtures/depot-info.txt` and `fixtures/shop.txt` are rebuilt from what was read by hand; re-capture them on first use.
 - Dead for now: Dairy 1 (needs a Farm with Dairy herd) and the Cement works (needs a Quarry with Limestone face): no route is made for them.
 
