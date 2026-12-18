@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.19
+- Routes: when buyer price lines are missing even after a fresh editor, a 'diag' journal line records the stop row's HTML, its expanded state and the page visibility, to find the cause (by hand the lines always show within 0.3 s).
+
 ## 0.34.18
 - Service: a truck whose service costs more than the EUR 1,500 limit is skipped for 6 h instead of being opened again every pass (#35 was opened every 4 min). The game has its own auto-service rule on each vehicle page (Service below N % when arriving home, or on a schedule): that is the way to cover such trucks.
 
