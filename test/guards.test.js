@@ -222,3 +222,28 @@ test('PARSE.skipNoLap: a candidate without a lap is skipped, the first try and t
   assert.strictEqual(PARSE.skipNoLap(14.9, 2, false), false);
   assert.ok(/PARSE\.skipNoLap\(lap1, seen\.length, b === now && !!route\)/.test(src), 'goods() uses PARSE.skipNoLap');
 });
+
+test('PARSE.sellPrices: every priced line of a multi-good quarry buyer row (Dec 18 22:50, Route 37)', () => {
+  const row = ['2', 'Construction site near Delhoven', 'Sell', 'Sand', '\u20ac9.96 for 1 t \u00b7 demand today \u25bc 94.11% takes 400 t of 400 t \u00b7 +40 t an hour', 'Limestone', '\u20ac5.72 for 1 t \u00b7 demand today \u25b2 112.57% \u00b7 60% buyer share', 'takes 400 t of 400 t \u00b7 +40 t an hour', 'Sell', 'Sell for', 'All goods that apply here'].join('\n');
+  assert.deepStrictEqual(PARSE.sellPrices(row), { Sand: 9.96, Limestone: 5.72 });
+  assert.strictEqual(PARSE.sellPrice(row, 'Gravel'), null, 'the row has no Gravel line, which is why the Gravel-only lookup failed');
+  assert.deepStrictEqual(PARSE.sellPrices('2\nAldi\nSell\nSell for\nAll goods that apply here'), {}, 'a block without lines has no prices');
+  assert.deepStrictEqual(PARSE.sellPrices(null), {});
+  assert.deepStrictEqual(PARSE.sellPrices('Gravel\n\u20ac1,234.50 for 1 t \u00b7 demand today 99%'), { Gravel: 1234.5 }, 'thousands separators');
+});
+
+test('a present buyer read as {Sand, Limestone} is found in a list that shows Sand and Limestone prices, whatever else it lists', () => {
+  const present = { name: 'Construction site near Delhoven', prices: { Sand: 9.96, Limestone: 5.72 } };
+  const listed = PARSE.option('Construction site near Delhoven \u20ac9.96for 1 t of Sand buys Sand \u20ac9.96, Limestone \u20ac5.72 \u00b7 2.2 km \u00b7 x');
+  assert.ok(listed && PARSE.sameBuyer(present, listed), 'shared goods agree');
+  assert.ok(!PARSE.sameBuyer({ name: present.name, prices: { Sand: 9.5 } }, listed), 'a different price is a different buyer');
+  assert.ok(!PARSE.sameBuyer({ name: present.name, prices: { Gravel: 14.43 } }, listed), 'no shared good: not the same buyer (and not a TypeError)');
+});
+
+test('PARSE.eur never throws on a missing price (Quarry 1: reading toFixed of undefined)', () => {
+  assert.strictEqual(PARSE.eur(14.5), '14.50');
+  assert.strictEqual(PARSE.eur(undefined), '?');
+  assert.strictEqual(PARSE.eur(NaN), '?');
+  assert.strictEqual(PARSE.eur(null), '?');
+  assert.ok(!/current\.prices\[goods\[0\]\.good\]\.toFixed|mixPrice\([^)]*\)\.toFixed/.test(src), 'no raw toFixed on a price lookup in goods()');
+});

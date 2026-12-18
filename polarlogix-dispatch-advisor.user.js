@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.26
+// @version      0.34.27
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.26'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.27'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -473,6 +473,14 @@
     return found;
   };
   // an opened sell stop in the route editor: what this buyer pays for one good today
+  // v0.34.27: every priced line of a buyer row, whatever the route carries: { Sand: 9.96, Limestone: 5.72 } (Dec 18 22:50: Routes 29/37 showed Sand and Limestone while the script looked for Gravel only)
+  PARSE.sellPrices = function (text) {
+    const L = lines(text), out = {};
+    for (let i = 0; i + 1 < L.length; i++) { const m = String(L[i + 1]).match(/^€([\d,]+(?:\.\d+)?) for 1 .*demand today/); if (m && !/^€/.test(L[i])) out[L[i]] = +m[1].replace(/,/g, ''); }
+    return out;
+  };
+  // a price for a message: never throws on a missing price
+  PARSE.eur = n => (typeof n === 'number' && isFinite(n) ? n.toFixed(2) : '?');
   PARSE.sellPrice = function (text, good) {
     const L = lines(text), i = L.indexOf(good), m = i >= 0 && String(L[i + 1]).match(/^€([\d,]+(?:\.\d+)?) for 1 .*demand today \D*([\d.]+)%/);
     return m ? { price: +m[1].replace(/,/g, ''), demand: +m[2] } : null;
@@ -2551,21 +2559,21 @@
         if (route) {
           const last = job.stops.length - 1, row = await openStop(last);
           const prices = {};
-          await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 3000);   // the price text arrives a moment after the stop opens (seen Dec 18: about 4 s; waitFor returns the moment it shows)
-          const readPrices = () => { for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; } };
+          await waitFor(() => Object.keys(PARSE.sellPrices(row().innerText)).length, 3000);   // the price text arrives a moment after the stop opens (seen Dec 18: about 4 s; waitFor returns the moment it shows)
+          const readPrices = () => { for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; } Object.assign(prices, Object.assign(PARSE.sellPrices(row().innerText), prices)); };   // v0.34.27: also the goods the row shows that the script did not expect
           readPrices();
           for (let again = 0; again < 0 && !Object.keys(prices).length; again++) {   // (off Dec 18 20:30: measured, a reopened stop never brought the lines back, a reopened editor always did) the list sometimes comes without our good at first: close the stop, open it again, read again
             const hd = () => row().querySelector('button[aria-expanded]');
             await click(hd, false); await nap(600); await openStop(last);
-            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
+            await waitFor(() => Object.keys(PARSE.sellPrices(row().innerText)).length, 6000); readPrices();
           }
           if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
             await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
-            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 4000); readPrices();
+            await waitFor(() => Object.keys(PARSE.sellPrices(row().innerText)).length, 4000); readPrices();
             log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then'));
             if (!Object.keys(prices).length) {   // v0.34.20: the old diag cut the HTML after 900 characters, before any price line: log the row's text and the END of its HTML, then look once more after 1.5 s
               const snap = () => row() ? PARSE.diagRow(row().innerHTML, row().innerText) : null, first = snap();
-              await waitFor(() => row() && goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 1500); readPrices();
+              await waitFor(() => row() && Object.keys(PARSE.sellPrices(row().innerText)).length, 1500); readPrices();
               const hd = row() && row().querySelector('button[aria-expanded]'), later = snap();
               log('Routes: diag ' + label + ': expanded=' + (hd && hd.getAttribute('aria-expanded')) + ', visible=' + document.visibilityState + ', rows=' + stopRows().length + ', goods=' + goods.map(g => g.good).join('/') + ', late=' + (Object.keys(prices).length ? 'prices after +1.5 s ' + JSON.stringify(prices) : 'none after +1.5 s') + ', text0=' + (first ? first.text : 'no row') + ' | text1=' + (later ? later.text : 'no row') + ' | tail=' + (later ? later.html : 'no row'));
             }
@@ -2587,7 +2595,7 @@
         for (const factory of supply) { await pickStop(t => t === factory, factory); await setActions(stopRows().length - 1, ['Supply']); }
         const keep = 1 + supply.length, list = await openOptions();
         // the buyer the route has now is in the list again once its stop is gone
-        const paid = b => b.name === current.name && Object.keys(current.prices).every(g => Math.abs((b.prices[g] || 0) - current.prices[g]) < 0.005);
+        const paid = b => PARSE.sameBuyer({ name: current.name, prices: current.prices }, b);   // v0.34.27: shared goods only (the list shows what the route carries, the row what the buyer pays for)
         let now = current && list.find(paid);
         // a buyer that is also a contract or project site stands in the list by name only; its distance is in the Ship panel
         if (current && !now && optionEls().some(o => txt(o) === current.name)) {
@@ -2620,7 +2628,7 @@
         if (wantedN > have + free.length && wantedN > 0) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: best.lap, size, have: have + free.length, value: mixPrice(best.b.prices, goods), km: best.b.km, unit }) });
         const stay = route && oldSupply.join() === supply.join() ? seen[0] : null;   // same factories: compare with today
         const before = stay ? net(now, lapNow, have) : 0;
-        if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + current.prices[goods[0].good].toFixed(2) + '), carries ' + Math.min(rateOf(goods), have * size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
+        if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + PARSE.eur(current.prices[goods[0].good] !== undefined ? current.prices[goods[0].good] : mixPrice(current.prices, goods)) + '), carries ' + Math.min(rateOf(goods), have * size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
         if (route && Date.now() - (load('switched', {})[route.number] || 0) < ROUTING.holdHours * 36e5) return label + ': changed recently, waiting';
         if (!route && (!best.vehicles || best.eur <= 0)) return name + ': no profitable route';
         job.taken.push(best.b);
@@ -2630,7 +2638,7 @@
         await tick(add.map(t => t.id));
         add.forEach(t => job.reserve.set(t.num, { id: t.id, depot }));
         const to = supply.concat(best.b.name.replace(/^.* near /, '')).join(' → ');
-        const what = (route ? label : 'new route for ' + name) + ' → ' + to + ' (' + best.b.km + ' km, EUR ' + mixPrice(best.b.prices, goods).toFixed(2) + ', lap ' + Math.round(best.lap) + ' min'
+        const what = (route ? label : 'new route for ' + name) + ' → ' + to + ' (' + best.b.km + ' km, EUR ' + PARSE.eur(mixPrice(best.b.prices, goods)) + ', lap ' + Math.round(best.lap) + ' min'
           + (add.length ? ', +' + add.length + ' vehicle' : '') + (stay ? ', about +EUR ' + (best.eur - before).toFixed(0) + '/day' : '') + ')';
         if (dry) return 'would set ' + what;
         const expected = [name, ...supply, best.b.name];

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.27
+- Routes: the price read of a present buyer takes every priced line of its row (`PARSE.sellPrices`), not only the goods the script expects. Live Dec 18 22:50: Routes 29/37 showed Sand and Limestone lines and no Gravel, so 'price lines came back only after reopening' and 'its present buyer is not in the list' fired. The present buyer is now matched with `PARSE.sameBuyer` (shared goods).
+- Routes: prices in the 'keeps its buyer' and 'would set' messages go through `PARSE.eur`, so a missing price cannot throw `reading 'toFixed'` (Quarry 1 'page not as expected').
+
 ## 0.34.26
 - Routes: `pickStop` no longer ends its wait on the first, unpriced loading step of the buyer list (Dec 18 21:20: list 48 = pickups/drop-offs only, no Port near Sankt Peter): `PARSE.listDone` needs a priced buyer plus 1.5 s without growth, or 2 s without growth when nothing priced came (8 s cap kept).
 - Routes: `freshLap` does not read until the editor shows the stop count the last edit led to (`touch(rows)` in pickStop and cutStops).
