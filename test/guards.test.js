@@ -111,3 +111,12 @@ test('the limits written in README and docs match the code', () => {
   assert.match(R, /cashReserve: 20000/); assert.match(R, /paybackDays: 5\b/); assert.match(R, /buyPerPass: 2\b/); assert.match(R, /buyPerDay: 4\b/);
   assert.match(S, /serviceMaxEur: 1500/);
 });
+
+test('PARSE.optionDiag says what the stop list held when a buyer is missing', () => {
+  const list = ['Quarry 1', 'Construction site near Mettmann \u20ac14.10 for 1 t buys Gravel \u00b7 1.9 km', 'Construction site near Velbert \u20ac9.00 for 1 t buys Gravel \u00b7 7 km'];
+  const d = PARSE.optionDiag(list, 'Construction site near Mettmann', { km: 1.9, prices: { Gravel: 14.32 } });
+  assert.match(d, /^ \[list 3, same name 1: "Construction site near Mettmann \u20ac14\.10/);
+  assert.match(d, /expected km 1\.9 prices \{"Gravel":14\.32\}\]$/);
+  assert.match(PARSE.optionDiag([], 'X'), /list 0, same name 0\]$/);
+  assert.match(PARSE.optionDiag(null, 'X', { plain: true }), /list 0, same name 0\]$/);
+});

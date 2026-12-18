@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.21
+- Routes: 'stop not offered: <buyer>' now says what the stop list held: its size, the entries that carry the buyer's name exactly as the game shows them, and the km and prices the script expected (`PARSE.optionDiag`). Dec 18 20:43: Quarry 1 'Construction site near Mettmann' and Forestry 2 'Port near Sankt Peter' were not found; the cause is read from this line.
+
 ## 0.34.20
 - Routes diag: the Dec 18 20:35 diag line (Route 40) was cut after 900 characters of HTML, before any price line. It now logs the stop row's text (`text0`, head and end), the END of its cleaned HTML (`tail`, last 700 characters) and `PARSE.diagRow` builds both. After that it waits once more up to 1.5 s for price lines and logs `late=prices after +1.5 s {...}` or `late=none after +1.5 s` (`text1` is the row text after the wait). Prices that show up in that extra wait are used. Only runs when a route's buyer lines are missing even after the fresh editor.
 

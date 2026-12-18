@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.20
+// @version      0.34.21
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.20'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.21'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -476,6 +476,11 @@
   PARSE.sellPrice = function (text, good) {
     const L = lines(text), i = L.indexOf(good), m = i >= 0 && String(L[i + 1]).match(/^€([\d,]+(?:\.\d+)?) for 1 .*demand today \D*([\d.]+)%/);
     return m ? { price: +m[1].replace(/,/g, ''), demand: +m[2] } : null;
+  };
+  // why a wanted buyer was not found in the stop list (v0.34.21): list size, the entries with the same name as the game shows them, and what was expected
+  PARSE.optionDiag = function (texts, name, expect) {
+    const list = (texts || []).map(t => String(t || '').replace(/\s+/g, ' ').trim()), same = list.filter(t => t.includes(name));
+    return ' [list ' + list.length + ', same name ' + same.length + (same.length ? ': ' + same.slice(0, 3).map(t => JSON.stringify(t.slice(0, 170))).join(' / ') : '') + (expect && !expect.plain ? '; expected km ' + expect.km + ' prices ' + JSON.stringify(expect.prices) : '') + ']';
   };
   // journal text for a stop row without price lines (v0.34.20): the row's text (head and end if long) and the END of its cleaned HTML, where the price lines would be
   PARSE.diagRow = function (html, text, htmlMax = 700, textMax = 600) {
@@ -2428,10 +2433,10 @@
     for (let last = -1, k = 0; k < 40 && optionEls().length !== last; k++) { last = optionEls().length; await sleep(150); }
     return optionEls().map(o => PARSE.option(txt(o))).filter(Boolean);
   }
-  async function pickStop(match, what) {
+  async function pickStop(match, what, expect) {
     await openOptions();
-    const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
-    need(await waitFor(el, 8000), 'stop not offered: ' + what);
+    const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length, found = await waitFor(el, 8000);
+    need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect)));   // v0.34.21: say what the list held
     need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
@@ -2557,7 +2562,7 @@
         const seen = [];
         for (const b of tries) {
           await cutStops(keep);
-          await pickStop(offered(b), b.name); await setActions(stopRows().length - 1, ['Sell']);
+          await pickStop(offered(b), b.name, b); await setActions(stopRows().length - 1, ['Sell']);
           if (b.plain) {
             const row = await openStop(stopRows().length - 1); await waitFor(() => PARSE.sellPrice(row().innerText, goods[0].good), 8000); const shown = PARSE.sellPrice(row().innerText, goods[0].good);
             need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
@@ -2575,7 +2580,7 @@
         if (!route && (!best.vehicles || best.eur <= 0)) return name + ': no profitable route';
         job.taken.push(best.b);
         await cutStops(keep);
-        await pickStop(offered(best.b), best.b.name); await setActions(stopRows().length - 1, ['Sell']);
+        await pickStop(offered(best.b), best.b.name, best.b); await setActions(stopRows().length - 1, ['Sell']);
         const add = free.slice(0, Math.max(0, best.vehicles - have));
         await tick(add.map(t => t.id));
         add.forEach(t => job.reserve.set(t.num, { id: t.id, depot }));
@@ -2636,12 +2641,12 @@
           need(tries.length, name + ': no buyer for ' + out.map(g => g.good).join(', '));
           const seen = [];
           for (const b of tries) {
-            await cutStops(2); await pickStop(offered(b), b.name); await setActions(2, ['Sell']);
+            await cutStops(2); await pickStop(offered(b), b.name, b); await setActions(2, ['Sell']);
             const l = need(await waitFor(editorLap, 10000), name + ': lap not readable');
             seen.push({ b, l, eur: valueOf(b, out, l, vehiclesFor(goods, l, size), size) });
           }
           const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
-          await cutStops(2); await pickStop(offered(best.b), best.b.name); await setActions(2, ['Sell']);
+          await cutStops(2); await pickStop(offered(best.b), best.b.name, best.b); await setActions(2, ['Sell']);
           buyer = best.b; expected.push(buyer.name);
         }
         lap = need(await waitFor(editorLap, 10000), name + ': lap not readable');
