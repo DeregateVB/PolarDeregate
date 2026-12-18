@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.12
+// @version      0.34.13
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.12'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.13'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2510,6 +2510,7 @@
           const seenPrices = load('seenPrices', {}), key = route.number + '|' + job.stops[last].name;
           if (Object.keys(prices).length) { seenPrices[key] = { t: Date.now(), prices }; save('seenPrices', seenPrices); }
           else if (seenPrices[key] && Date.now() - seenPrices[key].t < 432e5) Object.assign(prices, seenPrices[key].prices);
+          if (!Object.keys(prices).length && job.stops.length > 2 && /€[\d,.]+ for 1 /.test(row().innerText)) return label + ': keeps its buyer (it sells what its factory makes, left as it is)';   // route 17: quarry -> concrete plant -> buyer of concrete
           need(Object.keys(prices).length, label + ': buyer price not readable (' + JSON.stringify(row().innerText.slice(0, 420)) + ')');
           current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
           await cutStops(1);

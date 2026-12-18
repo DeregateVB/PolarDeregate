@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.13
+- Routes: a route that sells its factory's product (quarry -> concrete plant -> buyer) shows a price for the product, not for the source's goods; it is left as it is instead of reported as unreadable.
+
 ## 0.34.12
 - Routes: if a buyer's price lines are still missing after the two stop reopenings, the editor itself is closed and opened again once (by hand the lines show within 2 s every time, so the gap is a one-off render fault).
 
