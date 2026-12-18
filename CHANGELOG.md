@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.28
+- Routes: `PARSE.listDone` waits up to 6 s (was 2 s) on a buyer list that holds no priced entry; `pickStop`'s 8 s cap still ends it. Live Dec 18 22:58: Quarry 1 'stop not offered … list 52' (pickups, drop-offs and the Sawmills only, no priced buyer yet).
+
 ## 0.34.27
 - Routes: the price read of a present buyer takes every priced line of its row (`PARSE.sellPrices`), not only the goods the script expects. Live Dec 18 22:50: Routes 29/37 showed Sand and Limestone lines and no Gravel, so 'price lines came back only after reopening' and 'its present buyer is not in the list' fired. The present buyer is now matched with `PARSE.sameBuyer` (shared goods).
 - Routes: prices in the 'keeps its buyer' and 'would set' messages go through `PARSE.eur`, so a missing price cannot throw `reading 'toFixed'` (Quarry 1 'page not as expected').

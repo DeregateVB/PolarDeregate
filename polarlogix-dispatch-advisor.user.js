@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.27
+// @version      0.34.28
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.27'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.28'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -494,10 +494,10 @@
     return shared.length > 0 && shared.every(g => Math.abs(a.prices[g] - b.prices[g]) < 0.005);
   };
   // v0.34.26: is the buyer list complete? It fills in steps: first ~48 unpriced pickup/drop-off entries, then the priced buyers (Dec 18 21:20: list 48, no Port near Sankt Peter).
-  // Done when a priced buyer is in and the size held 1.5 s, or nothing priced came and it held 2 s.
+  // Done when a priced buyer is in and the size held 1.5 s, or nothing priced came and it held 6 s.
   PARSE.listDone = function (texts, heldMs) {
     const priced = (texts || []).some(t => /\u20ac\s?\d.*buys /.test(String(t)));
-    return heldMs >= (priced ? 1500 : 2000);
+    return heldMs >= (priced ? 1500 : 6000);   // v0.34.28: an unpriced list (Dec 18 22:58: 52 entries, Quarry 1) waits up to 6 s; pickStop's 8 s cap still ends it
   };
   // v0.34.25/26: a candidate buyer whose lap the game does not show is skipped, but never the first try and never the present buyer of an existing route
   PARSE.skipNoLap = (lap, seenCount, isPresentBuyer) => lap === null && seenCount > 0 && !isPresentBuyer;

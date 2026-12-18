@@ -185,8 +185,8 @@ test('freshLap: does not read while the editor still shows fewer stops than the 
 test('PARSE.listDone: an unpriced 48-entry list is not complete after 1.5 s', () => {
   const unpriced = Array.from({ length: 48 }, (_, i) => 'Warehouse near X' + i + ' \u00b7 pickup');
   assert.strictEqual(PARSE.listDone(unpriced, 1500), false);
-  assert.strictEqual(PARSE.listDone(unpriced, 1999), false);
-  assert.strictEqual(PARSE.listDone(unpriced, 2000), true, 'nothing priced ever came: done after 2 s');
+  assert.strictEqual(PARSE.listDone(unpriced, 5999), false);
+  assert.strictEqual(PARSE.listDone(unpriced, 6000), true, 'nothing priced ever came: done after 6 s');
   const priced = unpriced.concat(['Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km']);
   assert.strictEqual(PARSE.listDone(priced, 1400), false);
   assert.strictEqual(PARSE.listDone(priced, 1500), true);
@@ -246,4 +246,29 @@ test('PARSE.eur never throws on a missing price (Quarry 1: reading toFixed of un
   assert.strictEqual(PARSE.eur(NaN), '?');
   assert.strictEqual(PARSE.eur(null), '?');
   assert.ok(!/current\.prices\[goods\[0\]\.good\]\.toFixed|mixPrice\([^)]*\)\.toFixed/.test(src), 'no raw toFixed on a price lookup in goods()');
+});
+
+test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced buyer at 4.5 s is found, one that comes after 6 s or never fails', async () => {
+  const code = ['class Abort extends Error {}', NEED, cut('async function pickStop(match, what, expect) {'), '({ pickStop, Abort })'].join('\n');
+  const run = async appearAt => {
+    let clock = 1e6, clicked = null, rows = 1;
+    const unpriced = Array.from({ length: 50 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' })).concat([{ t: 'Sawmill 1' }, { t: 'Sawmill 2' }]);
+    const buyer = { t: 'Construction site near Mettmann \u20ac11.76for 1 t of Sand buys Sand \u20ac11.76, Limestone \u20ac5.09 \u00b7 1.9 km' };
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, PARSE,
+      openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
+      optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
+      click: async f => { clicked = f(); rows++; return true; }, waitFor: async f => f() });
+    const env = vm.runInContext(code, ctx);
+    const r = await env.pickStop(t => /^Construction site near Mettmann/.test(t), 'Construction site near Mettmann', { km: 1.9, prices: { Sand: 11.76, Limestone: 5.09 } }).then(() => 'ok', e => e.message);
+    return { r, clicked: !!clicked && clicked.t, waited: clock - 1e6 };
+  };
+  const at45 = await run(4500);
+  assert.strictEqual(at45.r, 'ok');
+  assert.match(at45.clicked, /Mettmann/);
+  assert.ok(at45.waited >= 4500 && at45.waited < 5200, 'found right after it arrived, not at the end of the window (' + at45.waited + ' ms)');
+  const at75 = await run(7500);
+  assert.match(at75.r, /stop not offered/, 'after 6 s without any priced entry the list counts as finished');
+  const never = await run(1e9);
+  assert.match(never.r, /stop not offered: Construction site near Mettmann \[list 52/);
+  assert.ok(never.waited >= 5900 && never.waited <= 8200, 'gave up after the 6 s window (' + never.waited + ' ms)');
 });
