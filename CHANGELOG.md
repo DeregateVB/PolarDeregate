@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.15
+- Routes: a half-rendered editor (missing truck tick box or action switch) no longer ends the whole pass with "Cannot read properties of undefined (reading 'checked')": ticking and setting a stop wait for the box, and a TypeError inside one building is reported for that building and the pass goes on (Unsafe still stops everything).
+
 ## 0.34.14
 - Routes: the stop list is read when it stops growing (two reads 150 ms apart agree) instead of after a fixed 500 ms: the list arrives in steps (50, then 100 entries), which gave "no buyer price" / "list 0" now and then.
 - Routes: warehouses are skipped silently (no recipe by design, seen live).

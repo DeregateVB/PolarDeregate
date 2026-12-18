@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.14
+// @version      0.34.15
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.14'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.15'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1606,8 +1606,9 @@
   async function tick(ids) {
     for (const id of ids) {
       const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === id);
+      need(await waitFor(box, 4000), 'truck ' + id.slice(0, 8) + ' is not in the editor list (reserved, or the list is still loading)');
       if (!box().checked) { box().click(); await nap(400); }
-      need(box().checked, 'truck could not be ticked');
+      need(box() && box().checked, 'truck could not be ticked');
     }
   }
   async function saveForm() {
@@ -2438,7 +2439,7 @@
     need(await waitFor(() => want.every(box), 5000), 'stop has no ' + want.join('/') + ' switch');
     for (const name of [...want, ...['Collect', 'Supply', 'Sell'].filter(n => !want.includes(n))])
       if (box(name) && box(name).checked !== want.includes(name)) { box(name).click(); await nap(500); }
-    need(want.every(n => box(n).checked), 'could not set the stop');
+    need(await waitFor(() => want.every(n => box(n) && box(n).checked), 3000), 'could not set the stop');
   }
   async function cutStops(keep) {
     for (let i = 0; i < 8 && stopRows().length > keep; i++) {
@@ -2773,9 +2774,10 @@
   // one building that cannot be served (no buyer, price unreadable) must not stop the others: its reason becomes a note; Unsafe still stops everything
   async function soft(name, run) {
     try { return await run(); } catch (e) {
-      if (!(e instanceof Abort)) throw e;
+      // a page that rendered half (a missing box, a missing row) is a fault of that one building, not a reason to stop the whole pass; Unsafe still stops everything
+      if (!(e instanceof Abort) && !(e instanceof TypeError)) throw e;
       await closeEditor(); await toRouteList();
-      return name + ': ' + e.message;
+      return name + ': ' + (e instanceof Abort ? e.message : 'page not as expected (' + e.message + '), left alone');
     }
   }
   async function routesPass(dry, fresh) {
