@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.34.10 - bus pass no longer stops with "names not readable" while new bus stops are being built (they have no name line yet)
+
 ## 0.34.9
 - Routes: buyer price wait trimmed to 6 s per try (live it shows after about 4 s; waitFor returns as soon as it is there), 2 retries with a 0.6 s pause: worst case 18 s instead of 33 s.
 

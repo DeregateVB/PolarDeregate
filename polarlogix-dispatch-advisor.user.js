@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.9
+// @version      0.34.10
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.9'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.10'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -356,7 +356,8 @@
   PARSE.busBuildings = function (text) {
     const stops = String(text || '').match(/(\d+) of \d+ bus stops/), depots = [...String(text || '').matchAll(/Bus depot \d+ · level \d+ · (\d+)\/\d+/g)];
     const names = lines(text).map(l => l.match(/^(.+?) · home [\d,]+ · destination [\d,]+$/)).filter(Boolean).map(m => m[1]);
-    return stops && depots.length ? { stops: +stops[1], names, depots: depots.length, buses: depots.reduce((n, d) => n + +d[1], 0) } : null;
+    const building = lines(text).filter(l => /^.+ · being built, ready /.test(l) && !/^(Bus depot|Depot) /.test(l) && !/^(Concrete plant|Mill|Sawmill|Quarry|Farm|Forestry|Cement|Dairy|Warehouse)/.test(l)).length;
+    return stops && depots.length ? { stops: +stops[1], names, building, depots: depots.length, buses: depots.reduce((n, d) => n + +d[1], 0) } : null;
   };
   const upkeepPerDay = b => b.depots * BUS.upkeep.depot + b.stops * BUS.upkeep.stop + b.buses * BUS.upkeep.bus;
   // minutes the line was in service between two times (m0 = Berlin minutes after midnight at the start)
@@ -2032,7 +2033,7 @@
     await goTab(/^BUILDINGS/i, () => listed() || back());
     if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
     const b = need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
-    need(b.names.length === b.stops, 'bus stop names not readable');
+    need(b.names.length + b.building === b.stops, 'bus stop names not readable');   // stops still being built have no name line yet
     return b;
   }
   const isPaused = n => PARSE.line(need(lineRow(n), 'line ' + n + ' is gone').innerText).paused;
