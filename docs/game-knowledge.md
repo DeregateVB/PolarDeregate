@@ -351,3 +351,8 @@ The footer button "N vehicles free for a job" opens a floating card (`div.animat
 - Heavy rigs: only 3 Grubner Schwerzug exist (#50, #60, #61, all Reserved, earned EUR 54K / 22K / 11K, best vehicles in the fleet). Sawmill 2 (+EUR 18.6K/day if fed, 60 t/h logs) and Sawmill 1 (+EUR 25.6K/day) are limited by free Schwerzug rigs (EUR 21K each: tractor 12,000 + low-loader 9,000). Forestry 2 makes 57 t/h logs, sold now at EUR 8.05 (Route 40).
 - Zugpferd #100-#103 sit at 13-15% utilization; Cityliner #73-#85 and Kiesel #88-#93 at 20-34%. Work, not vehicles, is the bottleneck: new goods routes should take these before buying.
 - Cash at 19:28 EUR 24.8K, loan headroom about 0: nothing left to spend until income arrives.
+
+## Dec 18 19:55 optimize pass
+- Bought Grubner Schwerzug #110 + Low-loader (EUR 21,000) at Depot 4 (the game couples the trailer itself on purchase). Cash was EUR 42K, now about EUR 21K; loan headroom about 0.
+- Bus pass ran at 19:51: 78 stops, line 4 took 5 new stops.
+- Open bug: Sawmill 2 -> "no buyer for Timber" even with a free Schwerzug (the buyer list the editor shows must hide timber buyers, while Sawmill 1's Ship panel lists them at EUR 22-29/t). Also "buyer price not readable" on Routes 39, 17, 40: the price list sometimes shows only other goods (sand, limestone) for the buyer; read it from the Ship panel / fix the pass next.
