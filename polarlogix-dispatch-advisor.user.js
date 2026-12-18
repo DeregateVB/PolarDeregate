@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.11
+// @version      0.34.12
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.11'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.12'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2500,6 +2500,10 @@
           for (let again = 0; again < 2 && !Object.keys(prices).length; again++) {   // the list sometimes comes without our good at first: close the stop, open it again, read again
             const hd = () => row().querySelector('button[aria-expanded]');
             await click(hd, false); await nap(600); await openStop(last);
+            await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
+          }
+          if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
+            await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
             await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 6000); readPrices();
           }
           // the game sometimes shows no price lines at all (Dec 18, routes 17, 19, 39, 40): fall back to the last price read for this route, at most 12 h old

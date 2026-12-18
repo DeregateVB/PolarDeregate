@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.12
+- Routes: if a buyer's price lines are still missing after the two stop reopenings, the editor itself is closed and opened again once (by hand the lines show within 2 s every time, so the gap is a one-off render fault).
+
 ## 0.34.11
 - Routes: when the game shows no price lines for a route's buyer (routes 17, 19, 39, 40 on Dec 18), the pass uses the last price it read for that route (at most 12 h old) instead of giving up on the whole building. 'no buyer for' notes now say how long the list was.
 
