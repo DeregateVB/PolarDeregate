@@ -135,3 +135,12 @@ test('PARSE.sameBuyer finds a buyer again although the list shows other goods an
   assert.ok(!PARSE.sameBuyer(PARSE.option('Construction site near Mettmann \u20ac3.00for 1 t buys Sand \u00b7 1 km'), { name: 'Construction site near Mettmann', prices: { Gravel: 14.06 } }), 'no good in common is no match');
   assert.ok(!PARSE.sameBuyer(null, expected) && !PARSE.sameBuyer(expected, undefined));
 });
+
+test('PARSE.lapDiag and the fuller PARSE.optionDiag', () => {
+  assert.match(PARSE.lapDiag('Stops 1. Forestry 2 End: back at Depot 1 A lap takes about 6 min 53 s. How does this come about?'), /^ \[form "Stops 1\. Forestry 2 End: back at Depot 1 A lap takes about/);
+  assert.match(PARSE.lapDiag('no such line here'), /has no End line, last "no such line here"\]$/);
+  assert.match(PARSE.lapDiag(null), /has no End line, last ""\]$/);
+  const d = PARSE.optionDiag(['Quarry 1', 'Warehouse near X \u00b7 pickup', 'Aldi \u20ac1.00for 1 t buys Gravel \u00b7 2 km'], 'Port near Sankt Peter', { km: 10.9, prices: { Logs: 7.65 } });
+  assert.match(d, /same name 0, head \["Quarry 1","Warehouse near X \u00b7 pickup"\] tail \["Warehouse near X \u00b7 pickup","Aldi/);
+  assert.match(d, /expected km 10\.9 prices \{"Logs":7\.65\}\]$/);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.22
+// @version      0.34.23
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.22'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.23'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -485,10 +485,15 @@
     const shared = Object.keys(a.prices || {}).filter(g => b.prices && g in b.prices);
     return shared.length > 0 && shared.every(g => Math.abs(a.prices[g] - b.prices[g]) < 0.005);
   };
+  // what the route editor says around its lap line when the lap cannot be read (v0.34.23)
+  PARSE.lapDiag = function (text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim(), i = t.indexOf('End:');
+    return ' [form ' + (i >= 0 ? JSON.stringify(t.slice(Math.max(0, i - 60), i + 200)) : 'has no End line, last ' + JSON.stringify(t.slice(-200))) + ']';
+  };
   // why a wanted buyer was not found in the stop list (v0.34.21): list size, the entries with the same name as the game shows them, and what was expected
   PARSE.optionDiag = function (texts, name, expect) {
     const list = (texts || []).map(t => String(t || '').replace(/\s+/g, ' ').trim()), same = list.filter(t => t.includes(name));
-    return ' [list ' + list.length + ', same name ' + same.length + (same.length ? ': ' + same.slice(0, 3).map(t => JSON.stringify(t.slice(0, 170))).join(' / ') : '') + (expect && !expect.plain ? '; expected km ' + expect.km + ' prices ' + JSON.stringify(expect.prices) : '') + ']';
+    return ' [list ' + list.length + ', same name ' + same.length + (same.length ? ': ' + same.slice(0, 3).map(t => JSON.stringify(t.slice(0, 170))).join(' / ') : list.length ? ', head ' + JSON.stringify(list.slice(0, 2).map(t => t.slice(0, 70))) + ' tail ' + JSON.stringify(list.slice(-2).map(t => t.slice(0, 70))) : '') + (expect && !expect.plain ? '; expected km ' + expect.km + ' prices ' + JSON.stringify(expect.prices) : '') + ']';
   };
   // journal text for a stop row without price lines (v0.34.20): the row's text (head and end if long) and the END of its cleaned HTML, where the price lines would be
   PARSE.diagRow = function (html, text, htmlMax = 700, textMax = 600) {
@@ -2443,8 +2448,11 @@
   }
   async function pickStop(match, what, expect) {
     await openOptions();
-    const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length, found = await waitFor(el, 8000);
-    need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect)));   // v0.34.21: say what the list held
+    const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
+    // v0.34.23: the list is complete when its size has not changed for 1.5 s (it fills in steps within 0.3 s): no 8 s wait for a buyer that is not there
+    let found = null, size = -1, since = Date.now();
+    for (const t0 = Date.now(); !found && Date.now() - t0 < 8000 && Date.now() - since < 1500; await sleep(S.pollMs)) { found = el(); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } }
+    need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect) + ' stops=' + stopRows().map(r => txt(r).slice(0, 36)).join(' > ')));   // v0.34.21: say what the list held
     need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
@@ -2575,7 +2583,9 @@
             const row = await openStop(stopRows().length - 1); await waitFor(() => PARSE.sellPrice(row().innerText, goods[0].good), 8000); const shown = PARSE.sellPrice(row().innerText, goods[0].good);
             need(shown && Math.abs(shown.price - b.prices[goods[0].good]) < 0.005, label + ': cannot tell its present buyer apart, left alone');
           }
-          const lap = need(await waitFor(editorLap, 10000), label + ': lap not readable (after ' + b.name + ')'), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
+          const lap0 = editorLap();
+          if (dry) { const trace = []; for (let t0 = Date.now(), last = '#'; Date.now() - t0 < 3000; await sleep(100)) { const v = editorLap(); if (v !== last) { trace.push(Date.now() - t0 + 'ms=' + v); last = v; } } log('Routes: lap trace ' + label + ' after ' + b.name + ': before ' + lap0 + ', ' + trace.join(' ')); }
+          const lap = need(await waitFor(editorLap, 10000), label + ': lap not readable (after ' + b.name + ')' + PARSE.lapDiag(form() ? form().innerText : '')), vehicles = Math.max(have, Math.min(vehiclesFor(goods, lap, size), have + free.length), dry && !route ? 1 : 0);
           seen.push({ b, lap, vehicles, eur: net(b, lap, vehicles) });
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];

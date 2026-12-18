@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.23
+- Routes: a buyer that is not in the stop list is reported as soon as the list has stopped growing (1.5 s without a change) instead of after a fixed 8 s; the failure line also says the first and last entries of the list and the stops in the editor (Dec 18 20:58: list 50, no Mettmann; dry run 21:0x: list 100, no Port near Sankt Peter).
+- Routes: 'lap not readable' now says what the editor shows around its End line (`PARSE.lapDiag`); a dry run logs 'Routes: lap trace' (how the lap line changes in the 3 s after a buyer stop is added: the line still showed the old lap 0.1 s after adding a stop on Dec 18).
+
 ## 0.34.22
 - Routes: 'stop not offered: <buyer>' (Dec 18 20:43 and 20:52: Quarry 1 'Construction site near Mettmann', Forestry 2 'Port near Sankt Peter') was a wrong match, not a missing stop. The buyer was found again in the list by name, km AND every price; but the list shows only the goods the route carries at that moment (expected Gravel + Concrete, list 'buys Concrete') and the km depends on the stop before, so it never matched. `PARSE.sameBuyer` now compares the name and the goods both sides list (at least one, all at the same price); 9 sites share the name Mettmann, the price tells them apart.
 
