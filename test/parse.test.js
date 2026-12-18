@@ -962,3 +962,15 @@ test('a warehouse panel has no recipe', () => {
   const b = PARSE.building('Warehouse 1\nWarehouse level 1\n0 of 60 pallets\n0 of 40 t\nUpkeep €60.00/day');
   assert.ok(!b || !b.recipe || !b.recipe.outputs.length);
 });
+
+test('diag row formatter keeps the end of the HTML and the text of a stop row without price lines', () => {
+  const html = '<div class="a" id="x"><span aria-hidden="true">2</span><svg viewBox="0 0 1 1"><path d="M0"></path></svg><button aria-expanded="true">WSVD</button></div>' + '<p>filler</p>'.repeat(200) + '<label>Sell for</label><select><option>All goods that apply here</option></select>';
+  const d = PARSE.diagRow(html, '2\nWSVD\nSell\nSell for\nAll goods that apply here');
+  assert.strictEqual(d.text, '2 WSVD Sell Sell for All goods that apply here');
+  assert.ok(d.html.length <= 700 && d.html.endsWith('</select>'), 'the HTML kept is the END of the row');
+  assert.ok(!/class=|id=|<svg|<path/.test(d.html), 'noise attributes and icons are dropped');
+  const long = PARSE.diagRow('', 'word '.repeat(400));
+  assert.ok(long.text.length <= 610 && long.text.includes(' ... '), 'long text keeps head and end');
+  assert.deepStrictEqual(PARSE.diagRow(null, null), { text: '', html: '' });
+  assert.strictEqual(PARSE.sellPrice(d.text.replace(/ /g, '\n'), 'Logs'), null, 'the logged text of a row without lines gives no price');
+});

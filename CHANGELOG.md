@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.20
+- Routes diag: the Dec 18 20:35 diag line (Route 40) was cut after 900 characters of HTML, before any price line. It now logs the stop row's text (`text0`, head and end), the END of its cleaned HTML (`tail`, last 700 characters) and `PARSE.diagRow` builds both. After that it waits once more up to 1.5 s for price lines and logs `late=prices after +1.5 s {...}` or `late=none after +1.5 s` (`text1` is the row text after the wait). Prices that show up in that extra wait are used. Only runs when a route's buyer lines are missing even after the fresh editor.
+
 ## 0.34.19
 - Routes: when buyer price lines are missing even after a fresh editor, a 'diag' journal line records the stop row's HTML, its expanded state and the page visibility, to find the cause (by hand the lines always show within 0.3 s).
 

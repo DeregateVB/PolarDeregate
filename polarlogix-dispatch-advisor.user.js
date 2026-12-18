@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.19
+// @version      0.34.20
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.19'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.20'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -476,6 +476,14 @@
   PARSE.sellPrice = function (text, good) {
     const L = lines(text), i = L.indexOf(good), m = i >= 0 && String(L[i + 1]).match(/^€([\d,]+(?:\.\d+)?) for 1 .*demand today \D*([\d.]+)%/);
     return m ? { price: +m[1].replace(/,/g, ''), demand: +m[2] } : null;
+  };
+  // journal text for a stop row without price lines (v0.34.20): the row's text (head and end if long) and the END of its cleaned HTML, where the price lines would be
+  PARSE.diagRow = function (html, text, htmlMax = 700, textMax = 600) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim(), half = Math.floor(textMax / 2);
+    return {
+      text: t.length > textMax ? t.slice(0, half) + ' ... ' + t.slice(-half) : t,
+      html: String(html || '').replace(/ (class|style|id|data-[a-z-]+)="[^"]*"/g, '').replace(/<(svg|path)[^>]*>[^<]*(<\/\1>)?/g, '').replace(/\s+/g, ' ').slice(-htmlMax),
+    };
   };
   // EUR a day this route earns with a buyer: what it can move (production or vehicles, the smaller) minus driving
   function worth(buyer, lap, vehicles, unit, perHour, size = CARGO[unit].size) {
@@ -2510,7 +2518,12 @@
             await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
             await waitFor(() => goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 4000); readPrices();
             log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then'));
-            if (!Object.keys(prices).length) { const hd = row() && row().querySelector('button[aria-expanded]'); log('Routes: diag ' + label + ': expanded=' + (hd && hd.getAttribute('aria-expanded')) + ', visible=' + document.visibilityState + ', rows=' + stopRows().length + ', html=' + (row() ? row().innerHTML.replace(/ (class|style|id|data-[a-z-]+)="[^"]*"/g, '').replace(/<(svg|path)[^>]*>[^<]*(<\/\1>)?/g, '').slice(0, 900) : 'no row')); }
+            if (!Object.keys(prices).length) {   // v0.34.20: the old diag cut the HTML after 900 characters, before any price line: log the row's text and the END of its HTML, then look once more after 1.5 s
+              const snap = () => row() ? PARSE.diagRow(row().innerHTML, row().innerText) : null, first = snap();
+              await waitFor(() => row() && goods.some(g => PARSE.sellPrice(row().innerText, g.good)), 1500); readPrices();
+              const hd = row() && row().querySelector('button[aria-expanded]'), later = snap();
+              log('Routes: diag ' + label + ': expanded=' + (hd && hd.getAttribute('aria-expanded')) + ', visible=' + document.visibilityState + ', rows=' + stopRows().length + ', goods=' + goods.map(g => g.good).join('/') + ', late=' + (Object.keys(prices).length ? 'prices after +1.5 s ' + JSON.stringify(prices) : 'none after +1.5 s') + ', text0=' + (first ? first.text : 'no row') + ' | text1=' + (later ? later.text : 'no row') + ' | tail=' + (later ? later.html : 'no row'));
+            }
           }
           // the game sometimes shows no price lines at all (Dec 18, routes 17, 19, 39, 40): fall back to the last price read for this route, at most 12 h old
           const seenPrices = load('seenPrices', {}), key = route.number + '|' + job.stops[last].name;
