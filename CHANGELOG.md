@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.16
+- Rigs: after buying, the script first gives the game 2.5 s to couple the trailer itself (it does, on purchase) and re-reads the depot before calling a coupling failed; a bought Schwerzug #111 had ended the pass with 'trailer was not coupled' although it was coupled.
+
 ## 0.34.15
 - Routes: a half-rendered editor (missing truck tick box or action switch) no longer ends the whole pass with "Cannot read properties of undefined (reading 'checked')": ticking and setting a stop wait for the box, and a TypeError inside one building is reported for that building and the pass goes on (Unsafe still stops everything).
 

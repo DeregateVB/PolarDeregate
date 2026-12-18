@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.15
+// @version      0.34.16
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.15'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.16'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2734,7 +2734,9 @@
     let done = 0;
     for (let k = 0; k < 4; k++) {
       await openDepot(depotN);
-      const rows = () => [...panel().querySelectorAll('li')].filter(li => /No trailer/.test(li.innerText)), row = rows()[0];
+      const rows = () => [...panel().querySelectorAll('li')].filter(li => /No trailer/.test(li.innerText));
+      await waitFor(() => !rows().length, 2500);   // the game couples the trailer itself on purchase (seen Dec 18: Schwerzug #110, #111): give it a moment before doing it by hand
+      const row = rows()[0];
       if (!row) return done;
       const rig = Object.values(RIGS).find(r => r.trailer && row.innerText.includes(r.tractor));
       if (!rig) return done;
@@ -2745,7 +2747,7 @@
       const i = trailerOption(opts().map(txt), rig.size);
       need(i >= 0, 'no free ' + rig.trailer + ' to couple');
       need(await click(() => opts()[i]), 'cannot pick the trailer');
-      need(await waitFor(() => rows().length < n0, 10000), 'trailer was not coupled');
+      if (!await waitFor(() => rows().length < n0, 10000)) { await openDepot(depotN); need(rows().length < n0, 'trailer was not coupled'); }
       done++;
     }
     return done;
