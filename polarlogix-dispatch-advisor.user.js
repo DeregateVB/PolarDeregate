@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.40.1
+// @version      0.41.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.40.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.41.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1087,7 +1087,7 @@
     });
   }
   // ---------------- journal (pure): what happened while nobody was looking. Kept in the browser, the panel only holds 12 lines
-  const JOURNAL = { max: 500, looks: 1000, quiet: /^(Jobs: (checking|follow-up\?|no follow-up|All trucks|\d+ truck)|Going to|Paused|Recurring: checking|Advisor: checking)/ };
+  const JOURNAL = { max: 500, looks: 1000, quiet: /^(Jobs: (checking|follow-up\?|no follow-up|All trucks|\d+ truck)|Going to|Paused|Recurring: checking|Advisor: checking|Gate:)/ };
   function addEvent(list, t, msg, extra) {
     const last = list[list.length - 1];
     if (!extra && last && last.msg === msg) return list;
@@ -1520,6 +1520,11 @@
     return { key: b.key, movable, routed, pts, partners: pts.length, km: Math.round(km), bestKm: Math.round(bestKm), best, mean, worth, move: worth(best) };
   }
 
+  // ---------------- v0.41.0, pure: memory that survives reloads
+  // a saved due time counts only while it is still ahead and plausible
+  const restoreDue = (saved, now) => saved > now && saved - now < 864e5 ? saved : 0;
+  const addAction = (list, a, max = 400) => (list || []).concat([a]).slice(-max);
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1633,7 +1638,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2432,7 +2437,7 @@
   // the game's Routes list shows only the newest routes after any change until the page is reloaded (seen Dec 17: it made the script create duplicates)
   async function freshPage() {
     log('Recurring: reloading the game so the route list is complete');
-    await closeEditor(); await nap(1500); location.reload(); await new Promise(() => {});
+    await closeEditor(); await nap(1500); keepDue(); location.reload(); await new Promise(() => {});
   }
   async function nightPass(dry) {
     await toContracts();
@@ -2553,7 +2558,7 @@
   }
 
   // ---------------------------------------------------------------- bus line
-  let busNote = '', busWarn = '', busAt = 0;
+  let busNote = '', busWarn = '', busAt = restoreDue(load('due', {}).bus, Date.now());
   const lineForm = () => { const p = panel(); if (!p) return null; const b = [...p.querySelectorAll('button[type=submit]')].find(x => /^(Save|Create) line$/.test(txt(x))); return b ? b.closest('form') : null; };
   const lineRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => /(^|\n)Line \d+(\n|$)/.test(li.innerText)); };
   const lineRow = n => lineRows().find(li => { const l = PARSE.line(li.innerText); return l && l.number === n; });
@@ -3184,7 +3189,7 @@
       catch (e) { if (!(e instanceof Abort)) throw e; log('Director: Route ' + t.repair.route + ' not repaired: ' + e.message); }
     }
   }
-  let goodsNote = '', goodsWarn = '', goodsAt = 0;
+  let goodsNote = '', goodsWarn = '', goodsAt = restoreDue(load('due', {}).goods, Date.now());
   const stopRows = () => [...form().querySelectorAll('li')].filter(li => [...li.querySelectorAll('button')].some(b => /^Remove stop/.test(b.getAttribute('aria-label') || txt(b))));
   const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
   // v0.34.23: the lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07), so a read right after an edit
@@ -3578,6 +3583,7 @@
         await setInterval_(every);
         await submitLine();
         log('Director: bus #' + s.bus + ' now runs line ' + s.line + ' (every ' + every + ' min)');
+        recordAct('assign', 'bus #' + s.bus + ' to line ' + s.line);
       } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: bus #' + s.bus + ' not assigned: ' + e.message); }
       finally { await closeLine(); }
     }
@@ -3603,6 +3609,7 @@
         if (a.kind === 'vehicle') { await buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot); log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }
         else log('Director: ' + await upgradeDepot(a));
         save('capital', today().concat([[Date.now(), a.cost]]));
+        recordAct(a.kind, (a.model ? a.model + ' for ' : 'level ' + a.level + ' of ') + a.depot, a.cost);
       } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + a.depot + ': ' + e.message); }
       finally { await toMap(); }
     }
@@ -3686,7 +3693,8 @@
         }
         log('Director: ' + done);
         if (/refused/.test(done) && Date.now() - since < PLACE.waitMin * 60000) return;   // the lap is still running: next pass
-        finish(!/ moved: /.test(done));
+        if (/ moved: /.test(done)) recordAct('move', done);
+        finish(true);   // moved or impossible: never again, whatever an old snapshot still says
       } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + b.key + ' not moved: ' + e.message); if (Date.now() - since > PLACE.waitMin * 60000) finish(true); }
       finally { await toMap(); }
       return;
@@ -3952,7 +3960,12 @@
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
-  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false, capitalAsked = false, capitalAt = 0;
+  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false, capitalAsked = false, capitalAt = load('due', {}).capital || 0;
+  // called before every reload, and when the page goes away for any other reason
+  const keepDue = () => save('due', { bus: busAt, goods: goodsAt, capital: capitalAt });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', keepDue);
+  // every economic action the Director takes, so that it can later be checked against what it earned
+  const recordAct = (kind, what, costEur) => save('actions', addAction(load('actions', []), { t: Date.now(), kind, what, costEur: costEur || 0 }));
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
@@ -4029,7 +4042,7 @@
     if (paused) return;
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
-    if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); await investCapital(); if (!await goHome()) return; }
+    if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); keepDue(); await investCapital(); if (!await goHome()) return; }
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
@@ -4238,6 +4251,7 @@
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
     // what happened in the last hours: totals, problems and the saved log (read only)
     journal: hours => ({ summary: journal(hours), log: load('journal', []) }),
+    actions: () => load('actions', []),
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing

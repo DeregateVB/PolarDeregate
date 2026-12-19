@@ -98,6 +98,7 @@ score = profit / (delivery minutes x trucks). Highest first; any job with profit
 - Stop limit comes from bus depots. Next bus depot: company level 15.
 
 ## Finance
+- Dec 19: `/play/fleet` has a table per vehicle (also tabs Depots, Warehouses, Routes, Stops, Production, Contracts, Trip log; 7 days / 30 days / all time): revenue, penalties, costs, profit, profit/km, loaded and empty km, utilization, investments. Moving a building (seen live, Farm 5): refused while a truck is still on the deleted route's lap, accepted minutes later; the window ends 48 h after construction finishes.
 - Loans (Bank): 1.5 % interest PER DAY (fixed at the day taken), limit = EUR 5,000 + 50 % of company value; repay any part anytime. ~EUR 80,000 open on Dec 12 = ~EUR 1,200/day interest.
 - Coins only from achievements and the advent calendar; rerolling offers costs coins - don't use.
 

@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Details live in `docs/director.md`.
+Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; next: route list from the snapshot (ends the reload after every night route). Keep it short: status, standing decisions, next slice. Details live in `docs/director.md`.
 
 ## Slices
 | Slice | Status | Commit |

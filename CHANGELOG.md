@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+- Operations memory: Director timers survive reloads, economic actions are recorded (__plaAdvisor.actions()), Gate lines no longer fill the journal, a building is never moved twice.
+- docs/director-assessment.md: system assessment and roadmap.
+
 ## 0.40.1
 - The Director moves a misplaced building itself while the game allows it (one at a time, only when it has at most one short route: that route is deleted and the goods planner builds it again). Move cost cap EUR 10,000.
 - The move window counts from the end of construction (+48 h).

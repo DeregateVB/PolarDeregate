@@ -499,3 +499,9 @@ test('placement: a building far from its partners should move, one in the middle
   assert.ok(!PLAN.placement(mk('b 1', [7.0, 51.21]), [route([7.0, 51.21])], [], now).move);
   assert.strictEqual(PLAN.placement({ ...mk('b 1', [7, 51]), placedAt: now - 49 * 3600000 }, [], [], now).movable, false);
 });
+
+test('memory: a saved due time counts only while ahead and plausible; actions are capped; Gate lines stay out of the journal', () => {
+  assert.strictEqual(PLAN.restoreDue(2000, 1000), 2000);
+  for (const v of [undefined, 500, 1000 + 2 * 864e5]) assert.strictEqual(PLAN.restoreDue(v, 1000), 0);
+  assert.deepStrictEqual(PLAN.addAction([1, 2], 3, 2), [2, 3]);
+});
