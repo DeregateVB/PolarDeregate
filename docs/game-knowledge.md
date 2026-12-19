@@ -378,3 +378,4 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - Vehicle page "Use" is a radio group: All trips / Part of the day / Reserved. A reserved vehicle takes no contracts or recurring contracts, but still drives routes.
 - A trailer can be sold once uncoupled; the unused box trailer sold for its full EUR 5,500.
 - Several night routes for one contract book the same trucks and show departure conflicts.
+- A route refuses the same place twice in a row; two collect stops with a site between them let a truck load one good first (route 67: sand, plant 3, gravel, plant 2, plant 3, sell). Each stop can be limited to chosen goods. A newly added stop has both Supply and Collect ticked.

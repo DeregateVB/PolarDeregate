@@ -21,6 +21,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.38.3 pacing, purchase ranking; live Dec 19 19:15: 15.5 % refused over 5.5 min (3.6 % in the 10 min before), pacing did not help; remaining refusals: tutorial, lessons (every page load), route vehicles | done, on main | a1d5ca8 |
 | Fleet (Dec 19 19:10): 8 reserved trucks on no route released ("Use" is a radio group: All trips / Part of the day / Reserved); sold #11 (5,346), #30 (9,466.80), #14 (5,781); bought 1 heavy rig, 2 semi rigs, 7 Cityliner; freight slots full | done | - |
 | v0.38.4 editor reuse, duplicate night routes; live Dec 19 19:27-19:43: 0 % refused in the first 4.4 min, 8.0 % over 15.7 min while 12 routes were created; night warnings empty; routes set for Farm 5, Forestry 3 and 4, Quarry 5 | done, on main | 75db938 |
+| Dec 19 19:50 by hand: routes 67 and 73 changed for sand (concrete plant 3); #85 sold 7,042.50, semi #148 bought 14,500; Depot 7: buy 2 Cityliner when level 3 is done (~21:35) | done / pending 21:41 | - |
 | next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
