@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.35
+- Bus: 24 of 79 stops were on no line (read live Dec 19 12:30: lines 2, 3, 4 hold 55 stops), so they earned nothing. `planLines` left such stops alone with more than one depot ("being collected for another line") unless `near` joined them within 2.5 km, and lines 2 and 3 are at the 20-stop limit. Now four or more stops that no line took get a new PLA line (up to 20 stops, same creation path as before: ordered, round trip, interval, buses), as long as there is a bus to run on. Fewer than four stay loose.
+- Tests: `planLines` with a second depot creates a line for 4+ loose stops, none for 3.
+
 ## 0.34.34
 - Bus: the bus button works again. Since Dec 19 09:40 every bus pass ended with 'bus buildings not readable' and no line was checked. Cause (read live 12:20): the game now folds the stop list behind a heading button 'Your bus stops 79' (`aria-expanded="false"`); the names and the '79 of 170 bus stops' line (what `PARSE.busBuildings` reads) only exist once it is open. `busBuildings()` now opens the fold when it is closed (`panelButton(/^Your bus stops\b/)`, then waits for the 'N of M bus stops' line); an open list is left as it is. `PARSE.busBuildings` and `forbidden()` are unchanged.
 - Tests: `PARSE.busBuildings` on the folded text (null) and on the opened text (79 stops), source guard for the fold handling in `busBuildings`.

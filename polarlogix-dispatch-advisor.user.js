@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.34
+// @version      0.34.35
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.34'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.35'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -407,6 +407,12 @@
       if (k && !k.stops.includes(s) && k.stops.length < BUS.maxStops) k.stops.push(s);
     }
     if (!keep.length) return { keep, pause, create: loose.length >= 2 ? loose : null };
+    // Dec 19 2026: with a second depot, stops no line could take (none within joinKm, or the line is full) stayed on no line for ever
+    // and earned nothing (24 of 79). Four or more of them now get a line of their own.
+    if (depots > 1) {
+      const rest = stops.filter(x => !keep.some(k => k.stops.includes(x)));
+      if (rest.length >= 4 && keep.length < Math.max(1, buses)) return { keep, pause, create: rest.slice(0, BUS.maxStops) };
+    }
     for (const s of loose) if (!keep[0].stops.includes(s) && keep[0].stops.length < BUS.maxStops) keep[0].stops.push(s);
     return { keep, pause, create: null };
   }

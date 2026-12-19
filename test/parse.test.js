@@ -974,3 +974,11 @@ test('diag row formatter keeps the end of the HTML and the text of a stop row wi
   assert.deepStrictEqual(PARSE.diagRow(null, null), { text: '', html: '' });
   assert.strictEqual(PARSE.sellPrice(d.text.replace(/ /g, '\n'), 'Logs'), null, 'the logged text of a row without lines gives no price');
 });
+
+test('planLines (0.34.35): with two depots, 4+ stops on no line get a new line, 3 stay loose', () => {
+  const l = (number, stops) => ({ number, name: 'PLA', paused: false, stops });
+  const four = PLAN.planLines([l(1, ['A', 'B'])], ['A', 'B', 'C', 'D', 'E', 'F'], 5, 2);
+  assert.deepStrictEqual(four.create, ['C', 'D', 'E', 'F']);
+  const three = PLAN.planLines([l(1, ['A', 'B'])], ['A', 'B', 'C', 'D', 'E'], 5, 2);
+  assert.strictEqual(three.create, null);
+});
