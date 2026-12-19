@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.29
+- Routes: the first read of a present buyer's price lines in `fixRoute` waits `ROUTING.priceWaitMs` (1.5 s, was 3 s) before the editor is reopened, through the new `priceWait(row, limit)` (ms until the lines showed, -1 = none). By hand the lines show 28-169 ms after the stop opens (Dec 19, Routes 29 and 37, 4 of 4 tries, all three lines at once), and lines that are missing never came later in the same editor (Dec 18), so the rest of the 3 s was dead time on every affected route. The `seenPrices` fallback (12 h) and the single editor reopen are unchanged.
+- The journal line 'price lines came back only after reopening the editor' now ends with `PARSE.waitDiag`: `[first read N ms | no lines in 1500 ms, fresh editor N ms | no lines]`, so the next pass shows what the first read really took (cause of the missed first read is still unknown: not reproducible by hand).
+- Tests: `priceWait` against a fake clock (lines at 300 ms, never, never beyond the limit), `PARSE.waitDiag`, `ROUTING.priceWaitMs`, and a source guard that `fixRoute` uses it for the first read and keeps the single reopen.
+
 ## 0.34.28
 - Routes: `PARSE.listDone` waits up to 6 s (was 2 s) on a buyer list that holds no priced entry; `pickStop`'s 8 s cap still ends it. Live Dec 18 22:58: Quarry 1 'stop not offered … list 52' (pickups, drop-offs and the Sawmills only, no priced buyer yet).
 

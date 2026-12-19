@@ -272,3 +272,40 @@ test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced bu
   assert.match(never.r, /stop not offered: Construction site near Mettmann \[list 52/);
   assert.ok(never.waited >= 5900 && never.waited <= 8200, 'gave up after the 6 s window (' + never.waited + ' ms)');
 });
+
+test('priceWait: ms until the price lines show, -1 when they never do, and never longer than the limit (v0.34.29)', async () => {
+  const code = [cut('async function waitFor(fn, timeout = 20000) {'), cut('async function priceWait(row, limit) {'), '({ priceWait })'].join('\n');
+  const run = async (appearAt, limit) => {
+    let clock = 0;
+    const text = fs.readFileSync(path.join(root, 'fixtures', 'sell-stop.txt'), 'utf8');
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 50; }, S: { pollMs: 50 }, PARSE,
+    });
+    const env = vm.runInContext(code, ctx), row = () => ({ innerText: clock >= appearAt ? text : 'Construction site near Velbert Sell' });
+    const ms = await env.priceWait(row, limit);
+    return { ms, clock };
+  };
+  assert.strictEqual((await run(0, 1500)).ms, 0, 'lines there at once');
+  const late = await run(300, 1500);
+  assert.ok(late.ms >= 300 && late.ms < 400, 'lines at 300 ms are reported at about 300 ms, got ' + late.ms);
+  const never = await run(1e9, 1500);
+  assert.strictEqual(never.ms, -1);
+  assert.ok(never.clock >= 1500 && never.clock <= 1600, 'a missing row ends at the limit, not later: ' + never.clock);
+  const missingRow = await (async () => {
+    let clock = 0;
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 50; }, S: { pollMs: 50 }, PARSE });
+    return vm.runInContext(code, ctx).priceWait(() => undefined, 1500);
+  })();
+  assert.strictEqual(missingRow, -1, 'a stop row that is not there yet is a miss, not a TypeError');
+});
+
+test('PARSE.waitDiag and the first-read limit of fixRoute (v0.34.29)', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  assert.strictEqual(PLAN.ROUTING.priceWaitMs, 1500);
+  assert.strictEqual(PARSE.waitDiag(-1, 1500, 180), ' [first read no lines in 1500 ms, fresh editor 180 ms]');
+  assert.strictEqual(PARSE.waitDiag(900, 1500, -1), ' [first read 900 ms, fresh editor no lines]');
+  const fix = src.slice(src.indexOf('async function fixRoute(job, dry) {'), src.indexOf('async function fixLoop'));
+  assert.ok(fix.includes('priceWait(row, ROUTING.priceWaitMs)'), 'the first read uses ROUTING.priceWaitMs');
+  assert.strictEqual((fix.match(/await closeEditor\(\); await nap\(800\); await openEditor\(route\.number\)/g) || []).length, 1, 'one editor reopen for missing price lines');
+  assert.ok(fix.includes('PARSE.waitDiag(firstWait, ROUTING.priceWaitMs, freshWait)'), 'the reopen line says how long the first read took');
+  assert.ok(!/waitFor\(\(\) => Object\.keys\(PARSE\.sellPrices\(row\(\)\.innerText\)\)\.length, 3000\)/.test(fix), 'the 3 s first wait is gone');
+});
