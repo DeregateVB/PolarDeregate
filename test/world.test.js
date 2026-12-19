@@ -123,3 +123,44 @@ test('version drift: package.json, README and docs/features.md name the script v
   assert.ok(fs.readFileSync(path.join(root, 'docs', 'features.md'), 'utf8').includes('Current version: ' + v + '.'));
   assert.ok(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8').startsWith('# Changelog\n\n## ' + v + '\n'));
 });
+
+// ---------------------------------------------------------------- v0.35.1: the global Gate (pure part and wiring)
+test('PARSE.gateWait: burst as calmWait, own page-change budget per minute, longer wait wins, capped', () => {
+  const { PARSE, PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  const G = PLAN.GATE, now = 1e6, last = n => Array.from({ length: n }, (_, i) => now - i * 100);
+  assert.deepStrictEqual(PARSE.gateWait([], [], now, G), { ms: 0, why: '' });
+  assert.deepStrictEqual(PARSE.gateWait(undefined, undefined, now, G), { ms: 0, why: '' });
+  assert.deepStrictEqual(PARSE.gateWait(last(5).map(t => t - 500), [], now, G), { ms: PARSE.calmWait(last(5).map(t => t - 500), now, G.burst), why: 'burst' }, 'same wait as calm() gave');
+  const navs = n => Array.from({ length: n }, (_, i) => now - 50000 + i * 100);   // oldest 50 s ago
+  assert.deepStrictEqual(PARSE.gateWait([], navs(29), now, G), { ms: 0, why: '' }, 'below the budget');
+  assert.deepStrictEqual(PARSE.gateWait([], navs(30), now, G), { ms: 8000, why: 'budget' }, 'budget: oldest leaves the window in 10 s, capped at 8 s');
+  assert.deepStrictEqual(PARSE.gateWait([], navs(30).map(t => t - 5000), now, G), { ms: 5000, why: 'budget' }, 'oldest leaves in 5 s');
+  assert.strictEqual(PARSE.gateWait([], navs(30).map(t => t - 11000), now, G).ms, 0, 'all older than the minute');
+  assert.strictEqual(PARSE.gateWait([], [now + 5000, now + 5100, now + 5200], now, { ...G, nav: { ...G.nav, max: 3 } }).ms, 0, 'future entries ignored');
+  const both = PARSE.gateWait(last(5), navs(30).map(t => t - 5000), now, G);   // burst 2000 ms, budget 5000 ms
+  assert.deepStrictEqual(both, { ms: 5000, why: 'budget' });
+});
+test('PARSE.gateStats / gateLine / loadLine: counts per hour and minute, readable journal lines', () => {
+  const { PARSE } = require('../polarlogix-dispatch-advisor.user.js');
+  const now = 1e7, st = PARSE.gateStats([now - 10, now - 30000, now - 2e6, now - 4e6], [now - 5, now - 7e4], [now - 1, now - 2, now - 3], now);
+  assert.deepStrictEqual(st, { hits429Hour: 3, hits429Min: 2, navsHour: 2, navsMin: 1, clicksHour: 3 });
+  const line = PARSE.gateLine(st, { ms: 12500, waits: 4, burst: 3, budget: 1, sinceMin: 30 }, { depots: { ageSec: 40, everySec: null }, routes: null });
+  assert.ok(line.startsWith('Gate: 429 answers 3/h (2 last minute), own page changes 2/h (1 last minute), own clicks 3/h; held back 12.5 s in 4 waits (burst 3, budget 1) in 30 min; depots loaded 40 s ago, routes not loaded yet'), line);
+  assert.ok(line.length < 600, 'fits the journal line limit');
+  assert.strictEqual(PARSE.loadLine('depots', 74, ['Buildings', 'Depot 4'], 2), 'Gate: /api/depots loaded, 74 s after the last; own clicks just before: Buildings | Depot 4 (2 own page changes)');
+  assert.strictEqual(PARSE.loadLine('routes', null, [], 0), 'Gate: /api/routes loaded (first load seen); no own click in the last seconds (0 own page changes)');
+});
+test('v0.35.1 source guards: gate() before every own page change, calm() is a wrapper, guards untouched', () => {
+  const fs = require('fs'), src = fs.readFileSync(require('path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const cut = head => { const i = src.indexOf(head); assert.ok(i > 0, head); const j = src.indexOf('\n  }\n', i); return src.slice(i, j + 4); };
+  assert.ok(/async function goTab\(re, ready\)[\s\S]*?await gate\('a tab'\)/.test(cut('async function goTab(re, ready) {')));
+  assert.ok(cut('async function openEditor(number) {').includes('await calm();'));
+  assert.ok(cut('async function openLineEditor(find) {').includes("await gate('the line editor')"));
+  assert.ok(cut('async function openDepot(n) {').includes("await gate('depot ' + n)"));
+  assert.strictEqual((src.match(/await gate\('the Buildings list'\)/g) || []).length, 2);
+  assert.ok(src.includes("await gate('the map')") && src.includes("await gate('the depot filter')"));
+  assert.ok(src.includes('async function calm() { return gate(\'the route editor\'); }'));
+  assert.ok(src.includes('gateReport();') && src.includes('loadWatch(wk)'));
+  assert.strictEqual((src.match(/nativeFetch/g) || []).length, 2, 'no new request');
+  assert.ok(/const forbidden = t => \/\^\\s\*\(Terminate\|Sell\|Buy\|Upgrade/.test(src));
+});

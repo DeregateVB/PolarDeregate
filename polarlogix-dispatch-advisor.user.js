@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.0
+// @version      0.35.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1152,6 +1152,38 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
+  // ---------------- global gate (v0.35.1, pure and unit-tested): one place that says how long to hold back before the script changes the page
+  // GATE describes every pacing limit: the 429 burst (what calm() used since v0.34.31), the burst-aware end of a stop list (v0.34.32, used by pickStop) and a budget of own page changes per minute.
+  // The numbers of the first two stay in ROUTING (pinned by tests); `nav.max` is a first guess (30 a minute: a pass that is not rate-limited never reaches it) to be tuned from the journal's 'Gate:' lines.
+  const GATE = {
+    burst: { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, quietMs: ROUTING.calmQuietMs, maxMs: ROUTING.calmMaxMs },
+    list: { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, burstHoldMs: ROUTING.listBurstHoldMs, burstCapMs: ROUTING.listBurstCapMs },
+    nav: { windowMs: 60000, max: 30, maxMs: 8000 },
+    maxTotalMs: 8000,      // one gate() never holds back longer than this, whatever the reason
+    reportMin: 15,         // a 'Gate:' line in the journal this often while a button is on
+    loadLookMs: 6000,      // own clicks this long before a /api/depots or /api/routes load are named in the journal
+  };
+  // how long to hold back before the next page change: { ms, why }. why = 'burst' (the game answers 429), 'budget' (too many own page changes in the last minute) or '' (go ahead).
+  // hits = times of the 429 answers, navs = times of the script's own page changes; the longer of the two waits wins; the budget wait ends when the oldest change leaves the window
+  PARSE.gateWait = function (hits, navs, now, o) {
+    const burst = PARSE.calmWait(hits, now, o.burst);
+    const recent = (navs || []).filter(t => now - t >= 0 && now - t < o.nav.windowMs);
+    const budget = recent.length >= o.nav.max ? Math.min(o.nav.maxMs, Math.max(0, Math.min.apply(null, recent) + o.nav.windowMs - now)) : 0;
+    return budget > burst ? { ms: budget, why: 'budget' } : { ms: burst, why: burst > 0 ? 'burst' : '' };
+  };
+  // counts for the journal: 429 answers and own page changes and clicks in the last minute and hour
+  PARSE.gateStats = function (hits, navs, clicks, now) {
+    const within = (list, ms) => (list || []).filter(t => now - t >= 0 && now - t <= ms).length;
+    return { hits429Hour: within(hits, 36e5), hits429Min: within(hits, 6e4), navsHour: within(navs, 36e5), navsMin: within(navs, 6e4), clicksHour: within(clicks, 36e5) };
+  };
+  // the periodic journal line; t = { ms, waits, burst, budget, sinceMin }, ages = PLAN.worldAges (depots and routes: when the page last loaded them and how often)
+  PARSE.gateLine = function (st, t, ages) {
+    const age = k => !ages || !ages[k] ? k + ' not loaded yet' : k + ' loaded ' + ages[k].ageSec + ' s ago' + (ages[k].everySec !== null ? ' (every ' + ages[k].everySec + ' s)' : '');
+    return 'Gate: 429 answers ' + st.hits429Hour + '/h (' + st.hits429Min + ' last minute), own page changes ' + st.navsHour + '/h (' + st.navsMin + ' last minute), own clicks ' + st.clicksHour + '/h; held back ' + (t.ms / 1000).toFixed(1) + ' s in ' + t.waits + ' waits (burst ' + t.burst + ', budget ' + t.budget + ') in ' + t.sinceMin + ' min; ' + age('depots') + ', ' + age('routes');
+  };
+  // what to write when the page loaded /api/depots or /api/routes by itself or because of us: how long after the last load, and which own clicks came just before
+  PARSE.loadLine = (kind, gapSec, own, navs) => 'Gate: /api/' + kind + ' loaded' + (gapSec === null ? ' (first load seen)' : ', ' + gapSec + ' s after the last') + (own.length ? '; own clicks just before: ' + own.join(' | ') : '; no own click in the last seconds') + ' (' + navs + ' own page change' + (navs === 1 ? '' : 's') + ')';
+
   // ---------------- world snapshot (v0.35.0, pure and unit-tested; read only): what the page itself loads from /api/, kept with its age
   // Measured passively on the map page, Dec 19 2026 (docs/director.md): company every 2-20 s, production-buildings and skill-points together every 1-105 s, stops every 60 s;
   // depots rarely (one reload in 292 s), routes only when the page itself loads. Nothing here makes a request: the fetch hook only reads answers the page asked for.
@@ -1225,7 +1257,7 @@
     for (const k of Object.keys(ages)) if (store[k]) data[k] = store[k].data;
     return { ages, data };
   };
-  const PLAN = { WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1373,6 +1405,12 @@
   // Opening an offer makes the game ask its server which vehicles can take it. That answer is read as it passes:
   // no request of our own, nothing of the request is looked at.
   const replies = [];
+  // v0.35.1: when the page loads /api/depots or /api/routes: how long after the last load and which own clicks came just before (the journal's 'Gate:' lines show what triggers a refresh)
+  function loadWatch(kind) {
+    const w = world[kind], n = w.loads.length, now = w.at;
+    const own = clickLog.filter(c => now - c.t >= -500 && now - c.t <= GATE.loadLookMs).map(c => c.text.slice(0, 28));
+    log(PARSE.loadLine(kind, n > 1 ? Math.round((w.loads[n - 1] - w.loads[n - 2]) / 1000) : null, own, navs.filter(t => now - t >= -500 && now - t <= GATE.loadLookMs).length));
+  }
   const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
@@ -1380,12 +1418,12 @@
   window.fetch = function (...args) {
     const answer = nativeFetch.apply(window, args);
     try {
-      answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 200); } }).catch(() => {});
+      answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 2000); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const d = PARSE.depotsApi(j); if (d) depotSnap = Object.assign(d, { at: Date.now() }); }).catch(() => {});
       // v0.35.0: every answer the page loads for the world snapshot is read as it passes (status 200 only); nothing is requested
       const wk = PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
-      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) worldNote(world, wk, d, Date.now()); }).catch(() => {});
+      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
       if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const info = PARSE.vehicles(j); if (info) { replies.push(Object.assign(info, { at: Date.now() })); replies.splice(0, replies.length - 20); } }).catch(() => {});
     } catch (e) {}
@@ -1677,7 +1715,7 @@
   const tab = re => [...document.querySelectorAll('[role=tab]')].find(b => re.test(txt(b)));
   async function goTab(re, ready) {
     const t = need(tab(re), 'tab not found');
-    if (t.getAttribute('aria-selected') !== 'true') need(await click(() => tab(re), false), 'tab not clickable');
+    if (t.getAttribute('aria-selected') !== 'true') { await gate('a tab'); need(await click(() => tab(re), false), 'tab not clickable'); }
     need(await waitFor(ready), 'tab did not load');
     await nap(700);
   }
@@ -1749,15 +1787,31 @@
   const form = () => { const p = panel(); if (!p) return null; const save = [...p.querySelectorAll('button[type=submit]')].find(b => /Save route/.test(b.textContent)); return save ? save.closest('form') : null; };
   const inForm = re => { const f = form(); return f && [...f.querySelectorAll('button')].find(b => re.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim())); };
   const field = re => { const f = form(); return f && [...f.querySelectorAll('input')].find(i => re.test(((i.closest('label') || {}).textContent || '').trim())); };
-  // v0.34.31: hold back while the game is rate-limiting us (burst of 429 answers), then go on; returns the ms waited
-  async function calm() {
-    const o = { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, quietMs: ROUTING.calmQuietMs, maxMs: ROUTING.calmMaxMs };
+  // v0.35.1: the Gate. Every own page change (tab, depot, editor, back to the map, depot filter) asks it first: it holds back while the game answers 429 in bursts (what calm() did since
+  // v0.34.31) or when the script itself changed the page more than GATE.nav.max times in the last minute, never longer than GATE.maxTotalMs. Returns the ms waited.
+  const navs = [];   // times of the script's own page changes
+  const gateTotal = { ms: 0, waits: 0, burst: 0, budget: 0, since: Date.now() };
+  let gateReportAt = Date.now();
+  // v0.35.1: a 'Gate:' line in the journal every GATE.reportMin minutes while a button is on (429 answers and own page changes and clicks per hour, time held back, age of depots and routes)
+  function gateReport() {
+    if (!(runDay || runNight || runBus || runGoods) || Date.now() - gateReportAt < GATE.reportMin * 60000) return;
+    log(gateLineNow()); gateReportAt = Date.now();
+  }
+  function gateLineNow() {
+    const now = Date.now(), ages = PLAN.worldAges(world, now);
+    return PARSE.gateLine(PARSE.gateStats(hits429, navs, clickLog.map(c => c.t), now), { ms: gateTotal.ms, waits: gateTotal.waits, burst: gateTotal.burst, budget: gateTotal.budget, sinceMin: Math.round((now - gateTotal.since) / 60000) }, ages);
+  }
+  async function gate(what) {
     const t0 = Date.now();
-    for (let w = PARSE.calmWait(hits429, Date.now(), o); w > 0 && Date.now() - t0 < o.maxMs; w = PARSE.calmWait(hits429, Date.now(), o)) await sleep(Math.min(w, 500));
+    let why = '';
+    for (let w = PARSE.gateWait(hits429, navs, Date.now(), GATE); w.ms > 0 && Date.now() - t0 < GATE.maxTotalMs; w = PARSE.gateWait(hits429, navs, Date.now(), GATE)) { why = why || w.why; await sleep(Math.min(w.ms, 500)); }
+    navs.push(Date.now()); navs.splice(0, navs.length - 200);
     const ms = Date.now() - t0;
-    if (ms >= 500) log('Routes: waited ' + ms + ' ms for the game\'s rate limit (429 answers) to calm down');
+    if (ms > 0) { gateTotal.ms += ms; gateTotal.waits++; if (why) gateTotal[why]++; }
+    if (ms >= 500) log('Gate: waited ' + ms + ' ms before ' + what + ' (' + (why === 'budget' ? 'too many own page changes in a minute' : 'the game\'s rate limit, 429 answers, to calm down') + ')');
     return ms;
   }
+  async function calm() { return gate('the route editor'); }
   async function openEditor(number) {
     need(!form(), 'a route editor is already open');
     await calm();
@@ -2107,7 +2161,7 @@
   const toRoutes = () => goTab(/^ROUTES/i, () => panelButton(/^New line$/));
   const toMap = async () => {
     const back = () => [...document.querySelectorAll('a[href="/play"]')].find(a => /Back to the map/.test(a.textContent));
-    if (back()) { await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await nap(1000); }
+    if (back()) { await gate('the map'); await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await nap(1000); }
   };
   // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus
   async function tickBuses(all) {
@@ -2213,6 +2267,7 @@
     await nap(1500);
   }
   async function openLineEditor(find) {
+    await gate('the line editor');
     need(await click(find, false), 'cannot open the line editor');
     ownForm = true;
     need(await waitFor(lineForm), 'line editor did not open');
@@ -2257,7 +2312,7 @@
     // a building left open stays open across tabs; its "All depots" button leads back to the list
     const listed = () => /bus stops/i.test((panel() || {}).innerText || ''), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
-    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
+    if (!listed()) { await gate('the Buildings list'); need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
     // Dec 19 2026: the game folds the stop list behind a "Your bus stops 79" heading button (aria-expanded=false); the names and the
     // "79 of 170 bus stops" line only exist once it is open. Since then every pass said "bus buildings not readable" (no line was touched).
     const fold = () => panelButton(/^Your bus stops\b/);
@@ -2402,7 +2457,7 @@
   async function buildingsList() {
     const listed = () => /Your depots/i.test((panel() || {}).innerText || '') && !panelButton(/^All (depots|buildings)$/), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
-    if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
+    if (!listed()) { await gate('the Buildings list'); need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
   }
   // each depot's offer slots: open it, read, go back
   async function readDepotOffers(listText) {
@@ -2977,6 +3032,7 @@
   // ---- buying: the only place the script ever spends money on vehicles (user, Dec 16 2026; limits in ROUTING and mayBuy)
   async function openDepot(n) {
     await buildingsList();
+    await gate('depot ' + n);
     need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith('Depot ' + n + ' ·'))), 'cannot open depot ' + n);
     return need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.depotInfo(panel().innerText)), 'depot ' + n + ' not readable');
   }
@@ -3263,7 +3319,7 @@
     await nap(500);
     if (awayPage()) await toMap();
     if (!onContracts() && tab(/^CONTRACTS/i)) { await click(() => tab(/^CONTRACTS/i), false); await waitFor(onContracts, 8000); }
-    if (filtered()) { setValue(depotSelect(), ''); await nap(700); }
+    if (filtered()) { await gate('the depot filter'); setValue(depotSelect(), ''); await nap(700); }
     return atHome();
   }
   // one job if possible; true when a truck was sent out
@@ -3397,6 +3453,7 @@
     for (;;) {
       attach();
       beat();
+      gateReport();
       if ((runDay || runNight || runBus || runGoods || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
@@ -3478,6 +3535,9 @@
     version: VERSION, PARSE,
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
+    // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
+    gate: () => gateLineNow(),
+    gateLog: () => { const l = gateLineNow(); log(l); return l; },
     // the offer log of the last hours: summary and raw entries (read only)
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
     // what happened in the last hours: totals, problems and the saved log (read only)

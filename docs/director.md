@@ -39,3 +39,9 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - v0.35.2 Rig signature (tractor + trailer) and wrong-rig detection (Routes 70/73). v0.35.3 failure classes + `rankDepots` replacing `depotFirst`. v0.35.4 bus exclusion (a bus on one line only).
 - v0.36.x Ledger, planner (Observe mode), timeline wake-ups, `Director.tick()` with a fast lane (jobs) and a slow lane, Auto for rigs and routes.
 - v0.37.x Buses (buy, split, balance), upgrade planner behind the new narrow predicate (v0.37.1), surplus allocator with a daily autonomy cap, legacy toggles retired.
+
+## Gate (v0.35.1, local only until spliced)
+- `PARSE.gateWait(hits, navs, now, GATE)` is the one pacing rule: 429 burst (ROUTING.calm*, same numbers as before) plus a budget of 30 own page changes per minute (first guess), max 8 s per wait. `gate(what)` runs before every own page change (tabs, map, depot filter, Buildings list, depot, line editor, route editor); `calm()` wraps it. The stop-list burst rule (ROUTING.listBurst*) stays in `pickStop` and reads the same 429 list.
+- Journal: `Gate:` line every 15 min while a button is on, and one per `/api/depots` / `/api/routes` load the page makes (gap since the last load, own clicks just before). `__plaAdvisor.gate()` shows the numbers on demand.
+- Live observation (Dec 19, one bounded check allowed by the user) results: see the v0.35.1 handoff.
+
