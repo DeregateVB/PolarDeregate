@@ -305,7 +305,7 @@ test('PARSE.waitDiag and the first-read limit of fixRoute (v0.34.29)', () => {
   assert.strictEqual(PARSE.waitDiag(900, 1500, -1), ' [first read 900 ms, fresh editor no lines]');
   const fix = src.slice(src.indexOf('async function fixRoute(job, dry) {'), src.indexOf('async function fixLoop'));
   assert.ok(fix.includes('priceWait(row, ROUTING.priceWaitMs,'), 'the first read uses ROUTING.priceWaitMs');
-  assert.strictEqual((fix.match(/await closeEditor\(\); await nap\(800\); await openEditor\(route\.number\)/g) || []).length, 1, 'one editor reopen for missing price lines');
+  assert.strictEqual((fix.match(/await closeEditor\(\); await nap\(800\); await calm\(\); await openEditor\(route\.number\)/g) || []).length, 1, 'one editor reopen for missing price lines');
   assert.ok(fix.includes('PARSE.waitDiag(firstWait, ROUTING.priceWaitMs, freshWait)'), 'the reopen line says how long the first read took');
   assert.ok(!/waitFor\(\(\) => Object\.keys\(PARSE\.sellPrices\(row\(\)\.innerText\)\)\.length, 3000\)/.test(fix), 'the 3 s first wait is gone');
 });
@@ -363,4 +363,38 @@ test('fixRoute uses the complete read and PARSE.presentBuyer; ROUTING.priceSettl
   assert.ok(fix.includes('PARSE.presentBuyer(current, list)'), 'the present buyer is found through presentBuyer');
   assert.ok(!fix.includes('list.find(paid)'), 'the old goods-only find is gone');
   assert.ok(/current = \{ name: job\.stops\[last\]\.name, prices, km:/.test(fix), 'the row buyer carries its Ship-panel km');
+});
+
+// ---------------------------------------------------------------- v0.34.31: pacing after a burst of 429 answers
+const CALM = { min: 5, windowMs: 5000, quietMs: 2000, maxMs: 8000 };
+test('PARSE.calmWait: waits only inside a burst, until quiet, never past the cap (v0.34.31)', () => {
+  const now = 100000, burst = (n, last) => Array.from({ length: n }, (_, i) => last - i * 100);
+  assert.strictEqual(PARSE.calmWait([], now, CALM), 0);
+  assert.strictEqual(PARSE.calmWait(undefined, now, CALM), 0);
+  assert.strictEqual(PARSE.calmWait(burst(4, now - 100), now, CALM), 0, 'below the minimum');
+  assert.strictEqual(PARSE.calmWait(burst(5, now - 500), now, CALM), 1500, 'burst, last answer 0.5 s ago: wait until 2 s of quiet');
+  assert.strictEqual(PARSE.calmWait(burst(5, now - 2500), now, CALM), 0, 'already 2.5 s quiet');
+  assert.strictEqual(PARSE.calmWait(burst(5, now - 6000), now, CALM), 0, 'all hits older than the window');
+  assert.strictEqual(PARSE.calmWait(burst(50, now), now, { ...CALM, quietMs: 20000 }), 8000, 'capped');
+  assert.strictEqual(PARSE.calmWait(burst(9, now + 5000), now, CALM), 0, 'hits from the future are ignored');
+});
+test('calm(): returns at once when quiet, holds back during a burst, stops at the cap (v0.34.31)', async () => {
+  const run = async (hits, step = 100) => {
+    let clock = 100000; const logs = [];
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async ms => { clock += Math.max(ms, step); }, log: m => logs.push(m), PARSE, hits429: hits,
+      ROUTING: { calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000 } });
+    const ms = await vm.runInContext(cut('async function calm() {') + '\ncalm()', ctx);
+    return { ms, logs };
+  };
+  assert.deepStrictEqual(await run([]), { ms: 0, logs: [] });
+  const r = await run([99800, 99850, 99900, 99950, 99990]);   // five answers just now
+  assert.ok(r.ms >= 1500 && r.ms <= 2600, 'waits about 2 s, got ' + r.ms);
+  assert.ok(r.logs.length === 1 && /waited \d+ ms/.test(r.logs[0]));
+});
+test('v0.34.31 source guards: 429 noted by the fetch wrapper, calm() before every editor open and reopen, buy guards untouched', () => {
+  assert.ok(/answer\.then\(r => \{ if \(r && r\.status === 429\) \{ hits429\.push\(Date\.now\(\)\)/.test(src));
+  assert.ok(cut('async function openEditor(number) {').includes('await calm();'));
+  assert.ok(/await closeEditor\(\); await nap\(800\); await calm\(\); await openEditor\(route\.number\)/.test(src));
+  assert.ok(/calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000/.test(src));
+  assert.ok(!/retry-after|headers\.get/i.test(src.slice(src.indexOf('const hits429'), src.indexOf('const hits429') + 400)), 'no header is read');
 });

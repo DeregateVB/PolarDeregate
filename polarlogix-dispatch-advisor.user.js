@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.30
+// @version      0.34.31
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.30'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.31'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -514,6 +514,13 @@
   PARSE.skipNoLap = (lap, seenCount, isPresentBuyer) => lap === null && seenCount > 0 && !isPresentBuyer;
   // v0.34.29: how long the price lines took, for the 'came back only after reopening' journal line: ms until they showed, -1 = not within the limit
   PARSE.waitDiag = (first, firstLimit, fresh) => ' [first read ' + (first < 0 ? 'no lines in ' + firstLimit + ' ms' : first + ' ms') + ', fresh editor ' + (fresh < 0 ? 'no lines' : fresh + ' ms') + ']';
+  // v0.34.31: pacing after a burst of HTTP 429 answers (the game rate-limits: Dec 19 09:43 and 10:04 passes, 100-300 answers a minute, the missed price reads fall in those minutes).
+  // hits = times of the 429 answers the page got; returns how many ms to hold back before the next editor open: 0 while fewer than min answers came within windowMs, else until quietMs have passed since the last one, never more than maxMs
+  PARSE.calmWait = function (hits, now, o) {
+    const recent = (hits || []).filter(t => now - t >= 0 && now - t <= o.windowMs);
+    if (recent.length < o.min) return 0;
+    return Math.min(o.maxMs, Math.max(0, o.quietMs - (now - Math.max.apply(null, recent))));
+  };
   // what the route editor says around its lap line when the lap cannot be read (v0.34.23)
   PARSE.lapDiag = function (text) {
     const t = String(text || '').replace(/\s+/g, ' ').trim(), i = t.indexOf('End:');
@@ -630,6 +637,7 @@
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
     paybackDays: 5, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
     priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
+    calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000,   // v0.34.31: 5 answers of 429 within 5 s = burst; an editor is opened (or reopened) only after 2 s without one, waiting at most 8 s
     priceWaitMs: 1500,                                 // v0.34.29: how long the first read of a buyer's price lines waits before the editor is reopened (by hand they show within 0.2 s)
   };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
@@ -1250,9 +1258,11 @@
   const replies = [];
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
+  const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
   window.fetch = function (...args) {
     const answer = nativeFetch.apply(window, args);
     try {
+      answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 200); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const d = PARSE.depotsApi(j); if (d) depotSnap = Object.assign(d, { at: Date.now() }); }).catch(() => {});
       if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
@@ -1618,8 +1628,18 @@
   const form = () => { const p = panel(); if (!p) return null; const save = [...p.querySelectorAll('button[type=submit]')].find(b => /Save route/.test(b.textContent)); return save ? save.closest('form') : null; };
   const inForm = re => { const f = form(); return f && [...f.querySelectorAll('button')].find(b => re.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim())); };
   const field = re => { const f = form(); return f && [...f.querySelectorAll('input')].find(i => re.test(((i.closest('label') || {}).textContent || '').trim())); };
+  // v0.34.31: hold back while the game is rate-limiting us (burst of 429 answers), then go on; returns the ms waited
+  async function calm() {
+    const o = { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, quietMs: ROUTING.calmQuietMs, maxMs: ROUTING.calmMaxMs };
+    const t0 = Date.now();
+    for (let w = PARSE.calmWait(hits429, Date.now(), o); w > 0 && Date.now() - t0 < o.maxMs; w = PARSE.calmWait(hits429, Date.now(), o)) await sleep(Math.min(w, 500));
+    const ms = Date.now() - t0;
+    if (ms >= 500) log('Routes: waited ' + ms + ' ms for the game\'s rate limit (429 answers) to calm down');
+    return ms;
+  }
   async function openEditor(number) {
     need(!form(), 'a route editor is already open');
+    await calm();
     if (number) { await openRoute(number); need(await click(() => buttonIn(rowByNumber(number), /^Edit$/)), 'cannot edit'); }
     else need(await click(() => panelButton(/^New route$/)), 'cannot start a new route');
     ownForm = true;
@@ -2592,7 +2612,7 @@
             await waitFor(() => Object.keys(PARSE.sellPrices(row().innerText)).length, 6000); readPrices();
           }
           if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
-            await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
+            await closeEditor(); await nap(800); await calm(); await openEditor(route.number); await openStop(last);
             const freshWait = await priceWait(row, 4000, goods.map(g => g.good), ROUTING.priceSettleMs); readPrices();
             log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then') + PARSE.waitDiag(firstWait, ROUTING.priceWaitMs, freshWait));
             if (!Object.keys(prices).length) {   // v0.34.20: the old diag cut the HTML after 900 characters, before any price line: log the row's text and the END of its HTML, then look once more after 1.5 s
