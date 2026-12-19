@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.41.0
-- Operations memory: Director timers survive reloads, economic actions are recorded (__plaAdvisor.actions()), Gate lines no longer fill the journal, a building is never moved twice.
+- Operations memory: Director timers survive reloads, economic actions are recorded (__plaAdvisor.actions()), Gate lines no longer fill the journal, a building is never moved twice; opening a building waits for the list to fill.
 - docs/director-assessment.md: system assessment and roadmap.
 
 ## 0.40.1

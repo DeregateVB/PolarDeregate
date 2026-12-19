@@ -3534,7 +3534,9 @@
   async function openPlace(name) {
     await buildingsList();
     await gate(name);
-    need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' ·'))), 'cannot open ' + name);
+    const row = () => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' ·'));
+    need(await waitFor(row, 10000), name + ' is not in the Buildings list');   // the list fills after the tab
+    need(await click(row), 'cannot open ' + name);
     need(await waitFor(() => panel() && panelButton(/^All (depots|buildings)$/)), name + ' did not open');
   }
   async function readDepotInfos() {
