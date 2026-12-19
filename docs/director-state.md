@@ -14,6 +14,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.35.5 bus interval from fleet and lap time | done, on main; not yet seen live | see git log |
 | v0.36.0 planner, observe mode (`__plaAdvisor.observe()`) | done, on main | see git log |
 | v0.37.0 Director loop + `director` button (start fixers on findings, timeline wake) | done, on main; loads live, Director not yet run | see git log |
+| Director run live Dec 19 18:11-18:36 (built-in browser, `tools/keep-running.js`): v0.37.1-3 fixed recurring; 8 of 9 night routes made | done | see git log |
 | next: fixers for what it reports stuck (recipe switch, wrong-rig swap, routes for new buildings), then ledger/payback | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
