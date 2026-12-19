@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.43.1
+// @version      0.43.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.43.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.43.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3924,7 +3924,7 @@
           const have = mine.filter(m => m.stops[0].name === b.name).reduce((n, m) => n + m.r.vehicles, 0);
           const target = own.stops[1] && buildings.find(x => x.name === own.stops[1].name);
           notes.push(await soft(b.name, () => topUp({ name: b.name, goods, route: own.r, have, value: target ? unitValue(target, g => best[g], goods) : 0, reserve, wants }, dry)));
-          await toRouteList();
+          await toRouteList(); await breathe();
           continue;
         }
         const chainF = chainOf.get(b.name), supplyF = chainF ? [chainF] : allot(fed, goods, got), supply = supplyF.map(f => f.name);
@@ -3953,6 +3953,7 @@
         // remembered only if this look changed nothing and asked for no new rig
         if (sig && wants.length === wants0 && !/^(would )?set /.test(note)) save('routeSeen', { ...load('routeSeen', {}), [b.name]: { sig, at: Date.now(), served, taken: taken.slice(taken0), reserve: [...reserve].filter(([n]) => !reserve0.has(n)) } });
         await toRouteList();
+        if (!dry) await breathe();
       }
       if (!made.length) notes.push('no production building yet');
       // vehicles on managed routes are Reserved (no contracts, no recurring); then the missing rigs are bought, within the limits
@@ -4129,6 +4130,18 @@
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
     if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
+    await jobsStep();
+  }
+  // v0.43.2: a long goods pass holds the script; between two buildings the jobs get their turn (at most once a minute)
+  let breathedAt = 0;
+  async function breathe() {
+    if (!runDay || Date.now() - breathedAt < 60000) return;
+    breathedAt = Date.now();
+    await toContracts();
+    if (onContracts()) await jobsStep();
+    await toRouteList();
+  }
+  async function jobsStep() {
     if (!runDay || !onContracts()) return;
     await showCargo();
     if (await sendWaiting()) return;

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.2
+- A long goods pass lets the jobs run between buildings (once a minute), so dispatch no longer stops while routes are checked.
+
 ## 0.43.1
 - A goods pass does at most 3 new buyer lookups and reuses saved ones (12 h) for the rest, so it no longer stops job dispatch for minutes.
 
