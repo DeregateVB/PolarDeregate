@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.33
+// @version      0.34.34
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.33'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.34'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2148,6 +2148,14 @@
     const listed = () => /bus stops/i.test((panel() || {}).innerText || ''), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
     if (!listed()) { need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
+    // Dec 19 2026: the game folds the stop list behind a "Your bus stops 79" heading button (aria-expanded=false); the names and the
+    // "79 of 170 bus stops" line only exist once it is open. Since then every pass said "bus buildings not readable" (no line was touched).
+    const fold = () => panelButton(/^Your bus stops\b/);
+    if (fold() && fold().getAttribute('aria-expanded') === 'false') {
+      need(await click(fold, false), 'open the bus stop list');
+      need(await waitFor(() => /\d+ of \d+ bus stops/.test((panel() || {}).innerText || '')), 'the bus stop list did not open');
+      await nap(300);
+    }
     const b = need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
     need(b.names.length + b.building === b.stops, 'bus stop names not readable');   // stops still being built have no name line yet
     return b;

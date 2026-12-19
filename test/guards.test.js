@@ -473,3 +473,17 @@ test('v0.34.33 source guards: zero prices dropped, reopen and memory follow the 
   assert.ok(fix.includes('PARSE.keepPrice(current.prices, goods[0].good, mixPrice(current.prices, goods))') && !fix.includes('PARSE.eur(current.prices[goods[0].good] !== undefined'));
   assert.ok(cut('async function pickStop(match, what, expect) {').includes('if (!found) log(PARSE.matchDiag(optionEls().map(txt), what, expect));'));
 });
+
+// ---------------------------------------------------------------- v0.34.34: the folded bus stop list
+test('PARSE.busBuildings: a folded stop list is not readable, an opened one is (v0.34.34)', () => {
+  const folded = 'Your bus depots\nBus depot 1 · level 4 · 12/12\nBus depot 2 · level 4 · 12/12\nBus depot 3 · level 1 · 0/5\n\n3 of 3 bus depots\n\nYour bus stops\n79\nYour warehouses\nWarehouse 1 · level 1 · 0 of 60 pallets, 0 of 40 t';
+  assert.strictEqual(PARSE.busBuildings(folded), null);
+  const open = 'Your bus depots\nBus depot 1 · level 4 · 12/12\nBus depot 2 · level 4 · 12/12\nBus depot 3 · level 1 · 0/5\n\n3 of 3 bus depots\n\nYour bus stops\nAm Birkenhain · home 269 · destination 75\nAm Brückerbach · home 301 · destination 168\n\n2 of 170 bus stops\nYour warehouses';
+  const b = PARSE.busBuildings(open);
+  assert.deepStrictEqual([b.stops, b.names.length, b.depots, b.buses], [2, 2, 3, 24]);
+});
+test('v0.34.34 source guard: busBuildings opens the folded "Your bus stops" list', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const i = src.indexOf('async function busBuildings()'), body = src.slice(i, src.indexOf('const isPaused', i));
+  assert.ok(body.includes("panelButton(/^Your bus stops\\b/)") && body.includes("'aria-expanded') === 'false'") && body.includes('the bus stop list did not open'));
+});
