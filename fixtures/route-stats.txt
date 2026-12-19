@@ -1,0 +1,10 @@
+Route	Revenue	Goods sales	Costs	Profit	Profit/km	Loaded	Empty	Utilization	Load fill	Fulfilment	Interval
+PLA · Line 7
+Interval
+	+€25,105.32	–	-€6,902.60	+€18,202.72	+€2.23	–	–	58.9%	26.2%	–	35 of 145 missed
+Goods Concrete plant 1 · Route 59
+Loop
+	–	+€7,803.12	-€280.02	+€7,523.10	+€17.79	202 km	221 km	100%	47.8%	–	0 min avg wait
+Route 69
+Loop
+	–	–	-€1,739.02	-€1,739.02	-€1.04	528.9 km	1,143.4 km	88.9%	23%	–	3 min 29 s avg wait

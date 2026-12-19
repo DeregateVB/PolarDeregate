@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.45.0
+- Economic measurement: route and production statistics are read too; `__plaAdvisor.economy()` values whole chains (goods passed between own buildings counted once), shows bottlenecks and trucks that would earn more on contracts, and marks everything not watched for the full 7 days as early. `outcomes()` judges recorded actions after 7 days. The goods planner's purchases are recorded. Report only.
+
 ## 0.44.0
 - One request budget for all functions: job dispatch never waits, night routes wait above 280 and background planning above 210 requests a minute (the game alone makes about 100).
 - Jobs run first in every step; the goods pass takes turns with them between buildings.

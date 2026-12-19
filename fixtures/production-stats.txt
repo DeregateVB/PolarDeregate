@@ -1,0 +1,25 @@
+BUILDING	SALES	COSTS	PROFIT	INVESTMENTS	MADE	UTILIZATION	STALLED	BETWEEN OWN BUILDINGS
+Farm 1	–	-€5,645.06	-€5,645.06	-€20,095.00	
+6,127 t of Grain
+290 cycles
+	91.8%	
+Waiting for inputs –
+Output full 1 h 11 min 10 s
+	
+5,100 t of Grain passed on · worth €45,900.00
+
+Mill 1	+€87,694.07
+3,838 pallets of Flour sold
+	-€8,559.12	+€79,134.95	-€25,035.00	
+3,880 pallets of Flour
+485 cycles
+	99.4%	
+Waiting for inputs 45 min 35 s
+Output full –
+	
+5,100 t of Grain received · worth €45,900.00
+
+Dairy 1	–	-€346.59	-€346.59	-€30,295.00	Nothing made	0%	
+Waiting for inputs 86 h 33 min 29 s
+Output full –
+	–
