@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.29
+// @version      0.34.30
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.29'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.30'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -493,6 +493,17 @@
     const shared = Object.keys(a.prices || {}).filter(g => b.prices && g in b.prices);
     return shared.length > 0 && shared.every(g => Math.abs(a.prices[g] - b.prices[g]) < 0.005);
   };
+  // v0.34.30: the buyer a route has now, found in the stop list. By goods and prices as PARSE.sameBuyer does; only when no entry of that name shares a good with the row
+  // (Dec 19 08:56 Quarry 1: the row had read {Limestone}, the list showed 'buys Sand' for every site) the one entry of that name at the same distance (0.05 km) stands in. Two such entries: none.
+  PARSE.presentBuyer = function (current, list) {
+    if (!current || !Array.isArray(list)) return null;
+    const hit = list.find(b => PARSE.sameBuyer({ name: current.name, prices: current.prices }, b));
+    if (hit) return { buyer: hit, how: 'goods' };
+    if (!Number.isFinite(current.km)) return null;
+    const apart = list.filter(b => b && b.name === current.name && !Object.keys(b.prices || {}).some(g => g in (current.prices || {})));
+    const near = apart.filter(b => Number.isFinite(b.km) && Math.abs(b.km - current.km) <= 0.05);
+    return near.length === 1 && apart.length === list.filter(b => b && b.name === current.name).length ? { buyer: near[0], how: 'km' } : null;
+  };
   // v0.34.26: is the buyer list complete? It fills in steps: first ~48 unpriced pickup/drop-off entries, then the priced buyers (Dec 18 21:20: list 48, no Port near Sankt Peter).
   // Done when a priced buyer is in and the size held 1.5 s, or nothing priced came and it held 6 s.
   PARSE.listDone = function (texts, heldMs) {
@@ -618,6 +629,7 @@
     feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
     paybackDays: 5, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+    priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
     priceWaitMs: 1500,                                 // v0.34.29: how long the first read of a buyer's price lines waits before the editor is reopened (by hand they show within 0.2 s)
   };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
@@ -2537,9 +2549,13 @@
   // One building's route: create it, or edit it when another destination is clearly better.
   // job = { name, goods, supply: [factory names], route: row or null, stops, taken: [buyers already served], depots }
   // v0.34.29: milliseconds until a buyer row shows its price lines, -1 when they did not show within `limit`
-  async function priceWait(row, limit) {
+  // v0.34.30: `want` = the goods the route carries; once a first line shows, `settle` ms more are given for the lines of the others (the editor asks for the buyers of each good on its own, so they arrive one by one)
+  async function priceWait(row, limit, want = [], settle = 0) {
     const t0 = Date.now();
-    return (await waitFor(() => row() && Object.keys(PARSE.sellPrices(row().innerText)).length, limit)) ? Date.now() - t0 : -1;
+    if (!(await waitFor(() => row() && Object.keys(PARSE.sellPrices(row().innerText)).length, limit))) return -1;
+    const ms = Date.now() - t0;
+    if (settle > 0 && want.length) await waitFor(() => !row() || want.every(g => g in PARSE.sellPrices(row().innerText)), settle);
+    return ms;
   }
   async function fixRoute(job, dry) {
     const { name, goods, supply, route } = job, unit = goods[0].unit, label = route ? 'Route ' + route.number : name, rig = need(rigOf(goods[0].good), name + ': no rig for ' + goods[0].good);
@@ -2567,7 +2583,7 @@
         if (route) {
           const last = job.stops.length - 1, row = await openStop(last);
           const prices = {};
-          const firstWait = await priceWait(row, ROUTING.priceWaitMs);   // v0.34.29: 3 s -> ROUTING.priceWaitMs; lines that are missing do not come later in this editor (Dec 18), by hand they show within 0.2 s (Dec 19)
+          const firstWait = await priceWait(row, ROUTING.priceWaitMs, goods.map(g => g.good), ROUTING.priceSettleMs);   // v0.34.29: 3 s -> ROUTING.priceWaitMs; lines that are missing do not come later in this editor (Dec 18), by hand they show within 0.2 s (Dec 19)
           const readPrices = () => { for (const g of goods) { const p = PARSE.sellPrice(row().innerText, g.good); if (p) prices[g.good] = p.price; } Object.assign(prices, Object.assign(PARSE.sellPrices(row().innerText), prices)); };   // v0.34.27: also the goods the row shows that the script did not expect
           readPrices();
           for (let again = 0; again < 0 && !Object.keys(prices).length; again++) {   // (off Dec 18 20:30: measured, a reopened stop never brought the lines back, a reopened editor always did) the list sometimes comes without our good at first: close the stop, open it again, read again
@@ -2577,7 +2593,7 @@
           }
           if (!Object.keys(prices).length) {   // still nothing: a fresh editor shows the lines within 2 s by hand (measured Dec 18), so close it and open it again (nothing was changed yet)
             await closeEditor(); await nap(800); await openEditor(route.number); await openStop(last);
-            const freshWait = await priceWait(row, 4000); readPrices();
+            const freshWait = await priceWait(row, 4000, goods.map(g => g.good), ROUTING.priceSettleMs); readPrices();
             log('Routes: ' + label + ': price lines came back only after reopening the editor' + (Object.keys(prices).length ? '' : ' - not even then') + PARSE.waitDiag(firstWait, ROUTING.priceWaitMs, freshWait));
             if (!Object.keys(prices).length) {   // v0.34.20: the old diag cut the HTML after 900 characters, before any price line: log the row's text and the END of its HTML, then look once more after 1.5 s
               const snap = () => row() ? PARSE.diagRow(row().innerHTML, row().innerText) : null, first = snap();
@@ -2592,7 +2608,7 @@
           else if (seenPrices[key] && Date.now() - seenPrices[key].t < 432e5) Object.assign(prices, seenPrices[key].prices);
           if (!Object.keys(prices).length && job.stops.length > 2 && /€[\d,.]+ for 1 /.test(row().innerText)) return label + ': keeps its buyer (it sells what its factory makes, left as it is)';   // route 17: quarry -> concrete plant -> buyer of concrete
           need(Object.keys(prices).length, label + ': buyer price not readable (' + JSON.stringify(row().innerText.slice(0, 420)) + ')');
-          current = { name: job.stops[last].name, prices }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
+          current = { name: job.stops[last].name, prices, km: ((job.near || []).find(b => b.name === job.stops[last].name && Math.abs(b.price - prices[goods[0].good]) < 0.005) || {}).km }; lapNow = need(route.lap || editorLap(), label + ': lap not readable');
           await cutStops(1);
         } else {
           const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
@@ -2603,8 +2619,9 @@
         for (const factory of supply) { await pickStop(t => t === factory, factory); await setActions(stopRows().length - 1, ['Supply']); }
         const keep = 1 + supply.length, list = await openOptions();
         // the buyer the route has now is in the list again once its stop is gone
-        const paid = b => PARSE.sameBuyer({ name: current.name, prices: current.prices }, b);   // v0.34.27: shared goods only (the list shows what the route carries, the row what the buyer pays for)
-        let now = current && list.find(paid);
+        const pb = current && PARSE.presentBuyer(current, list);   // v0.34.27: shared goods only (the list shows what the route carries, the row what the buyer pays for); v0.34.30: no shared good at all falls back to the one entry at the same distance
+        let now = pb && pb.buyer;
+        if (pb && pb.how === 'km') log('Routes: ' + label + ': present buyer ' + current.name + ' found by its distance of ' + current.km + ' km (its row showed ' + Object.keys(current.prices).join('/') + ', the list ' + Object.keys(now.prices).join('/') + ')');
         // a buyer that is also a contract or project site stands in the list by name only; its distance is in the Ship panel
         if (current && !now && optionEls().some(o => txt(o) === current.name)) {
           const known = job.near.find(b => b.name === current.name && Math.abs(b.price - current.prices[goods[0].good]) < 0.005);

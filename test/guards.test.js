@@ -274,7 +274,7 @@ test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced bu
 });
 
 test('priceWait: ms until the price lines show, -1 when they never do, and never longer than the limit (v0.34.29)', async () => {
-  const code = [cut('async function waitFor(fn, timeout = 20000) {'), cut('async function priceWait(row, limit) {'), '({ priceWait })'].join('\n');
+  const code = [cut('async function waitFor(fn, timeout = 20000) {'), cut('async function priceWait(row, limit, want = [], settle = 0) {'), '({ priceWait })'].join('\n');
   const run = async (appearAt, limit) => {
     let clock = 0;
     const text = fs.readFileSync(path.join(root, 'fixtures', 'sell-stop.txt'), 'utf8');
@@ -304,8 +304,63 @@ test('PARSE.waitDiag and the first-read limit of fixRoute (v0.34.29)', () => {
   assert.strictEqual(PARSE.waitDiag(-1, 1500, 180), ' [first read no lines in 1500 ms, fresh editor 180 ms]');
   assert.strictEqual(PARSE.waitDiag(900, 1500, -1), ' [first read 900 ms, fresh editor no lines]');
   const fix = src.slice(src.indexOf('async function fixRoute(job, dry) {'), src.indexOf('async function fixLoop'));
-  assert.ok(fix.includes('priceWait(row, ROUTING.priceWaitMs)'), 'the first read uses ROUTING.priceWaitMs');
+  assert.ok(fix.includes('priceWait(row, ROUTING.priceWaitMs,'), 'the first read uses ROUTING.priceWaitMs');
   assert.strictEqual((fix.match(/await closeEditor\(\); await nap\(800\); await openEditor\(route\.number\)/g) || []).length, 1, 'one editor reopen for missing price lines');
   assert.ok(fix.includes('PARSE.waitDiag(firstWait, ROUTING.priceWaitMs, freshWait)'), 'the reopen line says how long the first read took');
   assert.ok(!/waitFor\(\(\) => Object\.keys\(PARSE\.sellPrices\(row\(\)\.innerText\)\)\.length, 3000\)/.test(fix), 'the 3 s first wait is gone');
+});
+
+// ---- v0.34.30: complete price read, present buyer by distance
+const rowText = (...lines) => 'Construction site near Mettmann\nSell\n' + lines.map(([g, p]) => g + '\n\u20ac' + p + ' for 1 t \u00b7 demand today \u25bc 93.5%\ntakes 399 t of 400 t \u00b7 +40 t an hour').join('\n') + '\nSell\nSell for';
+const site = (km, good, price) => PARSE.option('Construction site near Mettmann\u20ac' + price + 'for 1 t buys ' + good + ' \u00b7 ' + km + ' km \u00b7 Nordrhein-Westfalen 105% \u00b7 demand today \u25bc 93.5%');
+
+test('priceWait with settle: the other goods get a moment after the first line, never longer than the settle time (v0.34.30)', async () => {
+  const code = [cut('async function waitFor(fn, timeout = 20000) {'), cut('async function priceWait(row, limit, want = [], settle = 0) {'), '({ priceWait })'].join('\n');
+  const run = async (arrive, settle, want = ['Gravel', 'Sand', 'Limestone']) => {
+    let clock = 0;
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 50; }, S: { pollMs: 50 }, PARSE });
+    const row = () => ({ innerText: rowText(...arrive.filter(([, , at]) => clock >= at).map(([g, p]) => [g, p])) });
+    const ms = await vm.runInContext(code, ctx).priceWait(row, 1500, want, settle);
+    return { ms, clock };
+  };
+  const oneByOne = [['Limestone', '5.43', 100], ['Sand', '9.90', 250], ['Gravel', '11.55', 400]];
+  const done = await run(oneByOne, 800);
+  assert.ok(done.ms >= 100 && done.ms < 200, 'the result is still the time of the FIRST line: ' + done.ms);
+  assert.ok(done.clock >= 400 && done.clock <= 500, 'waited until Gravel and Sand were in, not longer: ' + done.clock);
+  const never = await run([['Limestone', '5.43', 100]], 800);
+  assert.ok(never.clock >= 900 && never.clock <= 1000, 'a good that never comes costs at most the settle time: ' + never.clock);
+  const off = await run(oneByOne, 0);
+  assert.ok(off.clock <= 200, 'settle 0 returns with the first line: ' + off.clock);
+  const none = await run([], 800);
+  assert.strictEqual(none.ms, -1);
+});
+
+test('PARSE.presentBuyer: goods first, the single entry at the same distance only when no good is shared (v0.34.30)', () => {
+  const sands = [site(1.8, 'Sand', '11.04'), site(1.9, 'Sand', '10.85'), site(2, 'Sand', '9.90'), site(2.4, 'Sand', '9.94'), site(2.8, 'Sand', '11.83')];
+  // Dec 19 08:55: the row was read as {Limestone: 5.43}, the list shows 'buys Sand' for every site
+  const cur = { name: 'Construction site near Mettmann', prices: { Limestone: 5.43 }, km: 2 };
+  const r = PARSE.presentBuyer(cur, sands);
+  assert.deepStrictEqual([r && r.how, r && r.buyer.prices], ['km', { Sand: 9.9 }]);
+  assert.strictEqual(PARSE.presentBuyer({ ...cur, km: 2.03 }, sands).buyer.prices.Sand, 9.9, '0.05 km tolerance');
+  assert.strictEqual(PARSE.presentBuyer({ ...cur, km: 2.2 }, sands), null, 'nothing at that distance');
+  assert.strictEqual(PARSE.presentBuyer({ ...cur, km: undefined }, sands), null, 'no km, no guess');
+  assert.strictEqual(PARSE.presentBuyer(cur, sands.concat(site(2, 'Sand', '10.40'))), null, 'two sites at that distance: none');
+  assert.strictEqual(PARSE.presentBuyer(cur, [site(2, 'Limestone', '5.01'), site(2.1, 'Sand', '9.90')]), null, 'an entry that shares a good with another price is another site: no fallback');
+  assert.strictEqual(PARSE.presentBuyer({ ...cur, name: 'Aldi' }, sands), null, 'other name');
+  // with shared goods nothing changes: price equality, km is not looked at
+  const full = [site(1.7, 'Limestone', '5.43'), site(2, 'Limestone', '5.01')];
+  const g = PARSE.presentBuyer({ ...cur, km: 2 }, full);
+  assert.deepStrictEqual([g.how, g.buyer.km], ['goods', 1.7]);
+  assert.strictEqual(PARSE.presentBuyer(null, sands), null);
+});
+
+test('fixRoute uses the complete read and PARSE.presentBuyer; ROUTING.priceSettleMs is 800 (v0.34.30)', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  assert.strictEqual(PLAN.ROUTING.priceSettleMs, 800);
+  const fix = src.slice(src.indexOf('async function fixRoute(job, dry) {'), src.indexOf('async function fixLoop'));
+  assert.ok(fix.includes('priceWait(row, ROUTING.priceWaitMs, goods.map(g => g.good), ROUTING.priceSettleMs)'));
+  assert.ok(fix.includes('priceWait(row, 4000, goods.map(g => g.good), ROUTING.priceSettleMs)'));
+  assert.ok(fix.includes('PARSE.presentBuyer(current, list)'), 'the present buyer is found through presentBuyer');
+  assert.ok(!fix.includes('list.find(paid)'), 'the old goods-only find is gone');
+  assert.ok(/current = \{ name: job\.stops\[last\]\.name, prices, km:/.test(fix), 'the row buyer carries its Ship-panel km');
 });
