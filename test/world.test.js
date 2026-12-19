@@ -216,5 +216,19 @@ test('v0.35.2 source guards: rigs() is read only and nothing acts on the result 
   assert.ok(src.includes('rigs: () => { const d = world.depots'), '__plaAdvisor.rigs() is exported');
   const body = src.slice(src.indexOf('const rigSig = '), src.indexOf('const PLAN = {'));
   assert.ok(!/fetch|click|goto|navigate|\.submit|location\./i.test(body), 'the rig check only reads data');
-  assert.strictEqual((src.match(/wrongRigs\(/g) || []).length, 2, 'wrongRigs is called only inside rigs() (twice), nothing else uses it yet');
+  assert.strictEqual((src.match(/wrongRigs\(/g) || []).length, 3, 'wrongRigs is called only inside rigs() (three times), nothing else uses it yet');
+});
+
+test('planSwaps: #100 and #101 (synthetic: no trailer / box trailer on tipper routes) get idle tipper rigs, own depot first; none left is said plainly', () => {
+  const d = (number, vehicles) => ({ number, vehicles });
+  const depots = { depots: [
+    d(4, [Object.assign(veh(100, 'norrig_zugpferd', true), { onJob: false }), Object.assign(veh(101, 'norrig_zugpferd', true, boxTrailer), { onJob: false }), Object.assign(veh(110, 'norrig_zugpferd', true, tip), { onJob: false, reserved: false })]),
+    d(6, [Object.assign(veh(120, 'norrig_zugpferd', true, tip), { onJob: false }), Object.assign(veh(121, 'norrig_zugpferd', true, tip), { onJob: true }), Object.assign(veh(122, 'norrig_zugpferd', true, tip), { reserved: true })])] };
+  const routes = { routes: [{ number: 70, kind: 'freight', depot: 4, goods: ['concrete'], vehicles: [100] }, { number: 73, kind: 'freight', depot: 6, goods: ['gravel'], vehicles: [101] }, { number: 75, kind: 'freight', depot: 6, goods: ['sand'], vehicles: [122] }] };
+  const wrong = PLAN.wrongRigs(depots, routes);
+  assert.deepStrictEqual(wrong.map(w => [w.route, w.vehicle, w.problem]), [[70, 100, 'no_trailer'], [73, 101, 'wrong_rig']]);
+  const sw = PLAN.planSwaps(depots, routes, wrong);
+  assert.deepStrictEqual(sw.map(x => [x.route, x.out, x.in, x.inDepot]), [[70, 100, 110, 4], [73, 101, 120, 6]]);   // 121 is on a job, 122 is reserved on route 75
+  const none = PLAN.planSwaps({ depots: [d(4, [])] }, { routes: [{ number: 70, depot: 4, vehicles: [] }] }, [{ route: 70, vehicle: 100, need: 'tipper', sig: 'x', problem: 'no_trailer' }]);
+  assert.deepStrictEqual([none[0].in, none[0].why.startsWith('no idle tipper rig')], [null, true]);
 });

@@ -7,7 +7,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 |---|---|---|
 | v0.35.0 Snapshot (passive /api capture, `__plaAdvisor.world()`) | done, local, not pushed | acd132d |
 | v0.35.1 Gate (429 + page-change budget) | done, local, not pushed | 3a516d4 |
-| v0.35.2 Rig signature + wrong-rig detection (`__plaAdvisor.rigs()`) | done, local, not pushed | c967404 |
+| v0.35.2 Rig signature + wrong-rig detection + swap plan (`__plaAdvisor.rigs()`) | done, local, not pushed | c967404 + swap plan commit after e722091 |
 | v0.35.3 failure classes + `rankDepots` replacing `depotFirst` | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).

@@ -1293,8 +1293,25 @@
     }
     return out;
   };
+  // v0.35.2: which idle rig could replace each wrong rig (pure planning: the result is only a list, no game action).
+  // Candidate = same kind as the route needs, not on a job, not reserved, on no route; the route's own depot first, then the most free trailer room is not needed: any depot, lowest vehicle number.
+  const planSwaps = (depots, routes, wrong) => {
+    const onRoute = new Set(), all = [];
+    for (const r of (routes && routes.routes) || []) for (const n of r.vehicles) onRoute.add(n);
+    for (const d of (depots && depots.depots) || []) for (const v of d.vehicles) all.push({ v, depot: d.number });
+    const taken = new Set(), out = [];
+    for (const w of wrong) {
+      const route = routes.routes.find(r => r.number === w.route);
+      const pool = all.filter(x => !taken.has(x.v.num) && !x.v.onJob && !x.v.reserved && !x.v.inService && !onRoute.has(x.v.num) && (rigSig(x.v) || {}).kind === w.need)
+        .sort((p, q) => ((p.depot === route.depot ? 0 : 1) - (q.depot === route.depot ? 0 : 1)) || p.v.num - q.v.num);
+      const pick = pool[0];
+      if (pick) taken.add(pick.v.num);
+      out.push({ route: w.route, out: w.vehicle, in: pick ? pick.v.num : null, inDepot: pick ? pick.depot : null, sig: pick ? rigSig(pick.v).sig : null, why: pick ? (pick.depot === route.depot ? 'idle rig in the route depot' : 'idle rig in depot ' + pick.depot) : 'no idle ' + w.need + ' rig: buy one (slot + trailer room) or free one' });
+    }
+    return out;
+  };
   const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
-  const PLAN = { rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3574,7 +3591,7 @@
     world: full => worldView(world, Date.now(), !!full),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
-    rigs: () => { const d = world.depots && world.depots.data, r = world.routes && world.routes.data; return d && r ? { problems: wrongRigs(d, r), lines: rigLines(wrongRigs(d, r)), ages: worldAges(world, Date.now()) } : null; },
+    rigs: () => { const d = world.depots && world.depots.data, r = world.routes && world.routes.data; return d && r ? { problems: wrongRigs(d, r), swaps: planSwaps(d, r, wrongRigs(d, r)), lines: rigLines(wrongRigs(d, r)), ages: worldAges(world, Date.now()) } : null; },
     gate: () => gateLineNow(),
     gateLog: () => { const l = gateLineNow(); log(l); return l; },
     // the offer log of the last hours: summary and raw entries (read only)
