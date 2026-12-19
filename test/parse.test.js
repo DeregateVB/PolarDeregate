@@ -847,8 +847,8 @@ test('buying: only with payback, reserve and limits', () => {
   assert.ok(PLAN.mayBuy({ ...ok, cash: 30000 }), 'reserve');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 3000 }), 'payback');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');
-  assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 2 }), 'per pass');
-  assert.ok(PLAN.mayBuy({ ...ok, boughtToday: 4 }), 'per day');
+  assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 4 }), 'per pass');
+  assert.ok(PLAN.mayBuy({ ...ok, boughtToday: 12 }), 'per day');
 });
 
 test('a rig goes to a depot that parks it and has room', () => {

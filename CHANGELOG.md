@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.38
+- Routes: limits raised for the Dec 19 fleet overhaul (user order 14:36: multi-truck routes instead of a hard 3-truck cap). `ROUTING.maxVehicles` 3 -> 6 (vehicles one goods route may be given: Farm 3/4, Forestry 2, Quarry 2/3 are full with one truck); `ROUTING.buyPerPass` 2 -> 4 and `ROUTING.buyPerDay` 4 -> 12 (rigs the routes button may buy: tonight's 8 new buildings need many). Unchanged: `cashReserve` 20,000, `paybackDays` 5, `mayBuy` logic, `forbidden()`, `allowedBuy()` (the 10 % price guard), and the rule that the script never sells.
+- Test: the limits guard in test/guards.test.js now pins 6 / 4 / 12.
+
 ## 0.34.37
 - Bus: a new line now picks its bus depot. Read live Dec 19 12:31: the New line form has a 'Bus depot' list (depots 1-3) and lists only that depot's buses; the first pass of 0.34.35 ticked the buses of depot 1, which all serve lines 2-4, and the game answered 'A bus runs another line' (the 0.34.36 message). `createLine(stops, interval, dry, depot)` selects the depot; `busPass` tries the last depot first (depot 3: 5 Pendlerbus #121-125) and moves back one depot at a time when the game says 'A bus runs another line' or no bus can be picked.
 

@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.34.37.
+Keep it up to date with every change. Current version: 0.34.38.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -106,7 +106,7 @@ Both show under "Done by this check". Only on "check now".
 - Shapes: **sell** (source -> factories -> one buyer, as before); **feed** (source -> factory only, when the factory takes at least 74 % of the source's output); **chain** (source Collect -> factory Supply+Collect -> buyer of the product; when input and product are both heavy, e.g. Forestry N -> Sawmill N, same number first; the sawmill then gets no route of its own). Hand-made feed and chain routes are recognised (`shapeOfStops`) and only get more rigs (`topUp`), never re-routed.
 - New routes: loop without depot return, empty-lap pause "Never", named "Goods <building>"; the lap is read from the editor.
 - Reserved: every vehicle on a managed route is set to Reserved on its vehicle page (no contracts, no recurring), up to 6 per check.
-- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 5 days >= price (`ROUTING.paybackDays`, 5 since v0.34.14), cash after purchase >= EUR 20,000 (`ROUTING.cashReserve`), max 2 per check (`buyPerPass`), max 4 per 24 h (`buyPerDay`)), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
+- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 5 days >= price (`ROUTING.paybackDays`, 5 since v0.34.14), cash after purchase >= EUR 20,000 (`ROUTING.cashReserve`), max 4 per check (`buyPerPass`), max 12 per 24 h (`buyPerDay`), up to 6 vehicles per route (`maxVehicles`) since v0.34.38), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
 - **Untested live** (written from the Dec 16 hand run): `fixLoop`, `topUp`, `reserveNums`, `buyRig`, `coupleTrailers`, `noReturn`. Anything unexpected throws and the button stops with a warning. `fixtures/depot-info.txt` and `fixtures/shop.txt` are rebuilt from what was read by hand; re-capture them on first use.
 - Dead for now: Dairy 1 (needs a Farm with Dairy herd) and the Cement works (needs a Quarry with Limestone face): no route is made for them.
 

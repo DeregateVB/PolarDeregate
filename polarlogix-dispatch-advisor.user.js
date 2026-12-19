@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.37
+// @version      0.34.38
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.37'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.38'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -673,10 +673,10 @@
   const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || (GOODS[good] && UNIT_RIG[GOODS[good]]) || null;
   const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15, 'Grubner Schwerzug': 35 };
   const ROUTING = {
-    everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 3, tries: 3, holdHours: 6, spareMin: 2000,
+    everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 6, tries: 3, holdHours: 6, spareMin: 2000,
     feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
-    paybackDays: 5, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+    paybackDays: 5, cashReserve: 20000, buyPerPass: 4, buyPerDay: 12, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
     priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
     calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000,   // v0.34.31: 5 answers of 429 within 5 s = burst; an editor is opened (or reopened) only after 2 s without one, waiting at most 8 s
     listBurstHoldMs: 10000, listBurstCapMs: 16000,     // v0.34.32: an unpriced 'Add a stop' list during a burst of 429 answers waits until its size held 10 s, at most 16 s (quiet game: 6 s / 8 s as before)
