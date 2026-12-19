@@ -48,3 +48,11 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Journal: `Gate:` line every 15 min while a button is on, and one per `/api/depots` / `/api/routes` load the page makes (gap since the last load, own clicks just before). `__plaAdvisor.gate()` shows the numbers on demand.
 - Live observation (Dec 19, one bounded check allowed by the user) results: see the v0.35.1 handoff.
 
+
+## Economic measurement (v0.45.0)
+- Sources: Finances (profit and loss), Fleet statistics Vehicles, Routes and Production, all for 7 days, read at most every 3 hours.
+- `__plaAdvisor.economy()`: chains (buildings joined by a route) with net a day = building sales - building costs - route costs, so transfers cancel; per building also the transfer-priced figure (passed on and received at base price); routes as sale, internal or no sales; findings (output full, no supply, route sells nothing, truck earns more on contracts, unused vehicles). Investments are reported apart and never counted as operating cost.
+- Confidence: 'ok' only if the asset was watched, unchanged, for the whole 7 days, else 'early'. Figures older than 6 h are 'stale'.
+- `__plaAdvisor.outcomes()`: each recorded action with predicted and before figures, judged 7 days later.
+- Report only. Known limits: costs of routes deleted within the period are missing; depot upkeep is not shared out; a base price is not a market price; one truck that both serves a route and drives contracts counts as the route's.
+- Next (allocator): value per truck hour of each use (contract, sale route, feeder by the sales it enables), from these records over several periods.

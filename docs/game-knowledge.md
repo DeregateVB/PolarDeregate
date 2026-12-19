@@ -386,3 +386,6 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - A vehicle page left open polls company and vehicle every 2 s: about 80 extra requests a minute. Always go back to the map.
 - With v0.44.0: 201 a minute idle-with-jobs, 185 a minute during a full goods pass, 0 refusals (429) in both windows (2.2 and 5.2 minutes).
 - Right after a change the Routes list can show one route out of 40+. A count check kept only in memory is lost on reload (that made duplicate night routes).
+
+## Statistics pages (seen Dec 19)
+- /play/fleet/routes: per route revenue, goods sales, costs, profit, fill, missed contracts. /play/fleet/production: per chain and building sales, costs, investments, utilisation, hours waiting for inputs or output full, and goods passed between own buildings with their base-price worth. /play/fleet/depots: per depot. /play/fleet/trips: every leg. Periods 7 days, 30 days, all time.
