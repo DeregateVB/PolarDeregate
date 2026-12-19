@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.0
+- No reload after a night route when the on-screen route list matches the list the game just loaded (reload as before otherwise). Counted in the storage key reloads.
+- Fixed: the game folds production buildings behind a heading; the goods planner and the move step saw none of them. The list is now opened.
+- Fixed: 0.41.0 stored its timers under a name the truck service already used, so they did not survive reloads.
+
 ## 0.41.0
 - Operations memory: Director timers survive reloads, economic actions are recorded (__plaAdvisor.actions()), Gate lines no longer fill the journal, a building is never moved twice; opening a building waits for the list to fill.
 - docs/director-assessment.md: system assessment and roadmap.

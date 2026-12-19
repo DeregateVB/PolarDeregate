@@ -505,3 +505,15 @@ test('memory: a saved due time counts only while ahead and plausible; actions ar
   for (const v of [undefined, 500, 1000 + 2 * 864e5]) assert.strictEqual(PLAN.restoreDue(v, 1000), 0);
   assert.deepStrictEqual(PLAN.addAction([1, 2], 3, 2), [2, 3]);
 });
+
+test('routeListComplete: the list on screen must equal one loaded after the last route change', () => {
+  const snap = { at: 100, data: { routes: [{ number: 2, kind: 'freight' }, { number: 1, kind: 'freight' }, { number: 9, kind: 'passenger' }] } };
+  assert.ok(PLAN.routeListComplete(snap, [{ t: 90, text: 'Save route' }, { t: 200, text: 'Contracts' }], [1, 2]));
+  assert.ok(!PLAN.routeListComplete(snap, [{ t: 150, text: 'Delete route' }], [1, 2]), 'loaded before the change');
+  assert.ok(!PLAN.routeListComplete(snap, [], [1]), 'list shows only part');
+  assert.ok(!PLAN.routeListComplete(null, [], []));
+});
+test('the Director timers have their own storage name', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  assert.ok(src.includes("save('dirDue'") && !/save\('due', \{/.test(src));
+});

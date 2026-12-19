@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.41.0
+// @version      0.42.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.41.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.42.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1300,6 +1300,15 @@
     for (const k of Object.keys(ages)) if (store[k]) data[k] = store[k].data;
     return { ages, data };
   };
+  // ---------------- v0.42.0, pure: is the Routes list on screen complete? It must match a route list the page
+  // loaded after the script's last route change; anything else means: reload
+  function routeListComplete(snap, clicks, shown) {
+    const changed = (clicks || []).reduce((n, c) => /^(Save route|Delete route|Resume route)$/.test(c.text) && c.t > n ? c.t : n, 0);
+    if (!snap || snap.at <= changed) return false;
+    const want = snap.data.routes.filter(r => r.kind !== 'passenger').map(r => r.number).sort((a, b) => a - b);
+    return want.length > 0 && want.join() === (shown || []).slice().sort((a, b) => a - b).join();
+  }
+
   // ---------------- rig signature and wrong-rig detection (v0.35.2, pure and unit-tested; reads the snapshot, makes no request)
   // A rig is the tractor plus its coupled trailer: the signature names both game model ids, so a Zugpferd with a box trailer differs from one with a tipper trailer.
   // kind = which RIGS entry the vehicle belongs to; null when the model is not known (never reported as wrong: an unknown model is no proof of a wrong rig).
@@ -1638,7 +1647,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2093,6 +2102,7 @@
   // Idempotent: every pass compares what the game shows with what should be there and fixes the difference,
   // so a reload, a crash or a route deleted by hand is repaired on the next pass.
   class Abort extends Error {}
+  class Again extends Error {}   // v0.42.0: the pass ends here and the next one reads everything fresh, without a reload
   class Unsafe extends Error {}
   const need = (v, why) => { if (!v) throw new Abort(why); return v; };
   let nightNote = '', nightWarn = '', nightAt = 0, nightSig = '', runSig = '', retryAt = 0, lastError = '', ownForm = false;
@@ -2436,8 +2446,14 @@
   }
   // the game's Routes list shows only the newest routes after any change until the page is reloaded (seen Dec 17: it made the script create duplicates)
   async function freshPage() {
+    await closeEditor(); await nap(1500);
+    let full = false;
+    try { await readRoutes(); full = await waitFor(() => routeListComplete(world.routes, clickLog, routeRows().map(li => (PARSE.route(li.innerText) || {}).number)), 4000); }
+    catch (e) { if (!(e instanceof Abort)) throw e; }
+    save('reloads', { ...load('reloads', { done: 0, avoided: 0 }), [full ? 'avoided' : 'done']: (load('reloads', { done: 0, avoided: 0 })[full ? 'avoided' : 'done']) + 1 });
+    if (full) { log('Recurring: route list complete, no reload needed'); throw new Again(); }
     log('Recurring: reloading the game so the route list is complete');
-    await closeEditor(); await nap(1500); keepDue(); location.reload(); await new Promise(() => {});
+    keepDue(); location.reload(); await new Promise(() => {});
   }
   async function nightPass(dry) {
     await toContracts();
@@ -2546,6 +2562,7 @@
   async function night(dry) {
     try { await nightPass(dry); }
     catch (e) {
+      if (e instanceof Again) { nightSig = ''; nightWarn = ''; retryAt = 0; render(); return; }
       // a night problem never stops the day jobs; it is shown in red and tried again later
       nightWarn = e.message;
       nightSig = '';          // unchanged contracts must not skip the pass that clears the warning
@@ -2558,7 +2575,7 @@
   }
 
   // ---------------------------------------------------------------- bus line
-  let busNote = '', busWarn = '', busAt = restoreDue(load('due', {}).bus, Date.now());
+  let busNote = '', busWarn = '', busAt = restoreDue(load('dirDue', {}).bus, Date.now());
   const lineForm = () => { const p = panel(); if (!p) return null; const b = [...p.querySelectorAll('button[type=submit]')].find(x => /^(Save|Create) line$/.test(txt(x))); return b ? b.closest('form') : null; };
   const lineRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => /(^|\n)Line \d+(\n|$)/.test(li.innerText)); };
   const lineRow = n => lineRows().find(li => { const l = PARSE.line(li.innerText); return l && l.number === n; });
@@ -2873,6 +2890,9 @@
     const listed = () => /Your depots/i.test((panel() || {}).innerText || '') && !panelButton(/^All (depots|buildings)$/), back = () => panelButton(/^All (depots|buildings)$/);
     await goTab(/^BUILDINGS/i, () => listed() || back());
     if (!listed()) { await gate('the Buildings list'); need(await click(back, false), 'open the Buildings list'); need(await waitFor(listed), 'the Buildings list did not open'); await nap(700); }
+    // the game folds the production buildings behind a "Production 29" heading: without this the goods planner sees none of them
+    const fold = () => [...panel().querySelectorAll('button[aria-expanded]')].find(b => /^Production\s*\d+$/.test(txt(b)));
+    if (fold() && fold().getAttribute('aria-expanded') === 'false') { await click(fold, false); await nap(700); }
   }
   // each depot's offer slots: open it, read, go back
   async function readDepotOffers(listText) {
@@ -3189,7 +3209,7 @@
       catch (e) { if (!(e instanceof Abort)) throw e; log('Director: Route ' + t.repair.route + ' not repaired: ' + e.message); }
     }
   }
-  let goodsNote = '', goodsWarn = '', goodsAt = restoreDue(load('due', {}).goods, Date.now());
+  let goodsNote = '', goodsWarn = '', goodsAt = restoreDue(load('dirDue', {}).goods, Date.now());
   const stopRows = () => [...form().querySelectorAll('li')].filter(li => [...li.querySelectorAll('button')].some(b => /^Remove stop/.test(b.getAttribute('aria-label') || txt(b))));
   const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
   // v0.34.23: the lap line keeps the OLD figure for about 0.55 s after a stop is added, removed or switched (live trace Dec 18 21:07), so a read right after an edit
@@ -3962,9 +3982,9 @@
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
-  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false, capitalAsked = false, capitalAt = load('due', {}).capital || 0;
+  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false, capitalAsked = false, capitalAt = load('dirDue', {}).capital || 0;
   // called before every reload, and when the page goes away for any other reason
-  const keepDue = () => save('due', { bus: busAt, goods: goodsAt, capital: capitalAt });
+  const keepDue = () => save('dirDue', { bus: busAt, goods: goodsAt, capital: capitalAt });
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', keepDue);
   // every economic action the Director takes, so that it can later be checked against what it earned
   const recordAct = (kind, what, costEur) => save('actions', addAction(load('actions', []), { t: Date.now(), kind, what, costEur: costEur || 0 }));
