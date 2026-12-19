@@ -20,5 +20,5 @@ Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `gi
 
 ## Open
 - Routes 70 and 73: what is wrong is not documented. Need `__plaAdvisor.rigs()` output from the user's browser (read only).
-- `claude/START-HERE.md` and the Director architecture proposal live in the user's claude.ai Project, not in the repo. Waiting for the user to paste or upload them; then add them under `docs/`.
+- Saved Dec 19: `docs/START-HERE.md` (historical project handoff, stale versions) and `docs/director-proposal-2026-12-19.md` (the full architecture proposal). The other six Project documents (spree how-to, building review, top-player research, knowledge base, production hubs, playbook) are either already in the repo (`docs/playbook-big-tasks.md`, `docs/locations.md`) or not needed yet; the export file stays with the user.
 - Seeing the game live needs the user's computer attached (desktop app, Remote Control folder); none attached.
