@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.42.1
+- A pending move holds only that building in the goods planner, not all goods planning.
+
 ## 0.42.0
 - No reload after a night route when the on-screen route list matches the list the game just loaded (reload as before otherwise). Counted in the storage key reloads.
 - Fixed: the game folds production buildings behind a heading; the goods planner and the move step saw none of them. The list is now opened.

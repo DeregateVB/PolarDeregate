@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.42.0
+// @version      0.42.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.42.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.42.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1534,6 +1534,9 @@
   const restoreDue = (saved, now) => saved > now && saved - now < 864e5 ? saved : 0;
   const addAction = (list, a, max = 400) => (list || []).concat([a]).slice(-max);
 
+  // ---------------- v0.42.1, pure: a building being moved belongs to the mover; other planners leave only that one alone
+  const claimed = (name, moving, now) => !!moving && now - moving.since < PLACE.waitMin * 60000 && String(name).toLowerCase().replace(/ (?=[a-z])/g, '_') === moving.key;
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1647,7 +1650,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3806,6 +3809,7 @@
       const buildings = [];
       for (const b of made) {
         if (/^Warehouse\b/.test(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)
+        if (claimed(b.name, load('moving', null), Date.now())) { notes.push(b.name + ': being moved, routes wait'); continue; }
         const { info, buyers: near } = await readBuilding(b.name, true);
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
         if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
@@ -4068,8 +4072,7 @@
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
-    const moving = load('moving', null);
-    if (runGoods && Date.now() >= goodsAt && onContracts() && !(moving && Date.now() - moving.since < PLACE.waitMin * 60000)) await goods(false);
+    if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
     if (!runDay || !onContracts()) return;
     await showCargo();

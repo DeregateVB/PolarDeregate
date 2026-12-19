@@ -517,3 +517,9 @@ test('the Director timers have their own storage name', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
   assert.ok(src.includes("save('dirDue'") && !/save\('due', \{/.test(src));
 });
+
+test('claimed: only the building being moved, only while the move is fresh', () => {
+  const m = { key: 'concrete_plant 4', since: 1000 };
+  assert.ok(PLAN.claimed('Concrete plant 4', m, 2000));
+  assert.ok(!PLAN.claimed('Concrete plant 3', m, 2000) && !PLAN.claimed('Concrete plant 4', m, 1000 + 41 * 60000) && !PLAN.claimed('Farm 5', null, 0));
+});
