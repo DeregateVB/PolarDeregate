@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.45.x measures by chain, route and building (`economy()`). Next: (1) value per truck hour per use, over several periods (allocator); (2) night routes judged from the sent route list; (3) bus and night passes yield and resume like the goods pass.
+Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
 ## Slices
 | Slice | Status | Commit |
