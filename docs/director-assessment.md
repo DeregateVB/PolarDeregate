@@ -87,3 +87,9 @@ Slice 1 (small, no new game actions, no new requests):
 
 ## Not verified
 Warehouses, projects, alliance, market and licence mechanics; the statistics tables' period and filters; how demand for contract offers varies by hour; whether building new pays back at current prices.
+
+## Update Dec 19 22:10 (v0.43.2)
+- M1: reload skipping works only partly (1 skipped, 4 needed): after a change the on-screen Routes list really lags the list the game sends [seen: route missing on screen 12 s after it was sent]. Removing the rest means judging night routes from the sent list instead of the screen.
+- Found and fixed: production buildings sat behind a folded heading, so the goods planner had seen none. Its first full pass is long and opens the route editor often (refusals up to 14 %); jobs now run between buildings.
+- M2 step 1 live: 113 vehicles measured over 7 days. Caveat: a truck that only supplies our own buildings books no revenue, so a negative result there is not by itself a loss. Deciding on these numbers needs value per route/chain, not per truck.
+- Seen [7 days, middle vehicle per model]: Kiesel 50,751, Gelenkbus 19,378, Stadtbus 15,840, Cityliner Frost 14,927, Cityliner 8,598, Schwerzug 7,684, Zugpferd 7,219 (EUR).
