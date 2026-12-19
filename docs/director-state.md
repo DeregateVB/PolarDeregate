@@ -18,6 +18,8 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.38.0 recipe switching + 429 flood brake | done, on main; live Dec 19 18:46: Quarry 2 switched to sand; game does not offer milk on Farm 1 | f9c1a43 |
 | v0.38.1 wait for data after reload; milk not haulable | done, on main; live Dec 19 | ff58aa5 |
 | v0.38.2 open only what changed (skills, buildings, buyers, routes); depot-list retry | done, on main; live Dec 19 18:57: 11.0 % refused in the first 6 min with empty caches (before: 15.3 % over 30 min, 7.0 % over the last 10), not proven | 8688667 |
+| v0.38.3 pacing, purchase ranking; live Dec 19 19:15: 15.5 % refused over 5.5 min (3.6 % in the 10 min before), pacing did not help; remaining refusals: tutorial, lessons (every page load), route vehicles | done, on main | a1d5ca8 |
+| Fleet (Dec 19 19:10): 8 reserved trucks on no route released ("Use" is a radio group: All trips / Part of the day / Reserved); sold #11 (5,346), #30 (9,466.80), #14 (5,781); bought 1 heavy rig, 2 semi rigs, 7 Cityliner; freight slots full | done | - |
 | next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
