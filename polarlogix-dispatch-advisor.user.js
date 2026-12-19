@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.43.0
+// @version      0.43.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.43.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.43.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3330,9 +3330,13 @@
   }
   const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
+  // v0.43.1: a lookup opens the route editor and blocks job dispatch: only a few a pass, the rest reuse the saved answer
+  let probeBudget = 0;
   async function probeBuyers(name) {
     const live = liveBuilding(name), had = load('probes', {})[name];
     if (live && had && had.sig === pageSig(live) && Date.now() - had.at < REUSE.pageMs) return had.list;
+    if (had && had.list && probeBudget <= 0 && Date.now() - had.at < 12 * 36e5) return had.list;
+    probeBudget--;
     try {
       await openEditor(null);
       await pickStop(t => t === name, name);
@@ -3967,6 +3971,7 @@
     }
   }
   async function goods(dry, fresh) {
+    probeBudget = 3;
     let notes = null;
     try {
       need(!form() && !lineForm(), 'an editor is open - close it');

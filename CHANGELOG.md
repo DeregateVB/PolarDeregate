@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.1
+- A goods pass does at most 3 new buyer lookups and reuses saved ones (12 h) for the rest, so it no longer stops job dispatch for minutes.
+
 ## 0.43.0
 - M2 step 1: the Director reads the game's profit and loss and 7-day vehicle results (at most every 3 hours) and reports them per model. Read only.
 
