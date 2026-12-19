@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.43.2
+// @version      0.43.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.43.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.43.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3334,14 +3334,14 @@
   let probeBudget = 0;
   async function probeBuyers(name) {
     const live = liveBuilding(name), had = load('probes', {})[name];
-    if (live && had && had.sig === pageSig(live) && Date.now() - had.at < REUSE.pageMs) return had.list;
-    if (had && had.list && probeBudget <= 0 && Date.now() - had.at < 12 * 36e5) return had.list;
+    if (live && had && had.list.length && had.sig === pageSig(live) && Date.now() - had.at < REUSE.pageMs) return had.list;
+    if (had && had.list.length && probeBudget <= 0 && Date.now() - had.at < 12 * 36e5) return had.list;
     probeBudget--;
     try {
       await openEditor(null);
       await pickStop(t => t === name, name);
       const list = await openOptions();
-      if (live) save('probes', { ...load('probes', {}), [name]: { sig: pageSig(live), at: Date.now(), list } });
+      if (live && list.length) save('probes', { ...load('probes', {}), [name]: { sig: pageSig(live), at: Date.now(), list } });
       return list;
     } finally { await closeEditor(); }
   }
@@ -3951,7 +3951,7 @@
         if (!served) { for (const k in got) delete got[k]; Object.assign(got, before); }   // nothing drives: nothing was brought
         if (served && sh.shape === 'sell' && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
         // remembered only if this look changed nothing and asked for no new rig
-        if (sig && wants.length === wants0 && !/^(would )?set /.test(note)) save('routeSeen', { ...load('routeSeen', {}), [b.name]: { sig, at: Date.now(), served, taken: taken.slice(taken0), reserve: [...reserve].filter(([n]) => !reserve0.has(n)) } });
+        if (sig && (served || ((load('probes', {})[b.name] || {}).list || []).length) && wants.length === wants0 && !/^(would )?set /.test(note)) save('routeSeen', { ...load('routeSeen', {}), [b.name]: { sig, at: Date.now(), served, taken: taken.slice(taken0), reserve: [...reserve].filter(([n]) => !reserve0.has(n)) } });
         await toRouteList();
         if (!dry) await breathe();
       }

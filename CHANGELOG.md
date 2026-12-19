@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.3
+- An empty buyer lookup is no longer saved or trusted (it left Farm 5 without a route).
+
 ## 0.43.2
 - A long goods pass lets the jobs run between buildings (once a minute), so dispatch no longer stops while routes are checked.
 
