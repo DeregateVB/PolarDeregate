@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.3
+- Pacing inside the route editor and on building pages: at least 700 ms between clicks that make the game ask its server, 6 s back-off after 3 refusals in 10 s.
+- Planner: `PLAN.rankBuys` ranks purchases by what they earn in 72 h minus net cost (gross minus sale proceeds), counting hours lost waiting for a timer. `observe()` lists reserved vehicles that are on no route.
+
 ## 0.38.2
 - Fewer requests (429): the Director runs only the skill step instead of the whole Advisor check; skill pages are opened only where usable points are; building pages and buyer probes are reused while the building is unchanged (3 h); unchanged goods routes are not reopened (3 h, buildings without a route 1 h).
 - Recurring reopens the route editor once when its depot list does not draw.

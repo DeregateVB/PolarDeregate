@@ -199,7 +199,7 @@ test('pickStop: keeps polling past an unpriced intermediate list until the price
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 48 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' }));
     const buyer = { t: 'Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, pace: async () => {}, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; },
@@ -254,7 +254,7 @@ test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced bu
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 50 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' })).concat([{ t: 'Sawmill 1' }, { t: 'Sawmill 2' }]);
     const buyer = { t: 'Construction site near Mettmann \u20ac11.76for 1 t of Sand buys Sand \u20ac11.76, Limestone \u20ac5.09 \u00b7 1.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, pace: async () => {}, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; }, waitFor: async f => f() });

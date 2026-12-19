@@ -353,3 +353,29 @@ test('skillTargets: only pages with points the plan can use', () => {
   assert.deepStrictEqual([r.list.map(o => o.name), r.hq], [['Quarry 2'], false]);
   assert.strictEqual(PLAN.skillTargets(owned, null, null, {}).list.length, 4, 'no data: look everywhere');
 });
+
+// ---------------------------------------------------------------- v0.38.3: pacing and purchase ranking
+test('paceWait: a minimum gap, and a back-off while the game refuses', () => {
+  assert.strictEqual(PLAN.paceWait(1000, [], 1200), 500);
+  assert.strictEqual(PLAN.paceWait(1000, [], 5000), 0);
+  assert.strictEqual(PLAN.paceWait(0, [9000, 9500, 9900], 10000), PLAN.PACE.backoffMs - 100);
+  assert.strictEqual(PLAN.paceWait(0, [9000, 9500], 10000), 0);
+  assert.strictEqual(PLAN.paceWait(0, [1, 2, 3], 1e6), 0, 'old refusals are over');
+});
+
+test('rankBuys: net after the sale, hours lost to a timer, only what the cash covers', () => {
+  const r = PLAN.rankBuys([
+    { what: 'swap', gross: 21000, salvage: 7000, perHour: 400 },
+    { what: 'later', gross: 15000, perHour: 400, waitHours: 24 },
+    { what: 'box', gross: 7500, perHour: 200 },
+    { what: 'poor', gross: 140000, perHour: 100 }], 40000, 20000);
+  assert.deepStrictEqual(r.map(o => [o.what, o.net, o.now]), [['swap', 14000, true], ['box', 7500, false], ['later', 15000, false]]);
+  assert.ok(r[0].paybackH === 35);
+});
+
+test('observe: a reserved truck on no route is reported', () => {
+  const store = {};
+  PLAN.worldNote(store, 'depots', { depots: [{ number: 1, mode: 'freight', vehicles: [{ num: 7, reserved: true, onJob: false }, { num: 8, reserved: true, onJob: false }] }] }, 1);
+  PLAN.worldNote(store, 'routes', { routes: [{ number: 60, kind: 'freight', vehicles: [8], stops: [] }] }, 1);
+  assert.deepStrictEqual(PLAN.observe(store, 2).todo.filter(t => t.id.startsWith('idle_reserved')).map(t => t.id), ['idle_reserved:7']);
+});

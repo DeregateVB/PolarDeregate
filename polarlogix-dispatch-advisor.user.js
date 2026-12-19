@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.2
+// @version      0.38.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1349,6 +1349,22 @@
   // It returns text. Nothing is requested, bought or changed. Order: lost production, idle buses, wrong rigs,
   // free points, what gets ready soon, money. costEur is null where the price is not known; no payback is guessed.
   // only goods a rig lists: a good merely learned by its unit (milk in t) is not one a tipper can carry
+  // ---------------- v0.38.3, pure: pacing inside the editors, and what a purchase is worth
+  // ms to hold back before the next step that makes the game ask its server: a minimum gap, longer while it refuses
+  const PACE = { gapMs: 700, burstMin: 3, burstWindowMs: 10000, backoffMs: 6000 };
+  function paceWait(lastAt, hits, now, o = PACE) {
+    const gap = Math.max(0, o.gapMs - (now - (lastAt || 0)));
+    const recent = (hits || []).filter(t => now - t >= 0 && now - t < o.burstWindowMs);
+    return recent.length >= o.burstMin ? Math.max(gap, o.backoffMs - (now - Math.max.apply(null, recent))) : gap;
+  }
+  // options: { what, gross, salvage, perHour, waitHours, slots }. net = gross - salvage (what a swapped-out vehicle brings);
+  // value = what it earns within the horizon (waiting for a timer loses those hours) minus net. Best first, within cash.
+  function rankBuys(options, cash, reserve, horizonH = 72) {
+    let left = cash - reserve;
+    return (options || []).map(o => { const net = o.gross - (o.salvage || 0); return { ...o, net, value: o.perHour * Math.max(0, horizonH - (o.waitHours || 0)) - net, paybackH: o.perHour > 0 ? Math.max(0, net) / o.perHour : null }; })
+      .filter(o => o.value > 0).sort((a, b) => b.value - a.value)
+      .map(o => { const now = !o.waitHours && o.net <= left; if (now) left -= o.net; return { ...o, now }; });
+  }
   // ---------------- v0.38.2, pure: open only what needs it (live Dec 19: a fifth of all requests were refused)
   const REUSE = { pageMs: 3 * 36e5, routeMs: 3 * 36e5, retryMs: 36e5 };
   const buildingKey = name => String(name).toLowerCase().replace(/ (?=\D)/g, '_');   // "Cement works 1" -> "cement_works 1"
@@ -1441,6 +1457,8 @@
         add('rig:' + s.route + ':' + s.out, null, 'Route ' + s.route + ': vehicle #' + s.out + ' cannot haul its goods', s.in ? 'swap in #' + s.in + ' (' + s.why + ')' : s.why, s.in ? 0 : rig ? rig.tractorPrice + rig.trailerPrice : null);
       }
     }
+    // a reserved truck gets no jobs: on no route and parked, it earns nothing
+    for (const d of (D && R ? D.depots : [])) for (const v of d.vehicles || []) if (d.mode === 'freight' && v.reserved && !v.onJob && !R.some(r => (r.vehicles || []).includes(v.num))) add('idle_reserved:' + v.num, null, 'vehicle #' + v.num + ' is reserved but on no route', 'release it for jobs or put it on a route');
     const k = use('skills');
     if (k && k.hq + k.depots + k.production > 0) add('skills', 'advisor', 'unused skill points: ' + k.production + ' production, ' + k.depots + ' depot, ' + k.hq + ' HQ', 'spend them');
     const due = B.map(b => [b.key, b.construction]).concat(((D || {}).depots || []).map(d => [(d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number, d.construction]))
@@ -1470,7 +1488,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2019,6 +2037,12 @@
     const now = Date.now(), ages = PLAN.worldAges(world, now);
     return PARSE.gateLine(PARSE.gateStats(hits429, navs, clickLog.map(c => c.t), now), { ms: gateTotal.ms, waits: gateTotal.waits, burst: gateTotal.burst, budget: gateTotal.budget, sinceMin: Math.round((now - gateTotal.since) / 60000) }, ages);
   }
+  // v0.38.3: paced clicks inside editors and on building pages (live Dec 19: route editor and buyer requests refused)
+  let pacedAt = 0;
+  async function pace() {
+    for (let ms = paceWait(pacedAt, hits429, Date.now()), t0 = Date.now(); ms > 0 && Date.now() - t0 < 30000; ms = paceWait(pacedAt, hits429, Date.now())) await sleep(Math.min(ms, 500));
+    pacedAt = Date.now();
+  }
   async function gate(what) {
     const t0 = Date.now();
     let why = '';
@@ -2032,6 +2056,7 @@
   async function calm() { return gate('the route editor'); }
   async function openEditor(number) {
     need(!form(), 'a route editor is already open');
+    await pace();
     await calm();
     if (number) { await openRoute(number); need(await click(() => buttonIn(rowByNumber(number), /^Edit$/)), 'cannot edit'); }
     else need(await click(() => panelButton(/^New route$/)), 'cannot start a new route');
@@ -2723,10 +2748,12 @@
   async function readBuilding(name, ship) {
     const live = liveBuilding(name), hit = reusePage(load('pages', {})[name], live, Date.now(), ship);
     if (hit) return hit;
+    await pace();
     await buildingsList();
     need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' · '))), 'cannot open ' + name);
     const info = need(await waitFor(() => panel() && panelButton(/^All buildings$/) && PARSE.building(panel().innerText)), name + ' not readable');
     let buyers = [];
+    if (ship && info.makes) await pace();
     if (ship && info.makes && await click(() => panelButton(new RegExp('^Ship ' + info.makes.good + '$', 'i')))) {
       need(await waitFor(() => PARSE.buyers(panel().innerText).length), 'buyer list not readable');
       if (panelButton(/^Nearest$/)) { await click(() => panelButton(/^Nearest$/)); await nap(1500); }
@@ -2985,6 +3012,7 @@
     return optionEls().map(o => PARSE.option(txt(o))).filter(Boolean);
   }
   async function pickStop(match, what, expect) {
+    await pace();
     await openOptions();
     const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
     // v0.34.23: the list is complete when its size has not changed for 1.5 s (it fills in steps within 0.3 s): no 8 s wait for a buyer that is not there
@@ -3000,6 +3028,7 @@
   }
   const sameBuyer = PARSE.sameBuyer;   // v0.34.22: by name and the prices of the goods both sides list (see PARSE.sameBuyer)
   async function openStop(i) {
+    await pace();
     const row = () => stopRows()[i], head = () => row() && row().querySelector('button[aria-expanded]');
     need(head(), 'stop missing');
     if (head().getAttribute('aria-expanded') !== 'true') need(await click(head, false), 'stop did not open');
