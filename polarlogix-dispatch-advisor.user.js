@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.39.0
+// @version      0.39.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.39.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.39.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1472,6 +1472,15 @@
     return { actions, skipped };
   }
 
+  // ---------------- v0.39.1, pure: a bus on no line earns nothing - which line of its depot gets it (the least frequent one)
+  function spareBuses(depots, routes) {
+    const lines = (routes || []).filter(r => r.kind === 'passenger' && !r.paused), on = new Set((routes || []).filter(r => r.kind === 'passenger').flatMap(r => r.vehicles));
+    return (depots || []).filter(d => d.mode === 'passenger').flatMap(d => (d.vehicles || []).filter(v => !on.has(v.num)).map(v => {
+      const line = lines.filter(r => r.depot === d.number).sort((a, b) => (b.every || 0) - (a.every || 0) || a.number - b.number)[0];
+      return line ? { bus: v.num, line: line.number } : null;
+    })).filter(Boolean);
+  }
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1585,7 +1594,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3515,7 +3524,26 @@
     need(await waitFor(() => !confirm() && !start(), 15000), 'upgrade not confirmed');
     return job.depot + ' upgrading to level ' + job.level + ' (EUR ' + job.cost + ', pays back in about ' + job.days + ' days)';
   }
+  async function assignSpareBuses() {
+    const d = world.depots, r = world.routes;
+    if (!d || !r || Date.now() - d.at > WORLD.staleSec.depots * 1000) return;
+    for (const s of spareBuses(d.data.depots, r.data.routes)) {
+      try {
+        await toRoutes();
+        await editLine(s.line);
+        const box = need(busBoxes().find(i => busNum(i) === s.bus), 'bus #' + s.bus + ' is not offered');
+        if (!box.checked) { box.click(); await nap(400); }
+        need(tickedBuses().includes(s.bus), 'bus #' + s.bus + ' could not be ticked');
+        const every = need(await fleetInterval(), 'lap not readable');
+        await setInterval_(every);
+        await submitLine();
+        log('Director: bus #' + s.bus + ' now runs line ' + s.line + ' (every ' + every + ' min)');
+      } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: bus #' + s.bus + ' not assigned: ' + e.message); }
+      finally { await closeLine(); }
+    }
+  }
   async function investCapital() {
+    await assignSpareBuses();
     const head = PARSE.header((document.querySelector('header') || {}).innerText), snap = world.depots, stops = world.stops;
     if (!head || !snap || Date.now() - snap.at > WORLD.staleSec.depots * 1000) return;
     const today = () => load('capital', []).filter(x => Date.now() - x[0] < 864e5);

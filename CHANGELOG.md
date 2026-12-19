@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.39.1
+- A bus on no line is put on its depot's least frequent line and the interval is set to match (found live: the first bus the Director bought stood idle).
+
 ## 0.39.0
 - Director invests spare cash (user, Dec 19): fills free depot slots (Cityliner, Stadtbus) and upgrades depots and bus depots. Limits: payback 7 days, EUR 20,000 floor, EUR 150,000 a day, one upgrade a pass, never while the game still allows moving the building. New predicate allowedCapital; forbidden() and allowedBuy() unchanged.
 - Not yet: production upgrades, new buildings, relocating.

@@ -485,3 +485,9 @@ test('capitalPlan: an upgrade over the payback limit or under construction is no
   assert.ok(!slow.actions.length && /payback/.test(slow.skipped[0].why));
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [{ ...d('freight', 1, 9, 9, 3, 1000, 11), construction: {} }], idle: 0 }), { actions: [], skipped: [] });
 });
+
+test('spareBuses: a bus on no line goes to its depot\'s least frequent line', () => {
+  const depots = [{ mode: 'passenger', number: 3, vehicles: [{ num: 1 }, { num: 2 }] }, { mode: 'freight', number: 3, vehicles: [{ num: 9 }] }];
+  const routes = [{ kind: 'passenger', number: 9, depot: 3, every: 11, vehicles: [1] }, { kind: 'passenger', number: 10, depot: 3, every: 17, vehicles: [] }];
+  assert.deepStrictEqual(PLAN.spareBuses(depots, routes), [{ bus: 2, line: 10 }]);
+});
