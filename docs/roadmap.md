@@ -1,15 +1,11 @@
 **REPLACE WORSE TRUCKS (user reminder Dec 17 22:01; rule 'Selling and replacing vehicles' allows it):** slots are the scarce thing, so swap the weakest per slot for rigs. Fleet at 22:01: depots 1-5 (level 4) park semis; Depot 6 is level 3 (no semis until Dec 18 12:55). Weakest to strongest per slot: Velmar Pendler (5 pallets; #86 Depot 5, #87 Depot 6, both on jobs) -> Cityliner (15 pal, ~23 of them) and Frost (12 pal reefer, keep for cold offers) -> Kiesel tipper (10 t, 15 of them) -> Zugpferd + box trailer (33 pal, EUR 14,500) / Zugpferd + tipper trailer (27 t, EUR 15,000). A swap nets about EUR 8-10K (sell price ~87-90 % of new). Only sell when the vehicle is idle, on no route and not reserved; re-read first (`/api/depots` vehicles `onJob`, `/api/routes` vehicles). Do this as cash comes in (cash EUR 18K at 22:01, loans maxed).
 
-## UPDATE Dec 19 2026, ~17:55 (approved free fixes + bus purchases, done by hand in the built-in browser; no script button on)
-- **Buses idled because every line ran "Every 15 minutes"** (lines 7/8: 12 buses, at most 2-5 driving). Now: line 7 every 2 min, line 8 every 6, line 9 every 11, line 10 every 17 (about lap / buses). Fixed in v0.35.5 (interval from lap time and buses).
-- Bus depot 3 level 3 bought (EUR 12,000, ready Dec 20 05:31; 9 slots, articulated buses).
-- Line 9: minibuses #121-#123, #125 sold, Stadtbus #133-#136 bought and on the line. **TO DO: sell #124 (homebound at 17:55), buy one Stadtbus (EUR 15,000), tick it on line 9.**
-- Quarry 2 -> Aggregate mix (sand for concrete 2/3). Quarry 3 -> Limestone; Route 74 now Quarry 3 -> Cement works 1 (supply, limestone only). Its gravel stock stays unsold.
-- New grain routes: 76 Farm 1 -> Mill 1 (Zugpferd #52), 77 Farm 2 -> Mill 2 (#57), "Only Grain".
-- Wrong rigs fixed: Route 73 without box-trailer #101; Route 70 moved to Depot 3 with tipper #58. #100 and #101 (box trailers, Depot 4) are now idle.
-- Free skill points spent (depots, bus depot 3, production). Left: HQ 1, Depot 1 3, some quarry points; Sawmill 2's page did not load.
-- Check: Concrete plant 3 (still waiting for sand at 17:55), Cement works 1 (waiting for limestone, truck just started), bus fares and stop waiting tomorrow, Route 62 (Dairy 1: no milk).
-- Still open from the plan (not approved yet): heavy rigs when Forestry 3/4 (19:18) and Sawmill 3/4 (21:19) are ready; Depot 7 level 4 after 21:35; articulated buses after 05:31.
+## CURRENT STATE, Dec 19 2026, ~19:00 (read this first)
+- **Live:** script v0.38.1, `director` button plus jobs, recurring, bus and routes, in the built-in browser (tab "seed", held alive by `tools/keep-running.js`). Keep the buttons off in any other browser.
+- **Done:** Director loop (observe -> start the fixer -> check), recipe switching (Quarry 2 -> Sand), recurring night routes working again (8 of 9 contracts), bus intervals from lap time and bus count, all 5 minibuses replaced by Stadtbus on line 9.
+- **Next slice, v0.38.2: fewer requests.** Refused requests (429) come in bursts, mostly from opening building and skill pages back to back (178 of 1,153 requests in 3 minutes). Plan from the data the page already loads and open only buildings that need a change.
+- **Open:** milk for Dairy 1 (a farm needs the Dairy herd skill and milk needs a tanker); no night route for ARAL Essen (one tanker, no truck time left); wrong-truck swaps not automated (none wrong now); Concrete plant 3 still waiting for sand at 19:00.
+- **Buys waiting on a timer:** Depot 7 level 4 after 21:35; articulated buses after Bus depot 3 is ready (Dec 20 05:31). Rigs for Quarry 5, Farm 5, Forestry 3/4 (about 19:17) and Sawmill 3/4 (21:19) are for the routes button to buy, within its limits.
 
 **UPDATE Dec 17 22:10 (spend-all order):** loan EUR 45,509 (max, headroom 0). Bought: 4 rigs (Depot 4 and 5: 2 x Norrig Zugpferd + Norrig Box trailer 33 pallets each, EUR 58K, coupled), 2 Stoltra Gelenkbus #104/#105 (EUR 44K, bus depot 2 now 12/12), new Line 4 'PLA West' (Heesenstrasse, Rheinallee, Am Seestern, Recklinghauser Str, Am Birkenhain, Graf-Recke-Str, Froschkoenigweg; 2 buses, band 06-22), 2 more stops: Hansaallee 216/115 and Stockumer Kirchstrasse 21/166 (ready ~22:15, add to Line 4, 13 slots free). Line 2 now has Koe-Bogen-Tunnel + Berliner Allee (lap 26:12). Cash left ~EUR 18K. Lines hold max 20 stops. Depots 4/5 level 4 now 11/11.
 

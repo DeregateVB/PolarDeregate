@@ -364,3 +364,12 @@ The footer button "N vehicles free for a job" opens a floating card (`div.animat
 
 ## Auto-service (vehicle page, seen Dec 18 20:40)
 Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N %", "When: On arrival home / On a schedule (every N days at HH:MM)", button "Save rule". "Arriving home below 50%, a service starts by itself when your balance covers it." #35 (39 %, service dearer than the script's EUR 1,500 limit) was set to On arrival home below 50 %. The default seen on #35 was a schedule every 2 days at 00:00 below 35 %. The script's own service visit loads the vehicle page and its "Back to the map" link is a full page load: under an eval-injected script that kills it; under Tampermonkey it restarts. Next step: set "On arrival home below 50 %" on every vehicle once (about 90 pages) and retire the script's service visits.
+
+## Dec 19 2026, 18:00-19:00 (seen live during the first Director run)
+- **Route editor stop list:** "Add a stop" is a button that opens a list (`[role=option]`), next to a "Contract" filter ("All places"). The list fills in steps: 18, 24 and 39 entries seen in a fresh editor, 52 during the run.
+- **Entry labels:** a contract stop reads "<name> · pickup General cargo · 33.4 km as the crow flies" (or "· drop-off ..."), so match name and kind at the start only. Own buildings are listed by bare name.
+- **What the page reloads by itself:** company, production buildings, skill points and stops refresh passively. `/api/depots` and `/api/routes` load at page start and again after some page changes (routes within 1-2 s during a pass over the buildings). Timings: `docs/director.md`.
+- **429 bursts:** 44 of 73 refused requests in one burst were `/api/production-buildings/:id/skills` (skill pages opened back to back).
+- **Cargo types:** gravel, sand, limestone, concrete, cement and grain are bulk; logs and timber heavy; flour general (pallets); dairy products refrigerated (pallets); **milk is liquid, so a tipper cannot carry it** (tank trailer).
+- **Milk recipe:** a farm's "Milk" recipe is locked behind the farm skill Dairy herd (`dairy_herd`); Farm 1 offered no milk button. Dairy 1 has no milk source until then.
+- **Recipe switch:** one button, "Make <recipe> instead", no extra confirmation seen. Quarry 2 switched from Aggregate mix to Sand at 18:46 (30 t an hour of sand instead of 14.4 gravel + 9.6 sand).
