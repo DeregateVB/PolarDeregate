@@ -1,0 +1,41 @@
+# Director rebuild (user approvals Dec 19 2026, 16:07)
+
+Goal: one hands-off Director instead of four toggles, built strangler-style on the existing UI executors (the old buttons stay until v0.37.3). Plan and reasoning: project doc `claude/director-architecture-proposal-2026-12-19.md`.
+
+## Autonomy permissions (what the user approved)
+1. **Upgrades and builds: later, v0.37.1 only.** Then a NEW narrow predicate (exact button text + cost cap, same pattern as `allowedBuy`) may click depot, bus depot and production upgrades. It does not exist yet and must not be added before v0.37.1. `forbidden()` and `allowedBuy()` stay byte-identical, always; the new predicate is a separate additive function with its own tests. Sell, Terminate, Demolish, Relocate, Re-roll, Send and Coin spending stay blocked. Weak trucks are reassigned, never sold, by the script.
+2. **Docs:** this file records the permissions; CLAUDE.md carries one pointer line to it. `docs/roadmap.md` and `docs/game-knowledge.md` are not edited for the Director work.
+3. **Observe mode is allowed:** the planner's pure output (what it would do, why, cost, payback) with zero UI clicks does not conflict with "No dry runs" (that rule is about testing UI functions without doing them).
+
+Standing rules that still hold: 1-hour rule and spend-all, EUR 20,000 floor, max loan (CLAUDE.md); no own `/api/` calls, no reading or storing headers, tokens or credentials; look interval and caps; the developer's "not hyper-automated" condition (the v0.35.1 Gate is the global request budget).
+
+## Snapshot (v0.35.0): what the page loads by itself
+Measured Dec 19 2026 on the map page (about 9 min, one account, built-in browser, the script not loaded, no clicks except the tab clicks listed). A fetch wrapper only read the page's own answers.
+
+| Endpoint | Passive on the map? | Rhythm seen | Staleness limit used |
+|---|---|---|---|
+| `/api/company` | yes | every 2-20 s, median about 6 s | 60 s |
+| `/api/production-buildings` | yes | with `/api/skill-points`, gaps 1-105 s (about every 30 s) | 180 s |
+| `/api/skill-points` | yes | same moments as production-buildings | 180 s |
+| `/api/stops` | yes | exactly every 60 s | 150 s |
+| `/api/depots` | no, rare | loaded at page load, one more load at +74 s, none in the next 218 s; a Buildings tab click did not load it | 600 s |
+| `/api/routes` | no | only at page load; a Routes tab click and a window `focus` event loaded nothing | 3600 s |
+
+Consequence: company, buildings (with stall reason, stock, construction timers), skill points and stops are free and fresh. Depots (rigs, free slots, trailers, construction timers) and routes (goods routes AND the bus lines with their buses) can be minutes old or older: a fresh copy needs the UI (a page visit) and is the job of the Gate/Director slices, not of the Snapshot. Not yet found: what makes the page reload `/api/depots` (candidates: a vehicle or depot page visit, a change it made itself). Verify in v0.35.1 by logging load times next to the script's own clicks.
+
+Payload facts (shapes, normalised by `PARSE.world`):
+- `company`: `balanceCents`, `coins`, `level {level, fromXp, nextXp}`, `xp`, `reputation`.
+- `depots`: `{ depots[], maxDepots, maxBusDepots, nextDepotLevel, nextBusDepotLevel }`; each depot has `number, mode (freight|passenger), level, slots, parkingClasses, trailerSpaces, vehicles[] (model.id, class.id, onJob, reserved, conditionBp, tractor, trailer{model,body,capacity,coupledTo}), trailers[] (coupledTo null = idle), nextLevel {upgradeCents, constructionMinutes, slots}, construction {toLevel, dueAt, priceCents}`. The rig is the tractor plus its coupled trailer: the trailer model is in the answer (bottleneck 1).
+- `production-buildings`: `{ buildings[], types[] }`; building has `type.id, number, level, state (running|stalled|building), stall {reason, good, lacking}, stock[] {good, side, amount, reserved, capacity}, stockCapacity, recipe, cycleTerms, nextLevel {upgradeCents, constructionMinutes, batchBp}, construction {toLevel, dueAt, priceCents}, skillPoints`.
+- `routes`: `{ protections, routes[] }`; 21 routes at capture time: 17 freight and 4 passenger lines (7-10). Freight stops carry `productionBuildingId, productionType, productionNumber` or `siteId/site`; bus stops `busStopId, busStopName`; `vehicles[] {id, number, held, heldFor}`, `lapSeconds`, `mode`, `every/from/to`, `bands`, `conflicts`, `paused`. Route 69 has `name: null`.
+- `skill-points`: `{ hq, depots{uuid: n}, production{uuid: n}, warehouses{} }`. `stops`: `{ maxStops, stops[] {lines[], waiting, homeValue, destinationValue, demandPerHour, satisfaction, construction} }`.
+- Timeline source: `construction.dueAt` (UTC) on depots and production buildings, e.g. Depot 7 level 3 due 20:35 UTC (21:35 local), concrete plant 4 due 22:18 UTC (23:18 local). Local = UTC+1 in December.
+
+Method note: the body of `/api/routes` is only loaded at page start, before any wrapper can exist; it was read once through a hidden same-origin frame whose `fetch` was wrapped while it loaded (one extra page load, removed again). The three fixtures marked as hand-edited in `test/world.test.js` are the only changes to captured data besides trimming and fake ids.
+
+## Roadmap (small slices; each: pure logic + fixtures + tests, one live observation, commit, push main alone)
+- **v0.35.0 Snapshot** (this slice): `PARSE.worldKind/world`, `PLAN.worldNote/worldAges/worldView`, hook, `__plaAdvisor.world()`, fixtures, tests. Nothing consumes it yet.
+- v0.35.1 Gate: one 429 cool-down and navigation budget in front of every navigation (jobs, night, bus, routes); log 429 counts per hour; log depots/routes load times next to own clicks.
+- v0.35.2 Rig signature (tractor + trailer) and wrong-rig detection (Routes 70/73). v0.35.3 failure classes + `rankDepots` replacing `depotFirst`. v0.35.4 bus exclusion (a bus on one line only).
+- v0.36.x Ledger, planner (Observe mode), timeline wake-ups, `Director.tick()` with a fast lane (jobs) and a slow lane, Auto for rigs and routes.
+- v0.37.x Buses (buy, split, balance), upgrade planner behind the new narrow predicate (v0.37.1), surplus allocator with a daily autonomy cap, legacy toggles retired.

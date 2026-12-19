@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.34.39.
+Keep it up to date with every change. Current version: 0.35.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -115,3 +115,8 @@ Both show under "Done by this check". Only on "check now".
 - Reads profit, costs, times from the game's vehicle answer (no toggles to open); falls back to the screen when no answer is read.
 - Any cargo kind and unit is a candidate; `cats` in localStorage remembers per kind which vehicles may carry it and how much (from the game's answers). Offers whose kind the free trucks can't carry are not opened; unknown or stale kinds are opened once to learn them.
 - Free trucks are counted for every model; new trucks join automatically (the game says per offer what fits).
+
+## World snapshot, since 0.35.0 (read only)
+- The fetch hook keeps what the page itself loads from `/api/company`, `/depots`, `/routes`, `/production-buildings`, `/skill-points` and `/stops`, normalised (`PARSE.world`), with the time of each load. It never requests anything.
+- `await __plaAdvisor.world()` lists the age of each kind (`stale`, `passive`, `everySec`); `world(true)` adds the data. `passive: false` (depots, routes) means the page loads it on a visit or after a change, so a fresh copy needs the UI. Nothing in jobs, recurring, bus or routes reads the snapshot yet (v0.35.x slices will).
+- Details and measurements: `docs/director.md`.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.39
+// @version      0.35.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.39'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1152,7 +1152,80 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- world snapshot (v0.35.0, pure and unit-tested; read only): what the page itself loads from /api/, kept with its age
+  // Measured passively on the map page, Dec 19 2026 (docs/director.md): company every 2-20 s, production-buildings and skill-points together every 1-105 s, stops every 60 s;
+  // depots rarely (one reload in 292 s), routes only when the page itself loads. Nothing here makes a request: the fetch hook only reads answers the page asked for.
+  const WORLD = {
+    kinds: { company: /\/api\/company(\?|$)/, depots: /\/api\/depots(\?|$)/, routes: /\/api\/routes(\?|$)/, buildings: /\/api\/production-buildings(\?|$)/, skills: /\/api\/skill-points(\?|$)/, stops: /\/api\/stops(\?|$)/ },
+    staleSec: { company: 60, buildings: 180, skills: 180, stops: 150, depots: 600, routes: 3600 },   // older than this the data may no longer be true
+    passive: { company: true, buildings: true, skills: true, stops: true, depots: false, routes: false },   // false: the page loads it on a visit or after a change, not on a timer: a fresh read needs the UI
+    keepLoads: 20,
+  };
+  PARSE.worldKind = url => { const u = String(url || ''); return Object.keys(WORLD.kinds).find(k => WORLD.kinds[k].test(u)) || null; };
+  // compact, normalised copies of the game's answers (EUR instead of cents, ms instead of ISO times); null when the answer does not look as expected
+  PARSE.world = function (kind, j) {
+    if (!j || typeof j !== 'object') return null;
+    const eur = c => Math.round(+c || 0) / 100, ms = s => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; }, id = o => (o && o.id) || null;
+    const due = c => c ? { toLevel: c.toLevel, dueAt: ms(c.dueAt), costEur: eur(c.priceCents), finishing: !!c.finishing } : null;
+    const next = n => n ? { level: n.level, costEur: eur(n.upgradeCents), minutes: n.constructionMinutes, slots: n.slots === undefined ? null : n.slots } : null;
+    const goods = list => (list || []).map(x => ({ good: id(x.good), units: x.units }));
+    switch (kind) {
+      case 'company':
+        return typeof j.balanceCents === 'number' ? { cash: eur(j.balanceCents), coins: j.coins, level: j.level && j.level.level, xp: j.xp, reputation: j.reputation } : null;
+      case 'depots': {
+        if (!Array.isArray(j.depots)) return null;
+        const depots = j.depots.map(d => {
+          const vehicles = (d.vehicles || []).map(v => ({ num: v.number, model: id(v.model), class: id(v.class), tractor: !!v.tractor, onJob: !!v.onJob, reserved: !!v.reserved, inService: !!v.inService, cond: v.conditionBp / 100,
+            trailer: v.tractor && v.trailer ? { num: v.trailer.number, model: id(v.trailer.model), body: id(v.trailer.body), cap: v.trailer.capacity } : null }));
+          const trailers = d.trailers || [];
+          return { number: d.number, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
+            trailerSpaces: d.trailerSpaces || 0, trailerRoom: (d.trailerSpaces || 0) - trailers.length, idleTrailers: trailers.filter(t => !t.coupledTo).map(t => ({ num: t.number, model: id(t.model), cap: t.capacity })),
+            upkeepEur: eur(d.upkeepCentsPerDay), construction: due(d.construction), next: next(d.nextLevel), vehicles };
+        });
+        return { depots, maxDepots: j.maxDepots, maxBusDepots: j.maxBusDepots, nextDepotLevel: j.nextDepotLevel, nextBusDepotLevel: j.nextBusDepotLevel };
+      }
+      case 'buildings': {
+        if (!Array.isArray(j.buildings)) return null;
+        return { buildings: j.buildings.map(b => ({ number: b.number, type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
+            construction: due(b.construction), next: next(b.nextLevel), stockCap: b.stockCapacity, skillPoints: b.skillPoints || 0, upkeepEur: eur(b.upkeepCentsPerDay),
+            stock: (b.stock || []).map(s => ({ good: id(s.good), side: s.side, amount: s.amount, reserved: s.reserved, capacity: s.capacity })),
+            recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
+          types: (j.types || []).map(t => ({ type: id(t.type), max: t.maxBuildings, nextLevel: t.nextBuildingLevel })) };
+      }
+      case 'routes':
+        if (!Array.isArray(j.routes)) return null;
+        return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
+          vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
+          stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind) })) })) };
+      case 'skills':
+        return j.depots && j.production ? { hq: j.hq || 0, depots: Object.values(j.depots).reduce((n, x) => n + x, 0), production: Object.values(j.production).reduce((n, x) => n + x, 0) } : null;
+      case 'stops':
+        return Array.isArray(j.stops) ? { max: j.maxStops, count: j.stops.length, waiting: j.stops.reduce((n, s) => n + (s.waiting || 0), 0), loose: j.stops.filter(s => !(s.lines || []).length && !s.construction).length, building: j.stops.filter(s => s.construction).length } : null;
+    }
+    return null;
+  };
+  // the store: kind -> { at, loads: [times of the last loads], data }. A load is noted when the page's answer arrived (client clock).
+  const worldNote = (store, kind, data, now) => { const old = store[kind]; store[kind] = { at: now, loads: ((old && old.loads) || []).concat([now]).slice(-WORLD.keepLoads), data }; return store[kind]; };
+  // how old each kind is: { kind: { ageSec, stale, passive, loads, everySec } | null for a kind never seen }; everySec = median gap between the last loads
+  const worldAges = (store, now) => {
+    const out = {};
+    for (const k of Object.keys(WORLD.kinds)) {
+      const w = store[k];
+      if (!w) { out[k] = null; continue; }
+      const ageSec = Math.round((now - w.at) / 1000), gaps = w.loads.slice(1).map((t, i) => (t - w.loads[i]) / 1000);
+      out[k] = { ageSec, stale: ageSec > WORLD.staleSec[k], passive: WORLD.passive[k], loads: w.loads.length, everySec: gaps.length ? Math.round(median(gaps)) : null };
+    }
+    return out;
+  };
+  // what __plaAdvisor.world() shows: the ages, and with full = true the data of every kind
+  const worldView = (store, now, full) => {
+    const ages = worldAges(store, now);
+    if (!full) return ages;
+    const data = {};
+    for (const k of Object.keys(ages)) if (store[k]) data[k] = store[k].data;
+    return { ages, data };
+  };
+  const PLAN = { WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1300,6 +1373,7 @@
   // Opening an offer makes the game ask its server which vehicles can take it. That answer is read as it passes:
   // no request of our own, nothing of the request is looked at.
   const replies = [];
+  const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
@@ -1309,6 +1383,9 @@
       answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 200); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const d = PARSE.depotsApi(j); if (d) depotSnap = Object.assign(d, { at: Date.now() }); }).catch(() => {});
+      // v0.35.0: every answer the page loads for the world snapshot is read as it passes (status 200 only); nothing is requested
+      const wk = PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
+      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) worldNote(world, wk, d, Date.now()); }).catch(() => {});
       if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const info = PARSE.vehicles(j); if (info) { replies.push(Object.assign(info, { at: Date.now() })); replies.splice(0, replies.length - 20); } }).catch(() => {});
     } catch (e) {}
@@ -3399,6 +3476,8 @@
     clicks: n => clickLog.slice(-(n || 40)).map(c => new Date(c.t).toLocaleTimeString('de-DE') + ' ' + c.kind + ' ' + c.text),
     models: () => learnedModels(),
     version: VERSION, PARSE,
+    // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
+    world: full => worldView(world, Date.now(), !!full),
     // the offer log of the last hours: summary and raw entries (read only)
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
     // what happened in the last hours: totals, problems and the saved log (read only)
