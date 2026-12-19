@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.37.2
+- Fix: recurring found no stop because the list entries now end in cargo and distance; matched by name and kind at the start (`PARSE.isStop`).
+
 ## 0.37.1
 - Recurring: stops are picked with the routes picker (waits for the whole list, logs its content on a miss). First live Director run: all 9 recurring contracts failed with "stop not offered".
 - Director: looks every 5 s also while a long step runs.

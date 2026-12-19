@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.37.1
+// @version      0.37.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.37.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.37.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -558,6 +558,8 @@
     return ' [form ' + (i >= 0 ? JSON.stringify(t.slice(Math.max(0, i - 60), i + 200)) : 'has no End line, last ' + JSON.stringify(t.slice(-200))) + ']';
   };
   // why a wanted buyer was not found in the stop list (v0.34.21): list size, the entries with the same name as the game shows them, and what was expected
+  // v0.37.2: the entry may carry more after the kind (seen Dec 19: "... · pickup General cargo · 33.4 km as the crow flies")
+  PARSE.isStop = (text, label) => (String(text || '').replace(/\s+/g, ' ').trim() + ' ').startsWith(label + ' ');
   PARSE.optionDiag = function (texts, name, expect) {
     const list = (texts || []).map(t => String(t || '').replace(/\s+/g, ' ').trim()), same = list.filter(t => t.includes(name));
     return ' [list ' + list.length + ', same name ' + same.length + (same.length ? ': ' + same.slice(0, 3).map(t => JSON.stringify(t.slice(0, 170))).join(' / ') : list.length ? ', head ' + JSON.stringify(list.slice(0, 2).map(t => t.slice(0, 70))) + ' tail ' + JSON.stringify(list.slice(-2).map(t => t.slice(0, 70))) : '') + (expect && !expect.plain ? '; expected km ' + expect.km + ' prices ' + JSON.stringify(expect.prices) : '') + ']';
@@ -1986,7 +1988,7 @@
   }
   // v0.37.1: one stop picker for both editors (waits for the whole list, and logs what it held when the stop is missing)
   async function addStop(name, kind) {
-    const label = name + ' · ' + kind, is = t => t.replace(/\s+/g, ' ').trim() === label;
+    const label = name + ' · ' + kind, is = t => PARSE.isStop(t, label);
     await openOptions();
     need(optionEls().filter(o => is(txt(o))).length < 2, 'two sites are called ' + name + ' - set this route by hand');
     await pickStop(is, label);

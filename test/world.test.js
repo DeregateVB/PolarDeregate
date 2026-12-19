@@ -296,3 +296,10 @@ test('v0.37.0 source guards: early hook only reads, the Director only starts exi
   assert.ok(!/click|goto|fetch|\.submit/i.test(tick));
   assert.ok(src.includes('// @run-at       document-start') && src.includes("document.addEventListener('DOMContentLoaded'"));
 });
+
+test('isStop: an entry may carry cargo and distance after the kind', () => {
+  const label = 'Farm near Seppenrade · pickup';
+  assert.ok(PARSE.isStop('Farm near Seppenrade · pickup General cargo · 33.4 km as the crow flies', label));
+  assert.ok(PARSE.isStop('Farm near Seppenrade · pickup', label));
+  assert.ok(!PARSE.isStop('Farm near Seppenrade · drop-off', label) && !PARSE.isStop('Old Farm near Seppenrade · pickup', label));
+});
