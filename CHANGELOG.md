@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.46.0
+- Allocation report (`__plaAdvisor.allocation()`): what each truck is doing (sampled from the loaded snapshot), its share of the chain, what would be lost if it left, what contracts would pay, whether it can carry the goods, and why buildings stand full. Report only.
+- Night and bus passes pause for the request budget and let jobs run.
+
 ## 0.45.1
 - Goods routes only take a truck whose coupled trailer can carry the goods.
 
