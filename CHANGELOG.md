@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.36
+- Bus: when the game refuses a new or saved line, the message now carries the last lines of the form text ('game refused the line (form says: ...)'), so the reason is in the journal (Dec 19 12:27 and 12:29: new line for 24 loose stops refused with no reason shown).
+
 ## 0.34.35
 - Bus: 24 of 79 stops were on no line (read live Dec 19 12:30: lines 2, 3, 4 hold 55 stops), so they earned nothing. `planLines` left such stops alone with more than one depot ("being collected for another line") unless `near` joined them within 2.5 km, and lines 2 and 3 are at the 20-stop limit. Now four or more stops that no line took get a new PLA line (up to 20 stops, same creation path as before: ordered, round trip, interval, buses), as long as there is a bus to run on. Fewer than four stay loose.
 - Tests: `planLines` with a second depot creates a line for 4+ loose stops, none for 3.
