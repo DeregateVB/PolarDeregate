@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0
+- Director invests spare cash (user, Dec 19): fills free depot slots (Cityliner, Stadtbus) and upgrades depots and bus depots. Limits: payback 7 days, EUR 20,000 floor, EUR 150,000 a day, one upgrade a pass, never while the game still allows moving the building. New predicate allowedCapital; forbidden() and allowedBuy() unchanged.
+- Not yet: production upgrades, new buildings, relocating.
+
 ## 0.38.6
 - Director: a crowded or overdue supply route gets the starved good's own pickup and supply stop before the mixed pickup. Saved only if the lap stays within 1.7x and 180 min; nothing existing is changed or removed.
 - A full output store now says whether the route is a slow chain (made per hour, carried per hour, vehicles needed).

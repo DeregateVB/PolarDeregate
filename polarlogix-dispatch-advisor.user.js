@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.6
+// @version      0.39.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.6'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.39.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -799,6 +799,13 @@
     const m = t.match(/^Buy for €([\d,]+(?:\.\d\d)?)$/);
     return !!m && price > 0 && parseFloat(m[1].replace(/,/g, '')) <= price * 1.1;
   };
+  // v0.39.0 (user, Dec 19 2026): the only two upgrade buttons the script may press; the confirm only at about the planned price
+  const allowedCapital = (text, cost) => {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (/^Upgrade to level [2-6]$/.test(t)) return true;
+    const m = t.match(/^Build for €([\d,]+(?:\.\d\d)?)$/);
+    return !!m && cost > 0 && parseFloat(m[1].replace(/,/g, '')) <= cost * 1.1;
+  };
   // which free trailer in the coupling list carries this much ("Trailer #14 · 27 t")
   const trailerOption = (texts, size) => texts.findIndex(t => { const m = String(t).replace(/\s+/g, ' ').match(/^Trailer #\d+ · (\d+) t\b/); return m && +m[1] === size; });
   // v0.34.39: depots to try for a new goods route: those holding the bought rigs (ROUTING.depotFirst) first, the others after them in their own order. fixLoop/fixRoute still skip a depot with no free hauler of the chain's rig.
@@ -1439,6 +1446,32 @@
   }
   // "Make Aggregate mix instead": the game's button for a recipe id
   const recipeButton = id => new RegExp('^Make ' + String(id).replace(/_/g, ' ') + '( mix)? instead$', 'i');
+  // ---------------- v0.39.0, pure: where spare cash goes (depot slots and the vehicles for them)
+  // perSlot: a cautious EUR a day one more vehicle earns (ledger Dec 18, lower end); waiting: passengers before a bus is worth buying
+  const CAPITAL = { maxPaybackDays: 7, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
+    freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
+  function capitalPlan({ cash, depots, waiting, idle, spent }) {
+    const actions = [], skipped = [];
+    let left = Math.min((cash || 0) - CAPITAL.reserve, CAPITAL.perDay - (spent || 0));
+    const name = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;
+    const wanted = d => d.mode === 'freight' ? (idle || 0) <= CAPITAL.idleBox : (waiting || 0) >= CAPITAL.waiting;
+    const take = (a, what) => { if (a.cost > left) skipped.push({ what, why: 'not enough cash today' }); else { left -= a.cost; actions.push(a); } };
+    for (const d of depots || []) {
+      const k = CAPITAL[d.mode], free = d.slots - d.used;
+      for (let i = 0; k && i < free && wanted(d); i++) take({ kind: 'vehicle', depot: name(d), model: k.model, cost: k.price }, k.model + ' for ' + name(d));
+    }
+    for (const d of depots || []) {
+      const k = CAPITAL[d.mode];
+      if (!k || !d.next || d.construction) continue;
+      const gain = d.next.slots - d.slots, what = name(d) + ' to level ' + d.next.level;
+      const days = gain > 0 ? (d.next.costEur + gain * k.price) / (gain * k.perSlot) : Infinity;
+      if (days > CAPITAL.maxPaybackDays) skipped.push({ what, why: 'payback ' + (days === Infinity ? 'never' : Math.round(days) + ' days') });
+      else if (!wanted(d)) skipped.push({ what, why: d.mode === 'freight' ? 'trucks are idle' : 'few passengers waiting' });
+      else { take({ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(days) }, what); break; }   // one upgrade a pass
+    }
+    return { actions, skipped };
+  }
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1552,10 +1585,10 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
-    module.exports = { PARSE, PLAN, dur, money, txt };
+    module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
     return;
   }
 
@@ -3444,6 +3477,13 @@
     need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith('Depot ' + n + ' ·'))), 'cannot open depot ' + n);
     return need(await waitFor(() => panel() && panelButton(/^All depots$/) && PARSE.depotInfo(panel().innerText)), 'depot ' + n + ' not readable');
   }
+  // any depot by its name in the Buildings list ('Bus depot 3'): v0.39.0
+  async function openPlace(name) {
+    await buildingsList();
+    await gate(name);
+    need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' ·'))), 'cannot open ' + name);
+    need(await waitFor(() => panel() && panelButton(/^All (depots|buildings)$/)), name + ' did not open');
+  }
   async function readDepotInfos() {
     await buildingsList();
     const ns = [...panel().innerText.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), out = [];
@@ -3456,10 +3496,43 @@
     audit('BUY', el); el.click();
     return true;
   }
+  async function capitalClick(find, cost) {
+    const el = find(); if (!el || el.disabled || !allowedCapital(txt(el), cost)) return false;
+    audit('BUY', el); el.click();
+    return true;
+  }
+  // one upgrade: never while the game still lets the building be moved (an upgrade blocks moving until the window is over)
+  async function upgradeDepot(job) {
+    await buildingsList();
+    need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(job.depot + ' · '))), 'cannot open ' + job.depot);
+    const start = () => panelButton(new RegExp('^Upgrade to level ' + job.level + '$'));
+    need(await waitFor(start, 8000), 'no upgrade offered');
+    if (/Can be moved until/.test(panel().innerText)) return job.depot + ' not upgraded: it can still be moved - check its place first';
+    need(await capitalClick(start, job.cost), 'cannot start the upgrade');
+    const confirm = () => [...document.querySelectorAll('button')].find(b => /^Build for €/.test(txt(b)));
+    need(await waitFor(confirm, 8000), 'no confirm button');
+    need(await capitalClick(confirm, job.cost), 'the price differs from ' + job.cost + ': left alone');
+    need(await waitFor(() => !confirm() && !start(), 15000), 'upgrade not confirmed');
+    return job.depot + ' upgrading to level ' + job.level + ' (EUR ' + job.cost + ', pays back in about ' + job.days + ' days)';
+  }
+  async function investCapital() {
+    const head = PARSE.header((document.querySelector('header') || {}).innerText), snap = world.depots, stops = world.stops;
+    if (!head || !snap || Date.now() - snap.at > WORLD.staleSec.depots * 1000) return;
+    const today = () => load('capital', []).filter(x => Date.now() - x[0] < 864e5);
+    const plan = capitalPlan({ cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    for (const a of plan.actions) {
+      try {
+        if (a.kind === 'vehicle') { await buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot); log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }
+        else log('Director: ' + await upgradeDepot(a));
+        save('capital', today().concat([[Date.now(), a.cost]]));
+      } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + a.depot + ': ' + e.message); }
+      finally { await toMap(); }
+    }
+  }
   const fire = el => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
-  async function buyRig(key, depotN) {
-    const rig = RIGS[key], page = () => (document.querySelector('main') || document.body).innerText;
-    await openDepot(depotN);
+  async function buyRig(key, depotN, place) {
+    const rig = typeof key === 'object' ? key : RIGS[key], page = () => (document.querySelector('main') || document.body).innerText;
+    if (place) await openPlace(place); else await openDepot(depotN);
     const shop = () => [...document.querySelectorAll('a')].find(a => txt(a) === 'Buy vehicle');
     need(await buyClick(shop, 1), 'cannot open the shop of depot ' + depotN);
     need(await waitFor(() => PARSE.shop(page()), 15000), 'shop not readable');
@@ -3715,7 +3788,7 @@
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
-  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false;
+  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false, capitalAsked = false, capitalAt = 0;
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
@@ -3735,6 +3808,7 @@
     if (r.wake.includes('advisor')) skillsAsked = true;   // v0.38.2: the skill step only, not the whole Advisor check
     if (r.wake.includes('recipe')) recipeAsked = true;
     if (r.wake.includes('supply') && runGoods) repairAsked = true;
+    if (Date.now() - capitalAt >= CAPITAL.everyMin * 60000) capitalAsked = true;
     for (const id of r.solved) log('Director: solved ' + id);
     for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
     const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
@@ -3773,7 +3847,7 @@
   async function step() {
     if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
-    if (!pressed && !runDay && !runNight && !watchAsked && !(runDirector && repairAsked) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
     paused = '';
     if (!atHome()) {
@@ -3791,6 +3865,7 @@
     if (paused) return;
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
+    if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); await investCapital(); if (!await goHome()) return; }
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
