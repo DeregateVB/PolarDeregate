@@ -25,6 +25,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.38.5 supply diagnosis (no source, no route, no pickup, crowded, waiting, overdue) and stall-end log | done, on main | d411544 |
 | v0.38.6 supply repair (dedicated pickup, lap guard 1.7x/180 min) and slow-chain flag; editor repair not yet exercised live | done, on main | 555576a |
 | v0.39.x capital executor stage 1 (vehicles for free slots, depot upgrades, bus assignment); not built: production upgrades, new buildings, relocating | done, on main | see git log |
+| v0.40.1 placement check and automatic moves (move window = end of construction + 48 h; move refused while a truck is still on the deleted route's lap; goods planner held meanwhile). Not built: constructing new buildings | first move (farm 5) under way, Dec 19 21:02 | verify rebuild of its route |
 | next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
