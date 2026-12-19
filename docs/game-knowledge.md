@@ -373,3 +373,8 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - **Cargo types:** gravel, sand, limestone, concrete, cement and grain are bulk; logs and timber heavy; flour general (pallets); dairy products refrigerated (pallets); **milk is liquid, so a tipper cannot carry it** (tank trailer).
 - **Milk recipe:** a farm's "Milk" recipe is locked behind the farm skill Dairy herd (`dairy_herd`); Farm 1 offered no milk button. Dairy 1 has no milk source until then.
 - **Recipe switch:** one button, "Make <recipe> instead", no extra confirmation seen. Quarry 2 switched from Aggregate mix to Sand at 18:46 (30 t an hour of sand instead of 14.4 gravel + 9.6 sand).
+
+## Observed Dec 19 2026, evening
+- Vehicle page "Use" is a radio group: All trips / Part of the day / Reserved. A reserved vehicle takes no contracts or recurring contracts, but still drives routes.
+- A trailer can be sold once uncoupled; the unused box trailer sold for its full EUR 5,500.
+- Several night routes for one contract book the same trucks and show departure conflicts.
