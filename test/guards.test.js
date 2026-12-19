@@ -199,7 +199,7 @@ test('pickStop: keeps polling past an unpriced intermediate list until the price
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 48 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' }));
     const buyer = { t: 'Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; },
@@ -254,7 +254,7 @@ test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced bu
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 50 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' })).concat([{ t: 'Sawmill 1' }, { t: 'Sawmill 2' }]);
     const buyer = { t: 'Construction site near Mettmann \u20ac11.76for 1 t of Sand buys Sand \u20ac11.76, Limestone \u20ac5.09 \u00b7 1.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; }, waitFor: async f => f() });
@@ -397,4 +397,40 @@ test('v0.34.31 source guards: 429 noted by the fetch wrapper, calm() before ever
   assert.ok(/await closeEditor\(\); await nap\(800\); await calm\(\); await openEditor\(route\.number\)/.test(src));
   assert.ok(/calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000/.test(src));
   assert.ok(!/retry-after|headers\.get/i.test(src.slice(src.indexOf('const hits429'), src.indexOf('const hits429') + 400)), 'no header is read');
+});
+
+// ---------------------------------------------------------------- v0.34.32: half-loaded 'Add a stop' list during a burst of 429 answers
+const LO = { min: 5, windowMs: 5000, burstHoldMs: 10000, burstCapMs: 16000 };
+test('PARSE.inBurst: five 429 answers within the window (v0.34.32)', () => {
+  const now = 50000;
+  assert.strictEqual(PARSE.inBurst([], now, LO), false);
+  assert.strictEqual(PARSE.inBurst([now - 100, now - 200, now - 300, now - 400], now, LO), false);
+  assert.strictEqual(PARSE.inBurst([now - 100, now - 200, now - 300, now - 400, now - 500], now, LO), true);
+  assert.strictEqual(PARSE.inBurst([now - 6000, now - 6100, now - 6200, now - 6300, now - 6400], now, LO), false, 'older than the window');
+});
+test('PARSE.listEnd: quiet game as before, unpriced list waits longer during a burst (v0.34.32)', () => {
+  const unpriced = Array.from({ length: 50 }, (_, i) => 'Tankport Bottrop ' + i + ' \u00b7 drop-off');   // Quarry 1, Dec 19 10:08: 50 unpriced entries
+  const priced = unpriced.concat(['Construction site near Mettmann\u20ac11.04for 1 t buys Sand \u00b7 1.8 km']);
+  // quiet: identical to PARSE.listDone and the 8 s cap
+  assert.strictEqual(PARSE.listEnd(unpriced, 5999, 5999, false, LO), false);
+  assert.strictEqual(PARSE.listEnd(unpriced, 6000, 6000, false, LO), true);
+  assert.strictEqual(PARSE.listEnd(unpriced, 100, 8000, false, LO), true, '8 s cap');
+  assert.strictEqual(PARSE.listEnd(priced, 1500, 1600, false, LO), true);
+  // burst: an unpriced list keeps waiting
+  assert.strictEqual(PARSE.listEnd(unpriced, 6000, 8000, true, LO), false, 'quiet-game verdict is not final during a burst');
+  assert.strictEqual(PARSE.listEnd(unpriced, 9999, 12000, true, LO), false);
+  assert.strictEqual(PARSE.listEnd(unpriced, 10000, 12000, true, LO), true, 'size held 10 s');
+  assert.strictEqual(PARSE.listEnd(unpriced, 100, 16000, true, LO), true, '16 s cap');
+  // a priced list is judged as in a quiet game even in a burst
+  assert.strictEqual(PARSE.listEnd(priced, 1500, 1600, true, LO), true);
+  assert.strictEqual(PARSE.listEnd(priced, 1400, 1600, true, LO), false);
+  assert.strictEqual(PARSE.listEnd([], 1500, 100, false, LO), false);
+});
+test('v0.34.32 source guards: pickStop uses the burst-aware list end, limits and diag suffix', () => {
+  const ps = cut('async function pickStop(match, what, expect) {');
+  assert.ok(ps.includes('PARSE.inBurst(hits429, Date.now(), bo)') && ps.includes('PARSE.listEnd(optionEls().map(txt), Date.now() - since, Date.now() - t0, burst, bo)'));
+  assert.ok(ps.includes("[list waited '") && ps.includes("429 burst '"));
+  assert.ok(!/Date\.now\(\) - t0 >= 8000 \|\| PARSE\.listDone/.test(ps), 'the fixed 8 s cap is inside listEnd now');
+  assert.ok(/listBurstHoldMs: 10000, listBurstCapMs: 16000/.test(src));
+  assert.ok(ps.includes('bo = { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs'));
 });

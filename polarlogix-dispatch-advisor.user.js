@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.31
+// @version      0.34.32
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.31'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.32'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -510,6 +510,16 @@
     const priced = (texts || []).some(t => /\u20ac\s?\d.*buys /.test(String(t)));
     return heldMs >= (priced ? 1500 : 6000);   // v0.34.28: an unpriced list (Dec 18 22:58: 52 entries, Quarry 1) waits up to 6 s; pickStop's 8 s cap still ends it
   };
+  // v0.34.32: is the 'Add a stop' list finished? Quiet game: as PARSE.listDone and the 8 s cap of pickStop (priced buyer in and size held 1.5 s; nothing priced and size held 6 s; 8 s at most).
+  // While the game is rate-limiting (burst = true, see PARSE.inBurst) the priced buyers arrive late or not at all (Dec 19 10:08, Quarry 1: list 50 unpriced entries, same name 0), so an unpriced list waits for
+  // o.burstHoldMs and at most o.burstCapMs instead. A list with a priced buyer is judged as before.
+  PARSE.listEnd = function (texts, heldMs, elapsedMs, burst, o) {
+    const priced = (texts || []).some(t => /\u20ac\s?\d.*buys /.test(String(t)));
+    if (priced || !burst) return elapsedMs >= 8000 || PARSE.listDone(texts, heldMs);
+    return elapsedMs >= o.burstCapMs || heldMs >= o.burstHoldMs;
+  };
+  // v0.34.32: a burst of 429 answers is on: at least o.min within o.windowMs before now
+  PARSE.inBurst = (hits, now, o) => (hits || []).filter(t => now - t >= 0 && now - t <= o.windowMs).length >= o.min;
   // v0.34.25/26: a candidate buyer whose lap the game does not show is skipped, but never the first try and never the present buyer of an existing route
   PARSE.skipNoLap = (lap, seenCount, isPresentBuyer) => lap === null && seenCount > 0 && !isPresentBuyer;
   // v0.34.29: how long the price lines took, for the 'came back only after reopening' journal line: ms until they showed, -1 = not within the limit
@@ -638,6 +648,7 @@
     paybackDays: 5, cashReserve: 20000, buyPerPass: 2, buyPerDay: 4, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
     priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
     calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000,   // v0.34.31: 5 answers of 429 within 5 s = burst; an editor is opened (or reopened) only after 2 s without one, waiting at most 8 s
+    listBurstHoldMs: 10000, listBurstCapMs: 16000,     // v0.34.32: an unpriced 'Add a stop' list during a burst of 429 answers waits until its size held 10 s, at most 16 s (quiet game: 6 s / 8 s as before)
     priceWaitMs: 1500,                                 // v0.34.29: how long the first read of a buyer's price lines waits before the editor is reopened (by hand they show within 0.2 s)
   };
   // Factories worth feeding: every input comes from our own buildings and the product sells for more than
@@ -2517,9 +2528,11 @@
     await openOptions();
     const el = () => optionEls().find(o => match(txt(o))), rows = stopRows().length;
     // v0.34.23: the list is complete when its size has not changed for 1.5 s (it fills in steps within 0.3 s): no 8 s wait for a buyer that is not there
-    let found = null, size = -1, since = Date.now();
-    for (const t0 = Date.now(); ; await sleep(S.pollMs)) { found = el(); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } if (found || Date.now() - t0 >= 8000 || PARSE.listDone(optionEls().map(txt), Date.now() - since)) break; }   // look first, then judge the list
-    need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect) + ' stops=' + stopRows().map(r => txt(r).slice(0, 36)).join(' > ')));   // v0.34.21: say what the list held
+    let found = null, size = -1, since = Date.now(), burst = false;
+    const bo = { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, burstHoldMs: ROUTING.listBurstHoldMs, burstCapMs: ROUTING.listBurstCapMs };
+    const t00 = Date.now();
+    for (const t0 = Date.now(); ; await sleep(S.pollMs)) { found = el(); burst = burst || PARSE.inBurst(hits429, Date.now(), bo); if (optionEls().length !== size) { size = optionEls().length; since = Date.now(); } if (found || PARSE.listEnd(optionEls().map(txt), Date.now() - since, Date.now() - t0, burst, bo)) break; }   // look first, then judge the list (v0.34.32: longer during a burst of 429 answers)
+    need(found, 'stop not offered: ' + what + (found ? '' : PARSE.optionDiag(optionEls().map(txt), what, expect) + ' [list waited ' + (Date.now() - t00) + ' ms, 429 burst ' + (burst ? 'yes' : 'no') + ']' + ' stops=' + stopRows().map(r => txt(r).slice(0, 36)).join(' > ')));   // v0.34.21: say what the list held
     touch(rows + 1); need(await click(el), 'cannot add stop ' + what);
     need(await waitFor(() => stopRows().length === rows + 1, 8000), 'stop was not added: ' + what);
     await nap(900);
