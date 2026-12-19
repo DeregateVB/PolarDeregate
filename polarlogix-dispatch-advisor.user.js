@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.45.0
+// @version      0.45.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.45.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.45.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1374,6 +1374,9 @@
     // a trailer body the table does not know (a box trailer, a low-loader) with a known tractor still names the rig, but no kind: tipper bodies are the only ones read from the game so far
     return { sig: v.model + ' + ' + v.trailer.model, kind: kind || (v.model === 'norrig_zugpferd' && v.trailer.body !== 'tipper' ? 'other' : null), problem: null };
   };
+  // v0.45.1: the model alone is not enough (a tractor with a box trailer was put on a grain route, live Dec 19): the coupled rig must be of the needed kind.
+  // A vehicle the snapshot does not know is left to the editor's own list
+  const canHaul = (v, kind) => !v || rigSig(v).kind === kind;
   // what each route hauls: the kind of rig its collected goods need (rigOf), null when the goods are unknown or mixed
   const routeNeed = r => {
     const kinds = new Set((r.goods || []).map(g => rigOf(g.charAt(0).toUpperCase() + g.slice(1))));
@@ -1780,7 +1783,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3461,7 +3464,8 @@
     }
     need(stopRows().length <= keep, 'stops could not be removed');
   }
-  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked);
+  const snapVehicle = num => (world.depots ? world.depots.data.depots : []).flatMap(d => d.vehicles || []).find(v => v.num === num);
+  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked && canHaul(snapVehicle(t.num), rig));
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
   // v0.43.1: a lookup opens the route editor and blocks job dispatch: only a few a pass, the rest reuse the saved answer
   let probeBudget = 0;

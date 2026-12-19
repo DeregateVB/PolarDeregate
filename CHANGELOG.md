@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.45.1
+- Goods routes only take a truck whose coupled trailer can carry the goods.
+
 ## 0.45.0
 - Economic measurement: route and production statistics are read too; `__plaAdvisor.economy()` values whole chains (goods passed between own buildings counted once), shows bottlenecks and trucks that would earn more on contracts, and marks everything not watched for the full 7 days as early. `outcomes()` judges recorded actions after 7 days. The goods planner's purchases are recorded. Report only.
 

@@ -48,3 +48,11 @@ test('an action is judged only after a whole period', () => {
   const a = [{ what: 'x', target: 'mill 1', t: now - 864e5, predicted: 100 }, { what: 'y', target: 'mill 1', t: now - 8 * 864e5, before: 5 }];
   assert.deepStrictEqual(PLAN.judgeActions(a, report, now).map(o => o.verdict), ['too early', 'measured']);
 });
+
+test('v0.45.1: a box-trailer rig is not offered for bulk goods', () => {
+  const semi = body => ({ model: 'norrig_zugpferd', tractor: true, trailer: { model: 'x', body } });
+  assert.strictEqual(PLAN.canHaul(semi('box'), 'tipper'), false);
+  assert.strictEqual(PLAN.canHaul(semi('tipper'), 'tipper'), true);
+  assert.strictEqual(PLAN.canHaul({ model: 'stoltra_kiesel', tractor: false }, 'tipper'), true);
+  assert.strictEqual(PLAN.canHaul(undefined, 'tipper'), true);
+});
