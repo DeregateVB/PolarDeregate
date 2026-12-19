@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.42.1
+// @version      0.42.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.42.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.42.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2455,7 +2455,8 @@
     catch (e) { if (!(e instanceof Abort)) throw e; }
     save('reloads', { ...load('reloads', { done: 0, avoided: 0 }), [full ? 'avoided' : 'done']: (load('reloads', { done: 0, avoided: 0 })[full ? 'avoided' : 'done']) + 1 });
     if (full) { log('Recurring: route list complete, no reload needed'); throw new Again(); }
-    log('Recurring: reloading the game so the route list is complete');
+    const shown = routeRows().map(li => (PARSE.route(li.innerText) || {}).number), sent = world.routes ? world.routes.data.routes.filter(r => r.kind !== 'passenger').map(r => r.number) : [];
+    log('Recurring: reloading the game so the route list is complete (shown ' + shown.length + ', sent ' + sent.length + ', not shown ' + sent.filter(n => !shown.includes(n)).slice(0, 5) + ', not sent ' + shown.filter(n => !sent.includes(n)).slice(0, 5) + ', list loaded ' + (world.routes ? Math.round((Date.now() - world.routes.at) / 1000) : '-') + ' s ago)');
     keepDue(); location.reload(); await new Promise(() => {});
   }
   async function nightPass(dry) {

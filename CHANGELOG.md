@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.42.2
+- A reload after a route change now records why the list did not match.
+
 ## 0.42.1
 - A pending move holds only that building in the goods planner, not all goods planning.
 
