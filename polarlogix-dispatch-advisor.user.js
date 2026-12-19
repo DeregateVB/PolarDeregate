@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.4
+// @version      0.38.5
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.5'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1258,11 +1258,13 @@
             recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
           types: (j.types || []).map(t => ({ type: id(t.type), max: t.maxBuildings, nextLevel: t.nextBuildingLevel, recipes: (t.recipes || []).map(r => ({ id: r.id, inputs: goods(r.inputs), outputs: goods(r.outputs), cycleSec: r.cycleSeconds })) })) };
       }
-      case 'routes':
+      case 'routes': {
         if (!Array.isArray(j.routes)) return null;
+        const served = (s, kind) => [...new Set((s.actions || []).filter(a => a.kind === kind).flatMap(a => (a.goodsServed || []).map(g => g.id)))];
         return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, every: r.every || null, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
           goods: [...new Set((r.stops || []).flatMap(s => (s.actions || []).filter(a => a.kind === 'collect').flatMap(a => (a.goodsServed || []).map(g => g.id))))], vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
-          stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind) })) })) };
+          stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind), takes: served(s, 'collect'), gives: served(s, 'supply') })) })) };
+      }
       case 'skills':
         return j.depots && j.production ? { hq: j.hq || 0, depots: Object.values(j.depots).reduce((n, x) => n + x, 0), production: Object.values(j.production).reduce((n, x) => n + x, 0) } : null;
       case 'stops':
@@ -1437,7 +1439,33 @@
   }
   // "Make Aggregate mix instead": the game's button for a recipe id
   const recipeButton = id => new RegExp('^Make ' + String(id).replace(/_/g, ' ') + '( mix)? instead$', 'i');
-  const observe = (store, now) => {
+  // ---------------- v0.38.5, pure: why a building gets no supply, and whether a delivery ever arrived (reads the snapshot only)
+  const SUPPLY = { load: 27, laps: 1.5 };   // a semi's load; a route that has not delivered after this many laps has failed
+  // first time each building was seen stalled: { key: ms }; a building that runs again drops out
+  const stallSince = (prev, buildings, now) => Object.fromEntries((buildings || []).filter(b => b.state === 'stalled' && b.stall).map(b => [b.key, (prev || {})[b.key] || now]));
+  const carries = (list, good) => !list || !list.length || list.includes(good);
+  // state: 'no_source' | 'no_route' | 'no_pickup' | 'crowded' | 'overdue' | 'waiting'. fix as in observe(): 'routes', null (nothing can yet), false (on its way)
+  function supplyCheck(key, good, B, R, since, now) {
+    const outStock = (x, g) => (x.stock || []).filter(s => s.good === g && s.side !== 'input').reduce((n, s) => n + s.amount, 0);
+    const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key);
+    if (!makers.length && !B.some(x => x.key !== key && outStock(x, good) >= 1)) return { state: 'no_source', fix: null, action: 'no building makes it: build one' };
+    if (!R) return { state: 'no_route', fix: 'routes', action: 'supply it from ' + makers.join(' or ') + ' (routes not seen)' };
+    const feeds = R.filter(r => r.kind === 'freight' && !r.paused && r.stops.some(s => s.label === key && s.actions.includes('supply') && carries(s.gives, good)));
+    if (!feeds.length) return { state: 'no_route', fix: 'routes', action: 'add a supply route from ' + makers.join(' or ') };
+    const checked = feeds.map(r => {
+      const picks = r.stops.filter(s => s.actions.includes('collect') && carries(s.takes, good)).map(s => ({ s, b: B.find(x => x.key === s.label) })).filter(p => p.b);
+      if (!picks.length) return { state: 'no_pickup', fix: null, action: 'Route ' + r.number + ' collects no ' + good + ' anywhere' };
+      // a mixed pickup fills the truck with whatever else lies there
+      const full = picks.map(p => (p.b.stock || []).find(s => s.good !== good && s.side !== 'input' && s.amount >= SUPPLY.load && (p.s.takes || []).includes(s.good)));
+      if (full.every(Boolean)) return { state: 'crowded', fix: null, action: 'Route ' + r.number + ': collect ' + good + ' at ' + picks[0].b.key + ' in its own stop first (' + full[0].good + ' fills the truck)' };
+      const lapMin = Math.round((r.lapSec || 3600) / 60);
+      if (since && now - since > SUPPLY.laps * lapMin * 60000) return { state: 'overdue', fix: null, action: 'Route ' + r.number + ' has not delivered in ' + Math.round((now - since) / 60000) + ' min (lap ' + lapMin + '): check its source stock and vehicles' };
+      return { state: 'waiting', fix: false, action: 'Route ' + r.number + ' is bringing it (lap ' + lapMin + ' min)' };
+    });
+    return checked.find(c => c.state === 'waiting') || checked[0];
+  }
+
+  const observe = (store, now, since) => {
     const ages = worldAges(store, now), use = k => store[k] && store[k].data, todo = [];
     const add = (id, fix, what, action, costEur = 0) => todo.push({ id, fix, what, action, costEur });
     const B = (use('buildings') || {}).buildings || [], R = (use('routes') || {}).routes || null, D = use('depots');
@@ -1451,9 +1479,10 @@
         const r = routesAt(b.key, 'collect');
         add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
       } else if (b.stall.reason === 'missing_inputs') {
-        const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key), r = routesAt(b.key, 'supply');
         const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
-        add('stall:' + b.key, short ? false : why ? null : makers.length ? 'routes' : null, b.key + ' stands still: no ' + good, short ? 'fixed by the recipe switch above' : why ? why : !makers.length ? 'no building makes it: build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
+        // old buildings data proves nothing about a delivery: no time limit is applied to it
+        const at = ages.buildings && !ages.buildings.stale ? (since || {})[b.key] : 0, d = supplyCheck(b.key, good, B, R, at, now);
+        add('stall:' + b.key, short ? false : why ? null : d.fix, b.key + ' stands still: no ' + good + (ages.buildings && ages.buildings.stale ? ' (unverified, old data)' : ''), short ? 'fixed by the recipe switch above' : why ? why : d.action);
       }
     }
     for (const r of R || []) {
@@ -1499,7 +1528,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3622,10 +3651,16 @@
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
-    const seen = observe(world, Date.now());
+    const before = load('stallSince', {}), seen = observe(world, Date.now(), before);
     // after a reload the data is not there yet: without it every problem would look solved and its retry count be lost
     if (seen.missing.some(m => /^(buildings|depots|routes|skills|company) \(not seen\)/.test(m))) return;
     const r = direct(seen.todo, load('director', {}), Date.now());
+    const b = world.buildings;
+    if (b && Date.now() - b.at < WORLD.staleSec.buildings * 1000) {
+      const still = stallSince(before, b.data.buildings, Date.now());
+      for (const k of Object.keys(before)) if (!still[k]) log('Director: ' + k + ' is running again after ' + Math.round((Date.now() - before[k]) / 60000) + ' min');
+      save('stallSince', still);
+    }
     save('director', r.memory);
     if (r.wake.includes('bus') && runBus) busAt = 0;
     if (r.wake.includes('routes') && runGoods) goodsAt = 0;
@@ -3882,7 +3917,7 @@
     version: VERSION, PARSE,
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
-    observe: () => { takeEarly(); return observe(world, Date.now()); },   // v0.36.0: what the Director would do; reads only
+    observe: () => { takeEarly(); return observe(world, Date.now(), load('stallSince', {})); },   // v0.36.0: what the Director would do; reads only
     startDirector: () => setDirector(true), stopDirector: () => setDirector(false),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes

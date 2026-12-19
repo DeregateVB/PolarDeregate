@@ -66,7 +66,7 @@ test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
 test('world routes: goods routes and bus lines come from the same answer', () => {
   const w = PARSE.world('routes', api('routes')), [a, b, line] = w.routes;
   assert.deepStrictEqual([a.number, a.kind, a.depot, a.vehicles, a.held, a.paused, a.lapSec], [59, 'freight', 1, [16], [], false, 1051]);
-  assert.deepStrictEqual(a.stops, [{ seq: 1, label: 'concrete_plant 1', actions: ['collect'] }, { seq: 2, label: 'Erkrath', actions: ['sell'] }]);
+  assert.deepStrictEqual(a.stops, [{ seq: 1, label: 'concrete_plant 1', actions: ['collect'], takes: ['concrete'], gives: [] }, { seq: 2, label: 'Erkrath', actions: ['sell'], takes: [], gives: [] }]);
   assert.deepStrictEqual([b.vehicles, b.held], [[18], [18]]);   // a truck waiting for cargo is "held"
   assert.deepStrictEqual([line.number, line.kind, line.mode, line.vehicles], [7, 'passenger', 'interval', [17, 27, 32]]);
   assert.deepStrictEqual(line.stops.map(s => s.label), ['Heinrichstraße', 'Spichernstraße']);
@@ -395,4 +395,28 @@ test('extraRoutes: keeps the one that covers alone, deletes nothing when none do
   assert.deepStrictEqual(PLAN.extraRoutes(same, 75, cap, () => true).map(r => r.number), [78, 87]);
   assert.deepStrictEqual(PLAN.extraRoutes(same, 75, cap, () => false), []);
   assert.deepStrictEqual(PLAN.extraRoutes(same.slice(0, 1), 75, cap, () => true), []);
+});
+
+// ---------------------------------------------------------------- v0.38.5: supply diagnosis
+const sq = { key: 'quarry 2', recipe: { outputs: [{ good: 'sand' }] }, stock: [{ good: 'gravel', side: 'output', amount: 230 }] };
+const sroute = takes => [{ number: 67, kind: 'freight', lapSec: 3600, stops: [{ label: 'quarry 2', actions: ['collect'], takes }, { label: 'concrete_plant 3', actions: ['supply'], gives: ['sand'] }] }];
+
+test('supplyCheck: a mixed pickup next to a full heap is crowded out, its own stop is not', () => {
+  const bad = PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], sroute(['gravel', 'sand']), 0, 1);
+  assert.strictEqual(bad.state, 'crowded');
+  assert.ok(/own stop first .gravel/.test(bad.action));
+  assert.deepStrictEqual([PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], sroute(['sand']), 1000, 2000).state, PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], sroute(['sand']), 1000, 2000).fix], ['waiting', false]);
+});
+
+test('supplyCheck: overdue after 1.5 laps; no route, no pickup, no source', () => {
+  assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], sroute(['sand']), 1, 91 * 60000).state, 'overdue');
+  assert.deepStrictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], [], 0, 1).fix, 'routes');
+  assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], sroute(['gravel']), 0, 1).state, 'no_pickup');
+  assert.strictEqual(PLAN.supplyCheck('dairy 1', 'milk', [sq], [], 0, 1).state, 'no_source');
+});
+
+test('stallSince: keeps the first time, drops a building that runs again', () => {
+  const b = [{ key: 'a', state: 'stalled', stall: {} }, { key: 'b', state: 'running' }];
+  assert.deepStrictEqual(PLAN.stallSince({ a: 5, b: 6 }, b, 9), { a: 5 });
+  assert.deepStrictEqual(PLAN.stallSince({}, b, 9), { a: 9 });
 });

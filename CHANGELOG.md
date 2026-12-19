@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.38.5
+- Director: a starved building is diagnosed (no source, no route, no pickup, pickup crowded out by another good, on its way, overdue after 1.5 laps) instead of 'check its source'. A route that cannot be fixed by a routes pass no longer triggers one. It logs when a building runs again. Reads the snapshot only.
+
 ## 0.38.4
 - Night pass: the route editor is read once and reused for 30 minutes while routes and vehicles are unchanged.
 - Night routes: copies of the same run are deleted when one route moves everything; a route with no spare truck at its depot is rebuilt at a depot that has them.
