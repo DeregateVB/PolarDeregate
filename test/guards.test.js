@@ -108,7 +108,7 @@ test('version references in package.json, README and docs/features.md match the 
 
 test('the limits written in README and docs match the code', () => {
   const R = src.match(/const ROUTING = \{[\s\S]*?\n  \};/)[0], S = src.match(/const S = \{[^}]*\}/)[0];
-  assert.match(R, /cashReserve: 20000/); assert.match(R, /paybackDays: 5\b/); assert.match(R, /buyPerPass: 4\b/); assert.match(R, /buyPerDay: 12\b/);
+  assert.match(R, /cashReserve: 20000/); assert.match(R, /paybackDays: 5\b/); assert.match(R, /buyPerPass: 4\b/); assert.match(R, /buyPerDay: 12\b/); assert.match(R, /depotFirst: \[4, 6\]/);
   assert.match(S, /serviceMaxEur: 1500/);
 });
 
@@ -492,4 +492,46 @@ test('bus: createLine picks the depot and busPass falls back depot by depot (0.3
   const fs = require('node:fs'), src = fs.readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
   assert.match(src, /async function createLine\(stops, interval, dry, depot\)/);
   assert.match(src, /runs another line\|no bus can be picked/);
+});
+
+// ---- v0.34.39: the bus stop picker is a combobox; new goods routes try depots 4 and 6 first
+test('addStops operates the combobox, skips a stop that is not offered, still handles the old select (0.34.39)', async () => {
+  const code = cut('async function addStops(wanted) {');
+  const mk = (offered, legacySelect) => {
+    const stops = [], logs = [];
+    const mkOpt = n => ({ getAttribute: a => (a === 'aria-label' ? n : null), innerText: n, click() { stops.push(n); } });
+    const listbox = { querySelectorAll: () => offered.map(mkOpt) };
+    const trig = { expanded: 'false', innerText: 'Add a stop', getAttribute(a) { return a === 'aria-expanded' ? this.expanded : a === 'aria-controls' ? 'pnl' : null; }, click() { this.expanded = this.expanded === 'true' ? 'false' : 'true'; } };
+    const select = { options: [{ text: 'Add a stop', value: '' }, ...offered.map(n => ({ text: n, value: 'v:' + n }))], set: null };
+    const form = { querySelectorAll: sel => (sel === 'select' ? (legacySelect ? [select] : []) : sel === 'button[aria-expanded]' ? (legacySelect ? [] : [trig]) : []) };
+    const ctx = { Abort: class extends Error {}, lineForm: () => form, lineStops: () => stops, txt: e => e.innerText, document: { getElementById: id => (id === 'pnl' && trig.expanded === 'true' ? listbox : null) },
+      nap: async () => {}, waitFor: async f => f(), log: m => logs.push(m), setValue: (el, v) => stops.push(v.replace('v:', '')) };
+    ctx.need = (v, why) => { if (!v) throw new ctx.Abort(why); return v; };
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx);
+    return { run: w => ctx.addStops(w), stops, logs, trig };
+  };
+  const a = mk(['A', 'B', 'C'], false);
+  assert.strictEqual(await a.run(['A', 'C']), 2);
+  assert.deepStrictEqual(a.stops, ['A', 'C']);
+  assert.strictEqual(a.trig.expanded, 'false', 'dropdown closed again');
+  const b = mk(['A', 'B'], false);
+  assert.strictEqual(await b.run(['A', 'Zed', 'B']), 2);
+  assert.ok(b.logs.some(l => /Zed/.test(l)), 'the skipped stop is logged');
+  const c = mk(['A', 'B'], true);
+  assert.strictEqual(await c.run(['B']), 1);
+  assert.deepStrictEqual(c.stops, ['B']);
+  assert.match(code, /need\(trigger\(\), 'line editor changed/);
+  assert.match(src, /need\(lineStops\(\)\.length >= 2, 'fewer than 2 of the stops are offered'\)/);
+});
+
+test('goods routes try ROUTING.depotFirst first, the others in their own order (0.34.39)', () => {
+  const ctx = vm.createContext({ ROUTING: { depotFirst: [4, 6] } });
+  const line = src.split('\n').find(l => l.startsWith('  const goodsDepots = depots =>'));
+  assert.ok(line, 'goodsDepots line missing');
+  vm.runInContext(line, ctx);
+  assert.deepStrictEqual([...vm.runInContext('goodsDepots([1,2,3,4,5,6,7])', ctx)], [4, 6, 1, 2, 3, 5, 7]);
+  assert.deepStrictEqual([...vm.runInContext('goodsDepots([6,1,4])', ctx)], [4, 6, 1]);
+  assert.deepStrictEqual([...vm.runInContext('goodsDepots([1,2])', ctx)], [1, 2]);
+  assert.match(src, /const depots = goodsDepots\(\[\.\.\.text\.matchAll/);
 });

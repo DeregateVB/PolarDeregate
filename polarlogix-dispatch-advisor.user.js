@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.38
+// @version      0.34.39
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.38'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.39'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -676,7 +676,7 @@
     everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 6, tries: 3, holdHours: 6, spareMin: 2000,
     feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
-    paybackDays: 5, cashReserve: 20000, buyPerPass: 4, buyPerDay: 12, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+    depotFirst: [4, 6], paybackDays: 5, cashReserve: 20000, buyPerPass: 4, buyPerDay: 12, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
     priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
     calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000,   // v0.34.31: 5 answers of 429 within 5 s = burst; an editor is opened (or reopened) only after 2 s without one, waiting at most 8 s
     listBurstHoldMs: 10000, listBurstCapMs: 16000,     // v0.34.32: an unpriced 'Add a stop' list during a burst of 429 answers waits until its size held 10 s, at most 16 s (quiet game: 6 s / 8 s as before)
@@ -784,6 +784,8 @@
   };
   // which free trailer in the coupling list carries this much ("Trailer #14 · 27 t")
   const trailerOption = (texts, size) => texts.findIndex(t => { const m = String(t).replace(/\s+/g, ' ').match(/^Trailer #\d+ · (\d+) t\b/); return m && +m[1] === size; });
+  // v0.34.39: depots to try for a new goods route: those holding the bought rigs (ROUTING.depotFirst) first, the others after them in their own order. fixLoop/fixRoute still skip a depot with no free hauler of the chain's rig.
+  const goodsDepots = depots => [...depots].sort((a, b) => (ROUTING.depotFirst.includes(b) - ROUTING.depotFirst.includes(a)) || (ROUTING.depotFirst.includes(a) && ROUTING.depotFirst.includes(b) ? ROUTING.depotFirst.indexOf(a) - ROUTING.depotFirst.indexOf(b) : 0));
   const pickDepot = (depots, rig) => depots.filter(d => d.parks.includes(rig.parks) && d.free >= 1 && (!rig.trailer || d.trailers >= 1)).sort((a, b) => b.free - a.free || a.n - b.n)[0] || null;
 
   // ---------------- advisor (pure, unit-tested): where should the money go next? Spending money stays a recommendation.
@@ -1150,7 +1152,7 @@
       return kind + ': ' + (k.perHour === null ? '?' : k.perHour.toFixed(0)) + ' new/h, usually ' + k.units + (kind === 'bulk' ? ' t' : ' pallets') + ' for ' + Math.round(k.pay) + ' EUR; taken ' + share(k.taken) + ', ran out ' + share(k.expired) + ', vanished ' + share(k.gone) + '; 1/2/3/4+ trucks: ' + k.loads.join('/');
     }));
   }
-  const PLAN = { bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2051,15 +2053,32 @@
     return true;
   }
   const lineStops = () => [...lineForm().querySelectorAll('button[aria-label]')].map(b => (b.getAttribute('aria-label').match(/^Remove (?!band )(.+)$/) || [])[1]).filter(Boolean);
+  // v0.34.39: the game replaced the stop <select> by a combobox button ("Add a stop", aria-expanded, aria-controls -> a listbox of [role=option], aria-label = stop name).
+  // The old <select> is still used when a game version shows it. A stop that is not offered is skipped with a log line (the pass goes on with the others).
   async function addStops(wanted) {
-    const sel = () => [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Add a stop'));
+    const legacy = () => [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => o.text.trim() === 'Add a stop'));
+    const trigger = () => [...lineForm().querySelectorAll('button[aria-expanded]')].find(b => /^Add a stop$/.test(txt(b)));
+    const listbox = () => { const t = trigger(), id = t && t.getAttribute('aria-controls'); return id ? document.getElementById(id) : null; };
+    const options = () => { const l = listbox(); return l ? [...l.querySelectorAll('[role=option]')] : []; };
+    const nameOf = o => (o.getAttribute('aria-label') || txt(o)).trim();
+    const shut = async () => { const t = trigger(); if (t && t.getAttribute('aria-expanded') === 'true') { t.click(); await nap(300); } };
     let added = 0;
     for (const name of wanted.filter(n => !lineStops().includes(n))) {
-      const o = need(sel() && [...sel().options].find(x => x.text.trim() === name), 'cannot add the stop ' + name);
-      setValue(sel(), o.value);
+      if (legacy()) {
+        const o = need([...legacy().options].find(x => x.text.trim() === name), 'cannot add the stop ' + name);
+        setValue(legacy(), o.value);
+      } else {
+        const t = need(trigger(), 'line editor changed: no "Add a stop" control');
+        if (t.getAttribute('aria-expanded') !== 'true') { t.click(); await nap(400); }
+        need(await waitFor(() => options().length, 4000), 'the stop list did not open');
+        const o = options().find(x => nameOf(x) === name);
+        if (!o) { log('Bus: stop not offered, skipped: ' + name); continue; }
+        o.click();
+      }
       need(await waitFor(() => lineStops().includes(name), 4000), 'stop not added: ' + name);
       added++;
     }
+    await shut();
     return added;
   }
   // where the stops are, read from the game's own map; null if it cannot be read
@@ -2131,6 +2150,7 @@
     const ds = [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => /^Bus depot \d+/.test(o.text.trim())));
     if (ds && depot !== null && depot !== undefined && ds.options[depot]) { setValue(ds, ds.options[depot].value); await nap(900); }
     await addStops(stops);
+    need(lineStops().length >= 2, 'fewer than 2 of the stops are offered');
     await orderStops();
     await tickRoundTrip();
     await setInterval_(interval);
@@ -2974,7 +2994,7 @@
       const routes = (await readRoutes()).filter(r => r && !ours(r));
       await buildingsList();
       const text = panel().innerText, made = PARSE.production(text), names = made.map(b => b.name);
-      const depots = [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]);
+      const depots = goodsDepots([...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]));
       const buildings = [];
       for (const b of made) {
         if (/^Warehouse\b/.test(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)

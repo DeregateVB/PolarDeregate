@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.39
+- Bus: `addStops` now operates the game's new stop picker, a combobox button 'Add a stop' (aria-expanded, aria-controls -> listbox of [role=option] with aria-label = stop name; seen live Dec 19 14:55, 79 options). The old <select> is still used when a game version shows it. A stop that is not offered is skipped with a journal line instead of aborting the pass; `createLine` needs at least 2 stops. This was why the bus pass failed with 'cannot add the stop Am Birkenhain' (Dec 19 14:53).
+- Routes: new goods routes try the depots in `ROUTING.depotFirst` (4, 6: the depots holding the rigs bought Dec 19) first (`goodsDepots`); the others follow in their own order. A depot without a free hauler of the chain's rig is still skipped as before, so nothing is forced. Before, Depot 1 was tried first and took the routes.
+- Test: guards for the combobox `addStops` (fake listbox: adds, skips a missing stop, legacy select) and for `goodsDepots`; the limits guard pins `depotFirst: [4, 6]`.
+
 ## 0.34.38
 - Routes: limits raised for the Dec 19 fleet overhaul (user order 14:36: multi-truck routes instead of a hard 3-truck cap). `ROUTING.maxVehicles` 3 -> 6 (vehicles one goods route may be given: Farm 3/4, Forestry 2, Quarry 2/3 are full with one truck); `ROUTING.buyPerPass` 2 -> 4 and `ROUTING.buyPerDay` 4 -> 12 (rigs the routes button may buy: tonight's 8 new buildings need many). Unchanged: `cashReserve` 20,000, `paybackDays` 5, `mayBuy` logic, `forbidden()`, `allowedBuy()` (the 10 % price guard), and the rule that the script never sells.
 - Test: the limits guard in test/guards.test.js now pins 6 / 4 / 12.
