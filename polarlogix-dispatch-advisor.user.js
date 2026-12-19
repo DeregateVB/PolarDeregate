@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.37.2
+// @version      0.37.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.37.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.37.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2057,7 +2057,8 @@
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     try {
       await openEditor(null); await scheduleMode();
-      for (const depot of [...form().querySelector('select').options].map(o => +((o.text.match(/^Depot (\d+)/) || [])[1])).filter(Boolean)) {
+      const depots = need(await waitFor(() => form() && form().querySelector('select'), 15000), 'the route editor has no depot list yet');   // v0.37.3: drawn late when the game is slow
+      for (const depot of [...depots.options].map(o => +((o.text.match(/^Depot (\d+)/) || [])[1])).filter(Boolean)) {
         await setDepot(depot);
         for (const t of await editorTrucks()) {             // all of them, so every route's trucks are known
           const u = usage(t.others, routes), v = info.get(t.num);

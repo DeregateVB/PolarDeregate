@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.37.3
+- Fix: recurring waits for the depot list of a slowly drawn route editor (seen after a 429 burst: "Cannot read properties of null").
+
 ## 0.37.2
 - Fix: recurring found no stop because the list entries now end in cargo and distance; matched by name and kind at the start (`PARSE.isStop`).
 
