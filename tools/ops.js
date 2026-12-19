@@ -41,6 +41,7 @@ window.OPS = (() => {
   // line(7) reads; line(9, { add: [137], remove: [124], every: 11 }) changes and saves
   const line = async (n, change) => {
     const f = await openRow('Line ' + n, /^Save line$/);
+    await until(() => /A lap takes about/.test(txt(f)), 6000);   // shows up a moment after the editor
     if (!change) { const info = lineInfo(f); await cancel(f); return info; }
     for (const [list, on] of [[change.add || [], true], [change.remove || [], false]]) for (const num of list) {
       const x = need(labelled(f).find(x => new RegExp('#' + num + '$').test(x.l)), 'no bus #' + num);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.6
+- Bus: wait for the lap time in the line editor (it appears a moment late), so the interval is not silently left as it was.
+- `tools/ops.js`: tested game operations for Claude sessions (lines, routes, vehicles, shop), each wait ends when the page answers.
+
 ## 0.35.5
 - Bus: a line's interval now follows its buses and lap time (`PLAN.busInterval`, lap read from the line editor) instead of starting at 15 min and moving one step a day. Before, 12 buses on a 26 min lap left 10 standing. New lines get it at once, and also when the statistics cannot be read.
 - `tune()`: profit only slows a line down (losing: half as often, paused when it still loses at 60 min). Time-band lines are not touched.

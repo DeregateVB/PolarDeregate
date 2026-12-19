@@ -3,6 +3,14 @@
 Use this first for any grand task. It replaces clicking around and scraping pages with the data the page already loads.
 Helpers: `tools/analysis-helpers.js` (paste into the game page). Rules still hold: no hammering, never call `/api/` yourself (it needs tokens, we never read headers/tokens), previews are free but cancel them, nothing is built or bought unless the user asked.
 
+## Speed rules (user, Dec 19 2026: the spree took 25 minutes; that is too slow)
+1. **Load `tools/ops.js` first** (`(0,eval)(localStorage.claudeOps)`) and use it. Never explore the page by trial and error for something it already does; add each newly proven operation to it.
+2. **Before starting, ask what every step waits for and remove the wait.** A vehicle sells only at its depot: take it off its line or route first of all, before any other work, and check it last. Never sit in front of a timer. (Not yet measured: whether pausing the whole line brings buses home sooner than unticking them; measure it at the next swap.)
+3. **Order: slow things first** (timers, vehicles driving home, builds), then quick edits while they run. Read everything once, then act.
+4. **Batch**: one tool call does a whole list (all lines, all routes, all sales). Long jobs: `OPS.start(key, job)`, then read `OPS.done[key]`.
+5. **What repeats belongs in the script**, not in a Claude session (bus intervals: v0.35.5). After a big task, ask what was done by hand and move it into the script.
+6. End each big task with its duration and what cost the most time.
+
 ## 0. Data sources, best first (all read-only)
 1. **The page's own `/api/` answers** (fetch hook `cap`, `latest('/api/...')`; the page polls them itself, age is 0-3 min, no extra request):
    - `/api/production-buildings`: every production building: `state` (running/stalled), `stall.reason` (output_full / missing_inputs + good), `stock` (side, good, amount, capacity, reserved), `cycleTerms`, `skillPoints`, `upkeepCentsPerDay`, `nextLevel`. => `prodSnapshot()` shows in one call where trucks are needed.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.5
+// @version      0.35.6
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.5'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.6'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2323,7 +2323,8 @@
     }
     return moved;
   }
-  const fleetInterval = () => busInterval(PARSE.lapMinutes(lineForm().innerText), tickedBuses().length);
+  // the lap time shows up a moment after the editor (seen Dec 19): wait for it, else the interval would silently stay
+  const fleetInterval = async () => busInterval(await waitFor(() => PARSE.lapMinutes(lineForm().innerText), 6000), tickedBuses().length);
   async function setInterval_(minutes) {
     const r = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     need(r, 'line editor changed: no "Every N minutes"');
@@ -2366,7 +2367,7 @@
     await tickRoundTrip();
     await setInterval_(interval);
     await tickBuses(true, busTaken(held, 'new'));
-    const buses = tickedBuses(), fleet = fleetInterval();
+    const buses = tickedBuses(), fleet = await fleetInterval();
     if (fleet && fleet !== interval) await setInterval_(fleet);
     if (dry) { held.set('new', buses); return closeLine(); }
     const before = lineRows().length;
@@ -2443,7 +2444,7 @@
     const ticked = await tickBuses(only, busTaken(held, line.number));
     held.set(line.number, tickedBuses());
     if (ticked) changes.push('tick ' + ticked + ' bus(es)');
-    const fleet = fleetInterval();
+    const fleet = await fleetInterval();
     const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
     if (stats.unreadable) {   // no profit figure: the interval still follows the fleet, but nothing is slowed or paused on a guess
