@@ -1,6 +1,7 @@
 # Instructions for Claude in this repo
 
 **Director rebuild (user, Dec 19 2026): autonomy permissions, safety limits and the v0.35-v0.37 roadmap are in `docs/director.md`; read it before touching the Snapshot, Gate, Planner or Director code.**
+**Session state, standing decisions and the next slice: `docs/director-state.md` (read it right after this file).**
 
 ## THE GOAL (user, Dec 18 2026, 19:07, the most important rule, always follow it)
 We strive for the **most hyper-optimized script and game state**. Before every action, every wait, every code change and every purchase ask: "Does this move us toward the most hyper-optimized script and game state?" Waits, retries, polling and clicks must be as short as the game allows (poll and return the moment the data is there; no padding); money, vehicles, slots and buildings must always be in their best use. Never settle for good enough, never guess: read the live game, measure, then act.
