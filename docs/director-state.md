@@ -10,7 +10,8 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.35.2 Rig signature + wrong-rig detection + swap plan (`__plaAdvisor.rigs()`) | done, local, not pushed | c967404 + swap plan commit after e722091 |
 | v0.35.3 `rankDepots` (snapshot orders depots when fresh, `depotFirst` stays as fallback) | done, on main | see git log |
 | v0.35.3b failure classes + next-depot retry | blocked: needs the real refusal texts from `__plaAdvisor.journal()` | - |
-| v0.35.4 bus exclusion | next | - |
+| v0.35.4 bus exclusion | done, on main; editor seen live, save not yet | see git log |
+| v0.36.x Ledger + planner (Observe mode) | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
 

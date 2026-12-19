@@ -491,7 +491,7 @@ test('v0.34.34 source guard: busBuildings opens the folded "Your bus stops" list
 
 test('bus: createLine picks the depot and busPass falls back depot by depot (0.34.37)', () => {
   const fs = require('node:fs'), src = fs.readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
-  assert.match(src, /async function createLine\(stops, interval, dry, depot\)/);
+  assert.match(src, /async function createLine\(stops, interval, dry, depot, held\)/);
   assert.match(src, /runs another line\|no bus can be picked/);
 });
 
@@ -535,4 +535,18 @@ test('goods routes try ROUTING.depotFirst first, the others in their own order (
   assert.deepStrictEqual([...vm.runInContext('goodsDepots([6,1,4])', ctx)], [4, 6, 1]);
   assert.deepStrictEqual([...vm.runInContext('goodsDepots([1,2])', ctx)], [1, 2]);
   assert.match(src, /rankDepots\([^\n]*\.matchAll\(\/\^Depot[^\n]*goodsDepots\);/);   // v0.35.3: the snapshot ranks first, goodsDepots is the fallback
+});
+
+test('bus: a bus on one line only (0.35.4)', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  const box = (num, checked, disabled) => ({ num, checked: !!checked, disabled: !!disabled });
+  const boxes = [box(1), box(2, true), box(3), box(4, false, true), box(5)];
+  assert.deepStrictEqual(PLAN.busPicks(boxes, new Set([3]), true), [0, 4]);
+  assert.deepStrictEqual(PLAN.busPicks(boxes, new Set(), false), [], 'a line with a bus gets no second one');
+  assert.deepStrictEqual(PLAN.busPicks([box(1), box(2), box(3)], new Set([1]), false), [1]);
+  assert.deepStrictEqual(PLAN.busPicks([box(1)], new Set([1]), true), []);
+  const held = new Map([[1, [10, 11]], [2, [12]]]);
+  assert.deepStrictEqual([...PLAN.busTaken(held, 1)], [12]);
+  assert.deepStrictEqual([...PLAN.busTaken(held, 'new')], [10, 11, 12]);
+  assert.doesNotMatch(src, /tickBuses\((all|only|true)\)/, 'every caller names the taken buses');
 });

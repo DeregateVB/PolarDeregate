@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.3
+// @version      0.35.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -416,6 +416,16 @@
     for (const s of loose) if (!keep[0].stops.includes(s) && keep[0].stops.length < BUS.maxStops) keep[0].stops.push(s);
     return { keep, pause, create: null };
   }
+
+  // v0.35.4: a bus serves one line only. boxes = the editor's bus boxes [{ num, checked, disabled }], taken = numbers
+  // ticked on other lines, all = a single line gets every bus. Returns the indexes to click: never a taken bus.
+  function busPicks(boxes, taken, all) {
+    const free = boxes.map((b, i) => Object.assign({ i }, b)).filter(b => !b.checked && !b.disabled && !(b.num !== null && taken.has(b.num)));
+    if (all) return free.map(b => b.i);
+    return boxes.some(b => b.checked) ? [] : free.slice(0, 1).map(b => b.i);
+  }
+  // held = Map(line number -> bus numbers ticked on it); the buses of every line except this one
+  const busTaken = (held, number) => new Set([...held].filter(([n]) => n !== number).flatMap(([, buses]) => buses));
 
   // stops as one open path with the shortest total length (the bus drives it there and back). Not the game's lap
   // time: that includes the depot legs, so a zigzag past the depot can look shorter than a straight line.
@@ -1321,7 +1331,7 @@
     return out;
   };
   const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
-  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2227,17 +2237,16 @@
     const back = () => [...document.querySelectorAll('a[href="/play"]')].find(a => /Back to the map/.test(a.textContent));
     if (back()) { await gate('the map'); await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await nap(1000); }
   };
-  // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus
-  async function tickBuses(all) {
-    const boxes = () => [...lineForm().querySelectorAll('input[type=checkbox]')].filter(i => /#\d+/.test(labelOf(i)));
-    need(boxes().length, 'no bus can be picked for the line');
-    let ticked = 0;
-    for (let k = 0; k < boxes().length; k++) {
-      if (!all && boxes().some(b => b.checked)) break;
-      if (!boxes()[k].checked && !boxes()[k].disabled) { boxes()[k].click(); ticked++; await nap(400); }
-    }
-    need(boxes().some(b => b.checked), 'no bus is ticked');
-    return ticked;
+  // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus no other line has
+  const busBoxes = () => [...lineForm().querySelectorAll('input[type=checkbox]')].filter(i => /#\d+/.test(labelOf(i)));
+  const busNum = i => +labelOf(i).match(/#(\d+)/)[1];
+  const tickedBuses = () => busBoxes().filter(i => i.checked).map(busNum);
+  async function tickBuses(all, taken) {
+    need(busBoxes().length, 'no bus can be picked for the line');
+    const picks = busPicks(busBoxes().map(i => ({ num: busNum(i), checked: i.checked, disabled: i.disabled })), taken, all);
+    for (const k of picks) { busBoxes()[k].click(); await nap(400); }
+    need(tickedBuses().length, 'no bus can be picked for the line (every bus here runs another line)');
+    return picks.length;
   }
   async function tickRoundTrip() {
     const box = () => [...lineForm().querySelectorAll('input[type=checkbox]')].find(i => /^Round trip/.test(labelOf(i)));
@@ -2339,7 +2348,7 @@
   }
   const editLine = n => openLineEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
   // depot: index in the form's "Bus depot" list (0 = first). The form lists only that depot's buses; null = leave the game's choice.
-  async function createLine(stops, interval, dry, depot) {
+  async function createLine(stops, interval, dry, depot, held) {
     await openLineEditor(() => panelButton(/^New line$/));
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
     setValue(name, BUS.name); await nap(300);
@@ -2350,11 +2359,13 @@
     await orderStops();
     await tickRoundTrip();
     await setInterval_(interval);
-    await tickBuses(true);
-    if (dry) return closeLine();
+    await tickBuses(true, busTaken(held, 'new'));
+    const buses = tickedBuses();
+    if (dry) { held.set('new', buses); return closeLine(); }
     const before = lineRows().length;
     await submitLine();
     need(lineRows().length > before, 'line saved but not listed');
+    held.set('new', buses);
   }
   async function readLineStats(n) {
     need(await click(() => lineRow(n) && [...lineRow(n).querySelectorAll('a')].find(a => /^Statistics$/.test(txt(a)))), 'no line statistics');
@@ -2395,7 +2406,7 @@
     await nap(1500);
   }
   // one line: both ways, its stops in the shortest order, "Every N minutes" tuned on its own profit, a bus on it
-  async function tuneLine(line, only, trials, dry, done) {
+  async function tuneLine(line, only, trials, dry, done, held) {
     const tag = 'line ' + line.number + ': ';
     let t = trials[line.number];
     if (isPaused(line.number)) {
@@ -2413,7 +2424,8 @@
     // "Time bands" is a timetable set by hand (rush hours get more buses): stops and buses are kept right, the times stay
     const banded = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Time bands/.test(labelOf(i)));
     if (banded && banded.checked) {
-      const n = await tickBuses(only);
+      const n = await tickBuses(only, busTaken(held, line.number));
+      held.set(line.number, tickedBuses());
       if (n) changes.push('tick ' + n + ' bus(es)');
       if (!dry && changes.length) await submitLine();
       else await closeLine();
@@ -2438,7 +2450,8 @@
     if (!current) changes.push('timetable every ' + interval + ' min');
     else if (next.action === 'change') changes.push('interval ' + current + ' -> ' + interval + ' min (EUR ' + next.rate.toFixed(0) + '/h)');
     if (!current || next.action === 'change') await setInterval_(interval);
-    const ticked = await tickBuses(only);
+    const ticked = await tickBuses(only, busTaken(held, line.number));
+    held.set(line.number, tickedBuses());
     if (ticked) changes.push('tick ' + ticked + ' bus(es)');
     if (next.action === 'change') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
     else if (next.action === 'keep') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
@@ -2457,10 +2470,11 @@
     try {
       const b = await busBuildings();
       await toRoutes();
-      const list = [];
+      const list = [], held = new Map();
       for (const row of lineRows().map(li => PARSE.line(li.innerText))) {
         await editLine(row.number);
         list.push({ number: row.number, name: row.name, paused: row.paused, stops: lineStops() });
+        held.set(row.number, tickedBuses());
         await closeLine();
       }
       log('Bus: ' + list.length + ' line(s), ' + b.stops + ' stops, ' + b.buses + ' bus(es)');
@@ -2481,13 +2495,13 @@
         // ("A bus runs another line"), so the new line tries the last depot first and goes back one depot at a time
         const nDepots = Math.max(1, b.depots || 1);
         for (let d = nDepots - 1; d >= 0; d--) {
-          try { await createLine(todo.create, BUS.start, dry, d); break; }
+          try { await createLine(todo.create, BUS.start, dry, d, held); break; }
           catch (e) { if (d === 0 || !/runs another line|no bus can be picked/.test(e.message)) throw e; log('Bus: depot ' + (d + 1) + ' has no free bus, trying depot ' + d); await closeLine(); }
         }
         done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, every ' + BUS.start + ' min');
       }
       const results = [];
-      for (const line of todo.keep) log('Bus: checking line ' + line.number), results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done));
+      for (const line of todo.keep) log('Bus: checking line ' + line.number), results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done, held));
       if (!dry) save('bus', { trials });
       const rates = results.map(r => r.rate);
       const net = !results.length || rates.includes(null) ? null : rates.reduce((a, r) => a + r, 0) * BUS.dayHours - upkeepPerDay(b);

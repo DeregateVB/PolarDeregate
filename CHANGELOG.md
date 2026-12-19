@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.4
+- Bus: a bus serves one line only. `busPass` notes the buses ticked on each line while it reads the line editors, and `tickBuses` (pure `PLAN.busPicks` / `busTaken`) never ticks a bus that another line has, neither on a new line nor on an existing one. Before, a single kept line ticked every box and the game refused the save ("A bus runs another line").
+- Seen live (Dec 19, read only, editors cancelled): the buses another line has on the same depot show unticked and enabled (lines 9 and 10 share bus depot 3), so ticking every box would take them. Tests: busPicks, busTaken, source guard.
+
 ## 0.35.3
 - `PLAN.rankDepots(depotsData, numbers, fallback)` (pure) orders the freight depots for a goods route from the snapshot: idle rigs first, then free slots, then free trailer room, then the old order. `routesPass` uses it when the page's `/api/depots` answer is fresher than 10 minutes; otherwise it keeps the old `goodsDepots` order (`ROUTING.depotFirst` stays as that fallback, unchanged). Depots under construction are ranked after the others.
 - Not in this slice (needs the real wording of the game's refusals): failure classes and next-depot retry on a refused save. First read the refusal texts from the journal, then classify.

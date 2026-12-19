@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.35.3.
+Keep it up to date with every change. Current version: 0.35.4.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -51,6 +51,7 @@ Keep it up to date with every change. Current version: 0.35.3.
 **Overhaul 0.33.0 (user, Dec 17):** before bed the button sets up the whole night. Trucks come from `/api/depots` (every model, cargo kind, capacity), all cargo kinds and depots are offered, nothing filtered; up to 4 accepts per pass (16/day, until 23:55), best profit first; routes with conflicts are repaired once per 3 h; max 5 trucks per route; trucks out on a job are not planned (the game refuses to save them); after each route change the page reloads (Routes list is incomplete until then). Method and live findings: `docs/recurring-overhaul.md`. The older "Limits: only general cargo, 6 accepts a day" above is superseded.
 
 ## Bus (button)
+**v0.35.4:** a bus serves one line only: the button never ticks a bus that another line has.
 **Intention:** passenger income, but money goes into buses only once a line is shown to be profitable.
 **Does:** about every 30 min checks every line: round trip on, adds unserved stops and orders them by their position on the map (shortest straight path, so no zigzag), tunes "Every N minutes" on the line's own profit, pauses lines that lose or repeat others, creates `PLA` if there is none. Buys nothing.
 **Limits:** service hours fixed 06-22. With 2+ lines a loose stop joins the nearest line within 2.5 km (v0.32.3). Check-up method: docs/bus-checkup.md.
