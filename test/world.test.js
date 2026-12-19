@@ -324,3 +324,32 @@ test('gateWait: a flood of 429 answers waits for quiet, a few do not', () => {
   assert.strictEqual(PARSE.gateWait(hits(14), [], now, o).ms, 0);
   assert.strictEqual(PARSE.gateWait(hits(15), [], now + 20000, o).ms, 0);
 });
+
+// ---------------------------------------------------------------- v0.38.2: open only what needs it
+test('reusePage: an unchanged building is not reopened, its stock is the live one', () => {
+  const b = { key: 'cement_works 1', level: 1, state: 'running', skillPoints: 0, recipe: { id: 'cement' }, stock: [{ good: 'cement', amount: 77, capacity: 160 }] };
+  const entry = { sig: PLAN.pageSig(b), at: 1000, info: { stock: [{ good: 'Cement', have: 5, room: 160, unit: 't' }] }, near: null };
+  assert.strictEqual(PLAN.buildingKey('Cement works 1'), b.key);
+  assert.strictEqual(PLAN.reusePage(entry, b, 2000).info.stock[0].have, 77);
+  assert.strictEqual(PLAN.reusePage(entry, b, 2000, true), null, 'buyers needed but never read');
+  for (const changed of [{ level: 2 }, { recipe: { id: 'sand' } }, { skillPoints: 1 }, { state: 'building' }]) assert.strictEqual(PLAN.reusePage(entry, { ...b, ...changed }, 2000), null);
+  assert.strictEqual(PLAN.reusePage(entry, b, 1000 + PLAN.REUSE.pageMs), null);
+  assert.strictEqual(PLAN.reusePage(undefined, b, 2000), null);
+});
+
+test('unchanged: a looked-at route waits, a change or its time opens it again', () => {
+  const m = { sig: 'a', at: 0, served: true };
+  assert.ok(PLAN.unchanged(m, 'a', PLAN.REUSE.routeMs - 1));
+  assert.ok(!PLAN.unchanged(m, 'b', 1) && !PLAN.unchanged(m, 'a', PLAN.REUSE.routeMs) && !PLAN.unchanged(undefined, 'a', 1));
+  assert.ok(!PLAN.unchanged({ ...m, served: false }, 'a', PLAN.REUSE.retryMs), 'a building without a route is tried sooner');
+  const b = { level: 1, state: 'running', recipe: { id: 'sand' } };
+  assert.notStrictEqual(PLAN.buildingSig(b), PLAN.buildingSig({ ...b, state: 'stalled', stall: { good: 'sand' } }));
+});
+
+test('skillTargets: only pages with points the plan can use', () => {
+  const owned = [{ name: 'Depot 1', kind: 'depot' }, { name: 'Quarry 1', kind: 'quarry' }, { name: 'Quarry 2', kind: 'quarry' }, { name: 'Farm 1', kind: 'other' }];
+  const B = [{ key: 'quarry 1', skillPoints: 0 }, { key: 'quarry 2', skillPoints: 2 }, { key: 'farm 1', skillPoints: 1 }];
+  const r = PLAN.skillTargets(owned, B, { hq: 1, depots: 3, production: 3 }, { 'Farm 1': 1, 'Depot 1': 3, HQ: 1 });
+  assert.deepStrictEqual([r.list.map(o => o.name), r.hq], [['Quarry 2'], false]);
+  assert.strictEqual(PLAN.skillTargets(owned, null, null, {}).list.length, 4, 'no data: look everywhere');
+});

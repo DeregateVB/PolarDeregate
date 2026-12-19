@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.2
+- Fewer requests (429): the Director runs only the skill step instead of the whole Advisor check; skill pages are opened only where usable points are; building pages and buyer probes are reused while the building is unchanged (3 h); unchanged goods routes are not reopened (3 h, buildings without a route 1 h).
+- Recurring reopens the route editor once when its depot list does not draw.
+
 ## 0.38.1
 - Director: waits for the data after a reload (it logged open problems as solved and lost their retry counts); only goods a rig lists count as haulable (milk was not).
 
