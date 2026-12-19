@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.6
+- Director: a crowded or overdue supply route gets the starved good's own pickup and supply stop before the mixed pickup. Saved only if the lap stays within 1.7x and 180 min; nothing existing is changed or removed.
+- A full output store now says whether the route is a slow chain (made per hour, carried per hour, vehicles needed).
+
 ## 0.38.5
 - Director: a starved building is diagnosed (no source, no route, no pickup, pickup crowded out by another good, on its way, overdue after 1.5 laps) instead of 'check its source'. A route that cannot be fixed by a routes pass no longer triggers one. It logs when a building runs again. Reads the snapshot only.
 

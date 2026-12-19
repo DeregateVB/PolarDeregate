@@ -420,3 +420,43 @@ test('stallSince: keeps the first time, drops a building that runs again', () =>
   assert.deepStrictEqual(PLAN.stallSince({ a: 5, b: 6 }, b, 9), { a: 5 });
   assert.deepStrictEqual(PLAN.stallSince({}, b, 9), { a: 9 });
 });
+
+// ---------------------------------------------------------------- v0.38.6: supply repair and slow chains
+const mixed = [{ label: 'quarry 2', actions: ['collect'], takes: ['gravel', 'sand'] }, { label: 'concrete_plant 2', actions: ['supply'], gives: [] }, { label: 'concrete_plant 3', actions: ['supply'], gives: [] }];
+
+test('repairPlan: before the mixed pickup; nothing to do once the good has its own', () => {
+  assert.deepStrictEqual(PLAN.repairPlan(mixed, 'concrete_plant 3', 'sand'), { at: 0, source: 'quarry 2', good: 'sand' });
+  const done = [{ label: 'quarry 2', actions: ['collect'], takes: ['sand'] }, mixed[2], ...mixed];
+  assert.strictEqual(PLAN.repairPlan(done, 'concrete_plant 3', 'sand'), null);
+  assert.strictEqual(PLAN.repairPlan(mixed, 'concrete_plant 1', 'sand'), null);
+});
+
+test('lapOk: at most 1.7x and 180 min', () => {
+  assert.deepStrictEqual([PLAN.lapOk(48, 71), PLAN.lapOk(48, 90), PLAN.lapOk(150, 190)], [true, false, false]);
+});
+
+test('supplyCheck: a crowded pickup is repairable, the finding names the plan', () => {
+  const r = PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], [{ number: 67, kind: 'freight', lapSec: 3600, stops: mixed }], 0, 1);
+  assert.deepStrictEqual([r.state, r.fix, r.repair.route, r.repair.at], ['crowded', 'supply', 67, 0]);
+});
+
+test('chainFlag: logs made faster than the route carries them', () => {
+  const b = { recipe: { outputs: [{ good: 'logs', units: 12 }], cycleSec: 600 } };
+  assert.deepStrictEqual(PLAN.chainFlag(b, { lapSec: 3780, vehicles: [1] }), { perH: 72, capPerH: 33, have: 1, need: 3 });
+});
+
+test('repairSupply: stop order and the lap guard (nothing saved when the lap bloats)', async () => {
+  const fs = require('fs'), vm = require('vm'), path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r\n/g, '\n');
+  const from = src.indexOf('  async function repairSupply(job) {'), code = src.slice(from, src.indexOf('  async function repairSupplies()', from));
+  const run = async after => {
+    const calls = [], laps = [48, after], note = n => async (...a) => { calls.push([n, ...a.filter(x => typeof x !== 'function')].join(' ')); };
+    const env = vm.createContext({ placeName: k => k, readRoutes: note('read'), openEditor: note('open'), closeEditor: note('close'), saveForm: note('save-form'), pickStop: note('add'), moveStop: note('move'),
+      setActions: note('act'), onlyGood: note('only'), freshLap: async () => laps.shift(), stopRows: () => [{}, {}, {}], txt: () => 'quarry 2', need: (v, w) => { if (!v) throw new Error(w); return v; }, lapOk: PLAN.lapOk, save: () => {}, load: () => ({}), PARSE: {} });
+    const out = await vm.runInContext(code + '; repairSupply', env)({ route: 67, key: 'concrete_plant 3', source: 'quarry 2', at: 0, good: 'sand' });
+    return { calls, out };
+  };
+  const ok = await run(71), bad = await run(200);
+  assert.deepStrictEqual(ok.calls, ['read', 'open 67', 'add quarry 2', 'add concrete_plant 3', 'move 3 0', 'move 4 1', 'act 0 Collect', 'only 0 sand', 'act 1 Supply', 'only 1 sand', 'save-form', 'close']);
+  assert.ok(!bad.calls.includes('save-form') && bad.calls.includes('close') && /left alone/.test(bad.out));
+});

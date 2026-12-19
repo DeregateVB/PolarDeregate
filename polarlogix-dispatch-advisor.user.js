@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.5
+// @version      0.38.6
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.5'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.6'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1439,6 +1439,25 @@
   }
   // "Make Aggregate mix instead": the game's button for a recipe id
   const recipeButton = id => new RegExp('^Make ' + String(id).replace(/_/g, ' ') + '( mix)? instead$', 'i');
+  // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
+  const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
+  // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
+  function repairPlan(stops, key, good) {
+    const supply = stops.findIndex(s => s.label === key && s.actions.includes('supply'));
+    const picks = stops.map((s, i) => ({ s, i })).filter(p => p.i < supply && p.s.actions.includes('collect') && carries(p.s.takes, good));
+    if (supply < 0 || !picks.length || picks.some(p => (p.s.takes || []).length === 1)) return null;   // already has its own pickup
+    const at = picks[0].i, source = picks[0].s.label;
+    return source === key || (at > 0 && stops[at - 1].label === source) ? null : { at, source, good };
+  }
+  const lapOk = (before, after) => after <= before * REPAIR.lapFactor && after <= REPAIR.lapMaxMin;
+  // a full output store: does the route carry away what the building makes? null = cannot tell
+  function chainFlag(building, route) {
+    const out = building.recipe && building.recipe.outputs[0];
+    if (!out || !building.recipe.cycleSec || !route.lapSec) return null;
+    const load = out.good === 'logs' ? 35 : 27, perH = out.units * 3600 / building.recipe.cycleSec, each = load * 3600 / route.lapSec, have = (route.vehicles || []).length;
+    return { perH: Math.round(perH), capPerH: Math.round(have * each), have, need: Math.ceil(perH / each) };
+  }
+
   // ---------------- v0.38.5, pure: why a building gets no supply, and whether a delivery ever arrived (reads the snapshot only)
   const SUPPLY = { load: 27, laps: 1.5 };   // a semi's load; a route that has not delivered after this many laps has failed
   // first time each building was seen stalled: { key: ms }; a building that runs again drops out
@@ -1462,7 +1481,10 @@
       if (since && now - since > SUPPLY.laps * lapMin * 60000) return { state: 'overdue', fix: null, action: 'Route ' + r.number + ' has not delivered in ' + Math.round((now - since) / 60000) + ' min (lap ' + lapMin + '): check its source stock and vehicles' };
       return { state: 'waiting', fix: false, action: 'Route ' + r.number + ' is bringing it (lap ' + lapMin + ' min)' };
     });
-    return checked.find(c => c.state === 'waiting') || checked[0];
+    const pick = checked.find(c => c.state === 'waiting') || checked[0];
+    if (pick.state !== 'crowded' && pick.state !== 'overdue') return pick;
+    for (const r of feeds) { const plan = repairPlan(r.stops, key, good); if (plan) return { ...pick, fix: 'supply', repair: { route: r.number, key, ...plan } }; }
+    return pick;
   }
 
   const observe = (store, now, since) => {
@@ -1477,12 +1499,14 @@
       const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
       if (b.stall.reason === 'output_full') {
         const r = routesAt(b.key, 'collect');
-        add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
+        const c = r.length ? chainFlag(b, R.find(x => x.number === r[0])) : null;
+        add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : !r.length ? 'no route collects it: add one' : !c ? on(r) + ' is too slow: add a vehicle or a second buyer' : c.need > c.have ? on(r) + ' is a slow chain: makes ' + c.perH + '/h, carries ' + c.capPerH + '/h, needs ' + c.need + ' vehicles (has ' + c.have + ')' : on(r) + ' can carry it (' + c.capPerH + '/h for ' + c.perH + '/h): check the buyers');
       } else if (b.stall.reason === 'missing_inputs') {
         const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
         // old buildings data proves nothing about a delivery: no time limit is applied to it
         const at = ages.buildings && !ages.buildings.stale ? (since || {})[b.key] : 0, d = supplyCheck(b.key, good, B, R, at, now);
         add('stall:' + b.key, short ? false : why ? null : d.fix, b.key + ' stands still: no ' + good + (ages.buildings && ages.buildings.stale ? ' (unverified, old data)' : ''), short ? 'fixed by the recipe switch above' : why ? why : d.action);
+        if (d.repair && !short && !why) todo[todo.length - 1].repair = d.repair;
       }
     }
     for (const r of R || []) {
@@ -1528,7 +1552,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3035,6 +3059,50 @@
   function checkNow() { if (otherTab) return; watchAsked = true; pressed = true; nextLook = 0; log(busy ? 'Advisor: will check after the current step' : 'Advisor: check requested'); }
 
   // ---------------------------------------------------------------- route manager: goods of our buildings
+  // v0.38.6: add 'collect only the good' and 'supply it' before the mixed pickup; nothing existing is changed or removed
+  const placeName = key => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
+  async function moveStop(from, to) {
+    for (let k = from; k > to; k--) {
+      const name = txt(stopRows()[k]).split('\n')[1];
+      const handle = need([...form().querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Move stop ' + (k + 1)), 'no move handle');
+      touch(); handle.focus(); handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true, cancelable: true }));
+      need(await waitFor(() => txt(stopRows()[k - 1]).split('\n')[1] === name, 4000), 'stop did not move');
+    }
+  }
+  async function onlyGood(i, good) {
+    const row = await openStop(i), name = placeName(good);
+    need(await waitFor(() => row().querySelector('select'), 5000), 'stop has no goods list');
+    const sel = row().querySelector('select'), only = need([...sel.options].find(o => /Only/.test(o.text)), 'no Only choice');
+    touch(); setValue(sel, only.value);
+    const boxes = () => [...row().querySelectorAll('input[type=checkbox]')].filter(x => !/^(Collect|Supply|Sell)$/.test(labelOf(x)));
+    need(await waitFor(() => boxes().some(x => labelOf(x) === name), 5000), 'stop does not offer ' + name);
+    for (const want of [true, false]) for (const x of boxes().filter(b => (labelOf(b) === name) === want)) if (x.checked !== want) { touch(); x.click(); await nap(300); }
+    need(boxes().every(x => x.checked === (labelOf(x) === name)), 'could not limit the stop to ' + name);
+  }
+  async function repairSupply(job) {
+    const source = placeName(job.source), target = placeName(job.key);
+    try {
+      await readRoutes();
+      await openEditor(job.route);
+      need(stopRows()[job.at] && txt(stopRows()[job.at]).includes(source), 'the route differs from the snapshot');
+      const before = need(await freshLap(), 'lap not readable'), n = stopRows().length;
+      for (const name of [source, target]) await pickStop(t => PARSE.isStop(t, name), name);
+      await moveStop(n, job.at); await moveStop(n + 1, job.at + 1);
+      await setActions(job.at, ['Collect']); await onlyGood(job.at, job.good);
+      await setActions(job.at + 1, ['Supply']); await onlyGood(job.at + 1, job.good);
+      const after = need(await freshLap(), 'lap not readable');
+      if (!lapOk(before, after)) return 'Route ' + job.route + ' left alone: the lap would grow from ' + Math.round(before) + ' to ' + Math.round(after) + ' min';
+      await saveForm();
+      save('stallSince', { ...load('stallSince', {}), [job.key]: Date.now() });   // the new pickup gets its own time before it counts as overdue
+      return 'Route ' + job.route + ' repaired: ' + job.good + ' is collected on its own for ' + job.key + ' (lap ' + Math.round(before) + ' to ' + Math.round(after) + ' min)';
+    } finally { await closeEditor(); }
+  }
+  async function repairSupplies() {
+    for (const t of observe(world, Date.now(), load('stallSince', {})).todo.filter(x => x.repair)) {
+      try { log('Director: ' + await repairSupply(t.repair)); }
+      catch (e) { if (!(e instanceof Abort)) throw e; log('Director: Route ' + t.repair.route + ' not repaired: ' + e.message); }
+    }
+  }
   let goodsNote = '', goodsWarn = '', goodsAt = 0;
   const stopRows = () => [...form().querySelectorAll('li')].filter(li => [...li.querySelectorAll('button')].some(b => /^Remove stop/.test(b.getAttribute('aria-label') || txt(b))));
   const editorLap = () => { const m = form().innerText.match(/A lap takes about ([^.]+)\./); return m ? dur(m[1]) : null; };
@@ -3647,7 +3715,7 @@
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
-  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false;
+  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false, skillsAsked = false, repairAsked = false;
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
@@ -3666,6 +3734,7 @@
     if (r.wake.includes('routes') && runGoods) goodsAt = 0;
     if (r.wake.includes('advisor')) skillsAsked = true;   // v0.38.2: the skill step only, not the whole Advisor check
     if (r.wake.includes('recipe')) recipeAsked = true;
+    if (r.wake.includes('supply') && runGoods) repairAsked = true;
     for (const id of r.solved) log('Director: solved ' + id);
     for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
     const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
@@ -3704,7 +3773,7 @@
   async function step() {
     if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
-    if (!pressed && !runDay && !runNight && !watchAsked && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runDirector && repairAsked) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
     paused = '';
     if (!atHome()) {
@@ -3722,6 +3791,7 @@
     if (paused) return;
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
+    if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
     if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
