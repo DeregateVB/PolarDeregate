@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.0
+// @version      0.38.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1348,7 +1348,8 @@
   // ---------------- planner, observe mode (v0.36.0, pure and unit-tested): what the Director would do, from the snapshot alone.
   // It returns text. Nothing is requested, bought or changed. Order: lost production, idle buses, wrong rigs,
   // free points, what gets ready soon, money. costEur is null where the price is not known; no payback is guessed.
-  const rigOfId = id => rigOf(String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' '));
+  // only goods a rig lists: a good merely learned by its unit (milk in t) is not one a tipper can carry
+  const rigOfId = id => Object.values(RIGS).some(r => r.goods.includes(String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' ')));
   // v0.38.0, pure: which buildings should make something else. Only for a good that stalls a building AND is made too little
   // (supply < demand per hour; enough made = a transport problem, not a recipe one). A switch must not create a shortage of
   // what the building made before, its new inputs must be spare, and a truck type must be able to haul the good.
@@ -3513,7 +3514,10 @@
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
-    const seen = observe(world, Date.now()), r = direct(seen.todo, load('director', {}), Date.now());
+    const seen = observe(world, Date.now());
+    // after a reload the data is not there yet: without it every problem would look solved and its retry count be lost
+    if (seen.missing.some(m => /^(buildings|depots|routes|skills|company) \(not seen\)/.test(m))) return;
+    const r = direct(seen.todo, load('director', {}), Date.now());
     save('director', r.memory);
     if (r.wake.includes('bus') && runBus) busAt = 0;
     if (r.wake.includes('routes') && runGoods) goodsAt = 0;

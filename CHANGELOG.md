@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.38.1
+- Director: waits for the data after a reload (it logged open problems as solved and lost their retry counts); only goods a rig lists count as haulable (milk was not).
+
 ## 0.38.0
 - Director switches recipes ("Make ... instead") for goods that are made too little (`PLAN.recipeSwitch`); it says why when it cannot (milk: no truck type hauls it).
 - Gate: 15 or more 429 answers within a minute hold the next page change until 15 s of quiet (at most 60 s).
