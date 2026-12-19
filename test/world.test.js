@@ -532,3 +532,21 @@ test('fleetStats and earningsReport on the captured vehicle table', () => {
   assert.strictEqual(r.models[0].model, 'Grubner Schwerzug');
   assert.deepStrictEqual(r.weakest.map(x => x.num), [114, 126, 50]);
 });
+
+test('v0.44.0 request budget: jobs never wait, planning waits above its ceiling and after a refusal', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  const now = 1e6, reqs = Array.from({ length: 250 }, (_, i) => now - 50000 + i * 100);
+  assert.strictEqual(PLAN.budgetWait(reqs, [now - 1000], now, 'job'), 0);
+  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'run'), 0);
+  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'plan'), reqs[40] + 60000 - now);
+  assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'plan'), 15000);
+  assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'run'), 0);
+});
+
+test('v0.44.0 a route list behind the sent list is not believed', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  const snap = { at: 1, data: { routes: [{ number: 1 }, { number: 2 }, { number: 3, kind: 'passenger' }] } };
+  assert.deepStrictEqual(PLAN.missingRoutes(snap, {}, [1]), [2]);
+  assert.deepStrictEqual(PLAN.missingRoutes(snap, { 2: 1 }, [1]), []);
+  assert.deepStrictEqual(PLAN.missingRoutes(null, {}, []), []);
+});

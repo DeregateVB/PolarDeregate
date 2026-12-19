@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0
+- One request budget for all functions: job dispatch never waits, night routes wait above 280 and background planning above 210 requests a minute (the game alone makes about 100).
+- Jobs run first in every step; the goods pass takes turns with them between buildings.
+- A vehicle page is closed after use (left open, the game polled it every 2 s).
+- A Routes list missing routes the game sent is not believed (this made duplicate night routes).
+- Empty buyer lookups are retried with growing delay; lookups over the cap wait for the next pass.
+
 ## 0.43.3
 - An empty buyer lookup is no longer saved or trusted (it left Farm 5 without a route).
 

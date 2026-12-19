@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.43.3
+// @version      0.44.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.43.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.44.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1321,6 +1321,22 @@
     return want.length > 0 && want.join() === (shown || []).slice().sort((a, b) => a - b).join();
   }
 
+  // ---------------- v0.44.0: one request budget for every own function (pure)
+  // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
+  // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
+  const BUDGET = { windowMs: 60000, job: Infinity, run: 280, plan: 210, quietMs: 20000, maxWaitMs: 90000 };
+  function budgetWait(reqs, hits, now, cls, o = BUDGET) {
+    if (!(o[cls] < Infinity)) return 0;
+    const recent = (reqs || []).filter(t => now - t >= 0 && now - t < o.windowMs);
+    const over = recent.length - o[cls];
+    const full = over >= 0 ? recent[over] + o.windowMs - now : 0;
+    const last = (hits || []).reduce((n, t) => t <= now && t > n ? t : n, 0);
+    const calm = cls === 'plan' && last ? last + o.quietMs - now : 0;
+    return Math.max(0, full, calm);
+  }
+  // routes the game's own sent list knows but the screen does not show (the script's own deletions left out): the screen is behind
+  const missingRoutes = (snap, gone, shown) => !snap ? [] : snap.data.routes.filter(r => r.kind !== 'passenger' && !(gone || {})[r.number] && !(shown || []).includes(r.number)).map(r => r.number);
+
   // ---------------- rig signature and wrong-rig detection (v0.35.2, pure and unit-tested; reads the snapshot, makes no request)
   // A rig is the tractor plus its coupled trailer: the signature names both game model ids, so a Zugpferd with a box trailer differs from one with a tipper trailer.
   // kind = which RIGS entry the vehicle belongs to; null when the model is not known (never reported as wrong: an unknown model is no proof of a wrong rig).
@@ -1674,7 +1690,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -1837,8 +1853,10 @@
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
+  const reqs = [];   // v0.44.0: when the page made a request (only the time), for the shared request budget
   window.fetch = function (...args) {
     const answer = nativeFetch.apply(window, args);
+    reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600);
     try {
       answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 2000); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
@@ -2183,7 +2201,7 @@
   // ---- route list
   const routeRows = () => { const p = panel(); return !p ? [] : [...p.querySelectorAll('li')].filter(li => { const b = li.querySelector('button'); return b && /Route \d+/.test(txt(b)) && /Depot \d+ →/.test(txt(b)); }); };
   const readRouteRows = () => routeRows().map(li => { const r = PARSE.route(li.innerText); if (r) r.paused = r.paused || PARSE.pausedRow(li) || /\bPaused\b/.test(txt(li.querySelector('button'))); return r; });
-  let routeCountSeen = 0;
+  let routeCountSeen = +load('routeCount', 0) || 0;   // kept across reloads: a short list right after one made duplicates
   async function readRoutes() {
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     if (panelButton(/^Show \d+ more/)) await click(() => panelButton(/^Show \d+ more/), false);
@@ -2193,7 +2211,8 @@
       await sleep(a.length ? 1500 : 3000);
       const b = readRouteRows();
       // the list once showed only the 5 newest routes for a while (7:50): a list far shorter than the last one is not believed, it would create duplicates
-      if (b.every(Boolean) && JSON.stringify(a) === JSON.stringify(b) && (!routeCountSeen || b.length >= routeCountSeen * 0.7 - 1)) { routeCountSeen = b.length; return b; }
+      if (b.every(Boolean) && JSON.stringify(a) === JSON.stringify(b) && (!routeCountSeen || b.length >= routeCountSeen * 0.7 - 1)
+        && !missingRoutes(world.routes, load('goneRoutes', {}), b.map(r => r.number)).length) { routeCountSeen = b.length; save('routeCount', b.length); return b; }
       a = b;
     }
     throw new Abort('route list not readable');
@@ -2445,7 +2464,8 @@
     await openRoute(r.number);
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete$/), false), 'no Delete button');
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete route$/)), 'delete not confirmed');
-    await nap(1500); fleetCache = null; actions.push('deleted route ' + r.number); log('Night route ' + r.number + ' removed (' + (why || 'contract over') + ')');
+    await nap(1500); fleetCache = null; actions.push('deleted route ' + r.number);
+    save('goneRoutes', { ...Object.fromEntries(Object.entries(load('goneRoutes', {})).filter(([, t]) => Date.now() - t < 864e5)), [r.number]: Date.now() }); routeCountSeen = Math.max(0, routeCountSeen - 1); log('Night route ' + r.number + ' removed (' + (why || 'contract over') + ')');
   }
 
   // ---- accepting
@@ -2517,6 +2537,7 @@
         if (tried.n >= 3 && Date.now() - tried.at < 36e5) { open.push(c.pair + ': set up by hand'); continue; }
         try {
           let done = true;
+          if (!dry) await room('run');
           if (!r) done = await makeRoute(c, depotOrder(c, fleet), lap, dry, fleet, others());
           else {
             if (r.paused) await resumeRoute(r, dry);
@@ -2611,7 +2632,8 @@
   const labelOf = i => txt(i.closest('label') || i.parentElement);
   const toRoutes = () => goTab(/^ROUTES/i, () => panelButton(/^New line$/));
   const toMap = async () => {
-    const back = () => [...document.querySelectorAll('a[href="/play"]')].find(a => /Back to the map/.test(a.textContent));
+    const links = () => [...document.querySelectorAll('a[href="/play"]')];
+    const back = () => links().find(a => /Back to the map/.test(a.textContent)) || (/\/play\/.+/.test(location.pathname) ? links().find(a => /^Map$/.test(a.textContent.trim())) : null);
     if (back()) { await gate('the map'); await click(back); need(await waitFor(() => tab(/^CONTRACTS/i)), 'map did not load'); await nap(1000); }
   };
   // without a ticked bus a line exists but nothing ever leaves; a single line gets every bus no other line has
@@ -3336,12 +3358,14 @@
     const live = liveBuilding(name), had = load('probes', {})[name];
     if (live && had && had.list.length && had.sig === pageSig(live) && Date.now() - had.at < REUSE.pageMs) return had.list;
     if (had && had.list.length && probeBudget <= 0 && Date.now() - had.at < 12 * 36e5) return had.list;
+    if (had && !had.list.length && Date.now() - had.at < Math.min(8, 2 ** (had.fails - 1)) * 15 * 60000) return had.list;
+    if (probeBudget <= 0) throw new Abort('buyer lookup waits for the next pass');
     probeBudget--;
     try {
       await openEditor(null);
       await pickStop(t => t === name, name);
       const list = await openOptions();
-      if (live && list.length) save('probes', { ...load('probes', {}), [name]: { sig: pageSig(live), at: Date.now(), list } });
+      if (live) save('probes', { ...load('probes', {}), [name]: { sig: pageSig(live), at: Date.now(), list, fails: list.length ? 0 : ((had && had.fails) || 0) + 1 } });
       return list;
     } finally { await closeEditor(); }
   }
@@ -3594,6 +3618,7 @@
           done.push(num);
         }
         save('reservedOk', [...new Set(load('reservedOk', []).concat(num))]);
+        await toMap();
       } finally { await toMap(); }
     }
     reservedSeen = null;
@@ -4087,7 +4112,7 @@
   const HOME = { idleMs: 60000, editorMs: 5 * 60000 };   // how long it leaves you alone before it takes the screen back
   for (const type of ['pointerdown', 'keydown', 'wheel'])
     document.addEventListener(type, e => { if (e.isTrusted && !box.contains(e.target) && !win.contains(e.target)) touched = Date.now(); }, { capture: true, passive: true });
-  const awayPage = () => [...document.querySelectorAll('a[href="/play"]')].some(a => /Back to the map/.test(a.textContent));
+  const awayPage = () => /\/play\/.+/.test(location.pathname) || [...document.querySelectorAll('a[href="/play"]')].some(a => /Back to the map/.test(a.textContent));
   const openWork = () => !!(form() || lineForm() || pickers().length);
   const filtered = () => !!(depotSelect() && depotSelect().value !== '');
   const atHome = () => onContracts() && !awayPage() && !openWork() && !filtered();
@@ -4126,20 +4151,35 @@
     if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
     if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); keepDue(); await investCapital(); if (!await goHome()) return; }
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
+    await jobsStep();   // v0.44.0: dispatch first; planning follows
+    if (!atHome() && !await goHome()) return;
     if (runNight) await night(false);
-    if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
-    if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
+    if (runBus && Date.now() >= busAt && onContracts() && spare()) await bus(false);
+    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) await goods(false);
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
-    await jobsStep();
+  }
+  const spare = () => !budgetWait(reqs, hits429, Date.now(), 'plan');
+  // wait until the class has room in the budget; `between` runs while waiting (the jobs, for a planner)
+  async function room(cls, between) {
+    for (let ms, t0 = Date.now(); (ms = budgetWait(reqs, hits429, Date.now(), cls)) > 0 && Date.now() - t0 < BUDGET.maxWaitMs;) {
+      if (between) await between();
+      await sleep(Math.min(ms, 2000));
+    }
   }
   // v0.43.2: a long goods pass holds the script; between two buildings the jobs get their turn (at most once a minute)
   let breathedAt = 0;
   async function breathe() {
-    if (!runDay || Date.now() - breathedAt < 60000) return;
-    breathedAt = Date.now();
-    await toContracts();
-    if (onContracts()) await jobsStep();
-    await toRouteList();
+    let left = false;
+    const jobsTurn = async () => {
+      if (!runDay || Date.now() - breathedAt < 30000) return;
+      breathedAt = Date.now(); left = true;
+      await toContracts();
+      if (onContracts()) await jobsStep();
+      if (!atHome()) await goHome();
+    };
+    await jobsTurn();
+    await room('plan', jobsTurn);
+    if (left) await toRouteList();
   }
   async function jobsStep() {
     if (!runDay || !onContracts()) return;
