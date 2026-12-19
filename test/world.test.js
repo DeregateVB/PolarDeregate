@@ -216,7 +216,7 @@ test('v0.35.2 source guards: rigs() is read only and nothing acts on the result 
   assert.ok(src.includes('rigs: () => { const d = world.depots'), '__plaAdvisor.rigs() is exported');
   const body = src.slice(src.indexOf('const rigSig = '), src.indexOf('const PLAN = {'));
   assert.ok(!/fetch|click|goto|navigate|\.submit|location\./i.test(body), 'the rig check only reads data');
-  assert.strictEqual((src.match(/wrongRigs\(/g) || []).length, 3, 'wrongRigs is called only inside rigs() (three times), nothing else uses it yet');
+  assert.strictEqual((src.match(/wrongRigs\(/g) || []).length, 4, 'wrongRigs is called only inside rigs() (three times) and observe()');
 });
 
 test('planSwaps: #100 and #101 (synthetic: no trailer / box trailer on tipper routes) get idle tipper rigs, own depot first; none left is said plainly', () => {
@@ -242,4 +242,36 @@ test('rankDepots: idle rigs, then free slots, then trailer room, then the old or
   assert.deepStrictEqual(PLAN.rankDepots(null, [1, 4, 6], old), [4, 6, 1]);
   assert.deepStrictEqual(PLAN.rankDepots({ depots: [] }, [1, 4], old), [4, 1]);
   assert.ok(src.includes('rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000'), 'only a fresh snapshot is used');
+});
+
+// ---------------------------------------------------------------- v0.36.0: observe mode
+test('observe: stalls, idle buses, free points, timers and money, from the snapshot alone', () => {
+  const now = 1e9, store = {};
+  const b = (key, state, stall, outputs, construction) => ({ key, state, stall, construction: construction || null, recipe: { outputs: (outputs || []).map(good => ({ good })) } });
+  PLAN.worldNote(store, 'buildings', { buildings: [
+    b('farm 1', 'stalled', { reason: 'output_full', good: 'grain' }, ['grain']),
+    b('concrete_plant 3', 'stalled', { reason: 'missing_inputs', good: 'sand' }),
+    b('quarry 2', 'running', null, ['sand']),
+    b('mill 5', 'building', null, [], { dueAt: now + 30 * 60000 })] }, now);
+  PLAN.worldNote(store, 'routes', { routes: [{ number: 7, kind: 'passenger', mode: 'interval', every: 15, lapSec: 1572, vehicles: Array.from({ length: 12 }, (_, i) => i) }] }, now);
+  PLAN.worldNote(store, 'skills', { hq: 1, depots: 0, production: 2 }, now);
+  PLAN.worldNote(store, 'company', { cash: 120000 }, now);
+  const r = PLAN.observe(store, now), lines = r.todo.map(t => t.what + ' -> ' + t.action);
+  assert.deepStrictEqual(lines, [
+    'farm 1 stands still: its grain stock is full -> no route collects it: add one',
+    'concrete_plant 3 stands still: no sand -> add a supply route from quarry 2',
+    'bus line 7: every 15 min with 12 buses on a 26 min lap -> set it to every 2 min',
+    'unused skill points: 2 production, 0 depot, 1 HQ -> spend them',
+    'mill 5 is ready in 30 min -> have its route, vehicle and recipe prepared',
+    'EUR 100000 above the EUR 20000 floor -> put it into the best purchase']);
+  assert.deepStrictEqual(r.missing, ['depots (not seen)', 'stops (not seen)']);
+  assert.deepStrictEqual(PLAN.observe({}, now).todo, []);
+});
+
+test('observe runs on the captured answers and only reads (source guard)', () => {
+  const store = {};
+  for (const [kind, file] of [['company', 'company'], ['depots', 'depots'], ['routes', 'routes'], ['buildings', 'production-buildings']]) PLAN.worldNote(store, kind, PARSE.world(kind, api(file)), 1000);
+  assert.ok(PLAN.observe(store, 2000).todo.length > 0);
+  const body = src.slice(src.indexOf('const observe = '), src.indexOf('const PLAN = {'));
+  assert.ok(!/fetch|click|goto|navigate|\.submit|location\./i.test(body));
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.6
+// @version      0.36.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.6'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.36.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1251,7 +1251,7 @@
       }
       case 'routes':
         if (!Array.isArray(j.routes)) return null;
-        return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
+        return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, every: r.every || null, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
           goods: [...new Set((r.stops || []).flatMap(s => (s.actions || []).filter(a => a.kind === 'collect').flatMap(a => (a.goodsServed || []).map(g => g.id))))], vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
           stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind) })) })) };
       case 'skills':
@@ -1336,7 +1336,48 @@
     return out;
   };
   const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
-  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- planner, observe mode (v0.36.0, pure and unit-tested): what the Director would do, from the snapshot alone.
+  // It returns text. Nothing is requested, bought or changed. Order: lost production, idle buses, wrong rigs,
+  // free points, what gets ready soon, money. costEur is null where the price is not known; no payback is guessed.
+  const observe = (store, now) => {
+    const ages = worldAges(store, now), use = k => store[k] && store[k].data, todo = [];
+    const add = (what, action, costEur = 0) => todo.push({ what, action, costEur });
+    const B = (use('buildings') || {}).buildings || [], R = (use('routes') || {}).routes || null, D = use('depots');
+    const gid = g => (g && g.id) || g || null;
+    const routesAt = (key, kind) => (R || []).filter(r => r.kind === 'freight' && !r.paused && r.stops.some(s => s.label === key && s.actions.includes(kind))).map(r => r.number);
+    for (const b of B.filter(x => x.state === 'stalled' && x.stall)) {
+      const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
+      if (b.stall.reason === 'output_full') {
+        const r = routesAt(b.key, 'collect');
+        add(b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
+      } else if (b.stall.reason === 'missing_inputs') {
+        const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key), r = routesAt(b.key, 'supply');
+        add(b.key + ' stands still: no ' + good, !makers.length ? 'no building makes it: switch a recipe or build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
+      }
+    }
+    for (const r of R || []) {
+      if (r.kind !== 'passenger' || r.mode !== 'interval' || r.paused) continue;
+      const want = busInterval(r.lapSec / 60, r.vehicles.length);
+      if (want && r.every && r.every !== want) add('bus line ' + r.number + ': every ' + r.every + ' min with ' + r.vehicles.length + ' buses on a ' + Math.round(r.lapSec / 60) + ' min lap', 'set it to every ' + want + ' min');
+    }
+    if (D && R) {
+      const wrong = wrongRigs(D, { routes: R });
+      for (const s of planSwaps(D, { routes: R }, wrong)) {
+        const w = wrong.find(x => x.route === s.route && x.vehicle === s.out), rig = w && RIGS[w.need];
+        add('Route ' + s.route + ': vehicle #' + s.out + ' cannot haul its goods', s.in ? 'swap in #' + s.in + ' (' + s.why + ')' : s.why, s.in ? 0 : rig ? rig.tractorPrice + rig.trailerPrice : null);
+      }
+    }
+    const k = use('skills');
+    if (k && k.hq + k.depots + k.production > 0) add('unused skill points: ' + k.production + ' production, ' + k.depots + ' depot, ' + k.hq + ' HQ', 'spend them');
+    const due = B.map(b => [b.key, b.construction]).concat(((D || {}).depots || []).map(d => [(d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number, d.construction]))
+      .filter(([, c]) => c && c.dueAt).sort((a, b) => a[1].dueAt - b[1].dueAt);
+    for (const [key, c] of due) add(key + ' is ready in ' + Math.max(0, Math.round((c.dueAt - now) / 60000)) + ' min', 'have its route, vehicle and recipe prepared');
+    const c = use('company');
+    if (c && c.cash > ROUTING.cashReserve) add('EUR ' + Math.round(c.cash - ROUTING.cashReserve) + ' above the EUR ' + ROUTING.cashReserve + ' floor', 'put it into the best purchase', null);
+    const missing = Object.keys(ages).filter(n => !ages[n] || ages[n].stale).map(n => n + (ages[n] ? ' (' + Math.round(ages[n].ageSec / 60) + ' min old)' : ' (not seen)'));
+    return { todo, missing };
+  };
+  const PLAN = { observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3623,6 +3664,7 @@
     version: VERSION, PARSE,
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
+    observe: () => observe(world, Date.now()),   // v0.36.0: what the Director would do; reads only
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
     rigs: () => { const d = world.depots && world.depots.data, r = world.routes && world.routes.data; return d && r ? { problems: wrongRigs(d, r), swaps: planSwaps(d, r, wrongRigs(d, r)), lines: rigLines(wrongRigs(d, r)), ages: worldAges(world, Date.now()) } : null; },

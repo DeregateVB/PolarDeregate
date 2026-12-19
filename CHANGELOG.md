@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.0
+- Director, first planner step (observe mode): `__plaAdvisor.observe()` returns what it would do and why, from the passive snapshot. No request, click, purchase or new button. No cost ledger or payback yet.
+- The snapshot keeps the interval of bus lines (`every`).
+
 ## 0.35.6
 - Bus: wait for the lap time in the line editor (it appears a moment late), so the interval is not silently left as it was.
 - `tools/ops.js`: tested game operations for Claude sessions (lines, routes, vehicles, shop), each wait ends when the page answers.
