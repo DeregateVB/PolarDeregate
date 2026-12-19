@@ -389,3 +389,5 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 
 ## Statistics pages (seen Dec 19)
 - /play/fleet/routes: per route revenue, goods sales, costs, profit, fill, missed contracts. /play/fleet/production: per chain and building sales, costs, investments, utilisation, hours waiting for inputs or output full, and goods passed between own buildings with their base-price worth. /play/fleet/depots: per depot. /play/fleet/trips: every leg. Periods 7 days, 30 days, all time.
+- A box-trailer rig can be saved on a grain route; the route list then says "a vehicle carries none of it" (seen on route 116).
+- v0.45.x: 0 refusals in 5,581 requests over 30 minutes, two full goods passes included (Dec 19, 22:23 to 22:53).
