@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.42.2
+// @version      0.43.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.42.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.43.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -878,6 +878,18 @@
     return open ? { open: num(open[1]), available: free ? num(free[1]) : 0, rate: (rate ? +rate[1] : 1.5) / 100 } : null;
   };
   // Profit and loss as a table (tab separated), last column = today, the one before = yesterday
+  // v0.43.0: the Vehicles table of /play/fleet, one entry per vehicle: what it earned, cost and drove in the chosen period
+  PARSE.fleetStats = function (text) {
+    const t = String(text || '').replace(/\s+/g, ' '), out = [];
+    const num = s => s === '–' ? 0 : parseFloat(s.replace(/[^\d.-]/g, '')), cash = '([+-]?€[\\d,.]+|–)', km = '([\\d,.]+ km|–)';
+    const parts = t.split(/(?=(?:Stoltra|Norrig|Grubner|Velmar|Kiesel)[^#€%]{0,30}#\d+)/);
+    const row = new RegExp('^(.+?) #(\\d+) (RESERVED )?.*?(\\d+)% .*?' + [cash, cash, cash, cash, cash, km, km, '([\\d.]+%|–)'].join(' '));
+    for (const p of parts) {
+      const m = p.match(row);
+      if (m) out.push({ model: m[1], num: +m[2], reserved: !!m[3], condition: +m[4], revenue: num(m[5]), penalties: num(m[6]), costs: num(m[7]), profit: num(m[8]), loadedKm: num(m[10]), emptyKm: num(m[11]), used: num(m[12]) });
+    }
+    return out.length ? out : null;
+  };
   PARSE.pnl = function (text) {
     const day = () => ({}), out = { yesterday: day(), today: day() };
     for (const line of String(text || '').split('\n')) {
@@ -1537,6 +1549,18 @@
   // ---------------- v0.42.1, pure: a building being moved belongs to the mover; other planners leave only that one alone
   const claimed = (name, moving, now) => !!moving && now - moving.since < PLACE.waitMin * 60000 && String(name).toLowerCase().replace(/ (?=[a-z])/g, '_') === moving.key;
 
+  // ---------------- v0.43.0, pure: measured results. Per model: how many, what one earns in the middle, the weakest
+  const MEASURE = { everyMin: 180, weakest: 5 };
+  function earningsReport(vehicles) {
+    const by = {};
+    for (const v of vehicles || []) (by[v.model] = by[v.model] || []).push(v);
+    const models = Object.keys(by).map(model => {
+      const list = by[model].slice().sort((a, b) => a.profit - b.profit);
+      return { model, count: list.length, median: list[Math.floor(list.length / 2)].profit, total: Math.round(list.reduce((n, v) => n + v.profit, 0)), idle: list.filter(v => !v.profit).map(v => v.num) };
+    }).sort((a, b) => b.median - a.median);
+    return { models, weakest: (vehicles || []).slice().sort((a, b) => a.profit - b.profit).slice(0, MEASURE.weakest).map(v => ({ num: v.num, model: v.model, profit: v.profit, used: v.used })) };
+  }
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1650,7 +1674,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3017,6 +3041,30 @@
       return { pnl, loans };
     } finally { await toMap(); }
   }
+  // v0.43.0: read the game's own results, a few times a day: profit and loss, then the vehicle table (7 days)
+  async function measure() {
+    const last = load('earnings', null);
+    if (last && Date.now() - last.at < MEASURE.everyMin * 60000) return;
+    const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+    const main = () => (document.querySelector('main') || document.body).innerText;
+    const named = re => () => [...document.querySelectorAll('button,a,[role=tab]')].find(b => re.test(txt(b)));
+    try {
+      need(await click(link('/play/pnl')), 'no Finances link');
+      need(await waitFor(named(/^Table$/)), 'Finances did not load');
+      await click(named(/^Table$/), false);
+      const pnl = need(await waitFor(() => PARSE.pnl(main())), 'profit and loss not readable');
+      need(await click(link('/play/fleet')), 'no Fleet statistics link');
+      need(await waitFor(named(/^7 days$/i)), 'statistics did not load');
+      await click(named(/^7 days$/i)); await nap(2000);
+      const vehicles = need(await waitFor(() => PARSE.fleetStats(main()), 15000), 'vehicle table not readable');
+      save('earnings', { at: Date.now(), pnl, vehicles });
+      const r = earningsReport(vehicles);
+      log('Director: measured ' + vehicles.length + ' vehicles; best ' + r.models[0].model + ' (middle EUR ' + Math.round(r.models[0].median) + '), weakest #' + r.weakest.map(v => v.num).join(' #'));
+    } catch (e) {
+      if (!(e instanceof Abort)) throw e;
+      save('earnings', { ...(last || {}), at: Date.now(), error: e.message }); log('Director: not measured: ' + e.message);
+    } finally { await toMap(); }
+  }
   const bulkPool = () => load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] }));
   const journal = hours => journalSummary(load('journal', []), load('followLooks', []), Date.now(), hours);
   // ---------------------------------------------------------------- advisor actions: learns skills, lists surplus stock
@@ -3623,6 +3671,7 @@
     }
   }
   async function investCapital() {
+    await measure();
     placementReport();
     await movePass();
     await assignSpareBuses();
@@ -4278,6 +4327,7 @@
     // what happened in the last hours: totals, problems and the saved log (read only)
     journal: hours => ({ summary: journal(hours), log: load('journal', []) }),
     actions: () => load('actions', []),
+    earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing

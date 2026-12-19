@@ -1,7 +1,9 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.42.2.
+Keep it up to date with every change. Current version: 0.43.0.
+
+**Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).

@@ -1,0 +1,16 @@
+Fleet
+VEHICLES	DEPOTS	WAREHOUSES	ROUTES
+Vehicle	Condition	Body	Capacity	Revenue	Penalties	Costs	Profit	Profit/km	Loaded	Empty	Utilization	Investments
+Grubner Schwerzug #50
+RESERVED
+	
+69%
+	Low-loader	35 t	+€72,988.02	–	-€3,025.83	+€69,962.19	+€22.33	1,279 km	1,853.5 km	88%	-€12,000.00
+Grubner Schwerzug #126
+	
+99%
+	Low-loader	35 t	+€256.91	–	-€149.75	+€107.16	+€0.80	66.3 km	67.4 km	32.6%	-€12,000.00
+Stoltra Cityliner #114
+	
+100%
+	Box truck	15 pallets	–	–	–	–	–	–	–	–	-€7,500.00

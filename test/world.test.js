@@ -523,3 +523,12 @@ test('claimed: only the building being moved, only while the move is fresh', () 
   assert.ok(PLAN.claimed('Concrete plant 4', m, 2000));
   assert.ok(!PLAN.claimed('Concrete plant 3', m, 2000) && !PLAN.claimed('Concrete plant 4', m, 1000 + 41 * 60000) && !PLAN.claimed('Farm 5', null, 0));
 });
+
+test('fleetStats and earningsReport on the captured vehicle table', () => {
+  const v = require('../polarlogix-dispatch-advisor.user.js').PARSE.fleetStats(require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', 'fleet-stats.txt'), 'utf8'));
+  assert.deepStrictEqual(v.map(x => [x.num, x.profit, x.reserved, x.used]), [[50, 69962.19, true, 88], [126, 107.16, false, 32.6], [114, 0, false, 0]]);
+  assert.strictEqual(v[0].emptyKm, 1853.5);
+  const r = PLAN.earningsReport(v);
+  assert.strictEqual(r.models[0].model, 'Grubner Schwerzug');
+  assert.deepStrictEqual(r.weakest.map(x => x.num), [114, 126, 50]);
+});

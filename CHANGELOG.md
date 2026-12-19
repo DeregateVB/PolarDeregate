@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.0
+- M2 step 1: the Director reads the game's profit and loss and 7-day vehicle results (at most every 3 hours) and reports them per model. Read only.
+
 ## 0.42.2
 - A reload after a route change now records why the list did not match.
 
