@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.36.0
+// @version      0.37.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
-// @run-at       document-idle
+// @run-at       document-start
 // ==/UserScript==
 // Auto-update (only works while the repo is public; uncomment and fix the path):
 // @updateURL    https://raw.githubusercontent.com/DeregateVB/PolarDeregate/main/polarlogix-dispatch-advisor.user.js
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.36.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.37.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1341,7 +1341,7 @@
   // free points, what gets ready soon, money. costEur is null where the price is not known; no payback is guessed.
   const observe = (store, now) => {
     const ages = worldAges(store, now), use = k => store[k] && store[k].data, todo = [];
-    const add = (what, action, costEur = 0) => todo.push({ what, action, costEur });
+    const add = (id, fix, what, action, costEur = 0) => todo.push({ id, fix, what, action, costEur });
     const B = (use('buildings') || {}).buildings || [], R = (use('routes') || {}).routes || null, D = use('depots');
     const gid = g => (g && g.id) || g || null;
     const routesAt = (key, kind) => (R || []).filter(r => r.kind === 'freight' && !r.paused && r.stops.some(s => s.label === key && s.actions.includes(kind))).map(r => r.number);
@@ -1349,40 +1349,62 @@
       const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
       if (b.stall.reason === 'output_full') {
         const r = routesAt(b.key, 'collect');
-        add(b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
+        add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
       } else if (b.stall.reason === 'missing_inputs') {
         const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key), r = routesAt(b.key, 'supply');
-        add(b.key + ' stands still: no ' + good, !makers.length ? 'no building makes it: switch a recipe or build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
+        add('stall:' + b.key, makers.length ? 'routes' : null, b.key + ' stands still: no ' + good, !makers.length ? 'no building makes it: switch a recipe or build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
       }
     }
     for (const r of R || []) {
       if (r.kind !== 'passenger' || r.mode !== 'interval' || r.paused) continue;
       const want = busInterval(r.lapSec / 60, r.vehicles.length);
-      if (want && r.every && r.every !== want) add('bus line ' + r.number + ': every ' + r.every + ' min with ' + r.vehicles.length + ' buses on a ' + Math.round(r.lapSec / 60) + ' min lap', 'set it to every ' + want + ' min');
+      if (want && r.every && r.every !== want) add('line:' + r.number, 'bus', 'bus line ' + r.number + ': every ' + r.every + ' min with ' + r.vehicles.length + ' buses on a ' + Math.round(r.lapSec / 60) + ' min lap', 'set it to every ' + want + ' min');
     }
     if (D && R) {
       const wrong = wrongRigs(D, { routes: R });
       for (const s of planSwaps(D, { routes: R }, wrong)) {
         const w = wrong.find(x => x.route === s.route && x.vehicle === s.out), rig = w && RIGS[w.need];
-        add('Route ' + s.route + ': vehicle #' + s.out + ' cannot haul its goods', s.in ? 'swap in #' + s.in + ' (' + s.why + ')' : s.why, s.in ? 0 : rig ? rig.tractorPrice + rig.trailerPrice : null);
+        add('rig:' + s.route + ':' + s.out, null, 'Route ' + s.route + ': vehicle #' + s.out + ' cannot haul its goods', s.in ? 'swap in #' + s.in + ' (' + s.why + ')' : s.why, s.in ? 0 : rig ? rig.tractorPrice + rig.trailerPrice : null);
       }
     }
     const k = use('skills');
-    if (k && k.hq + k.depots + k.production > 0) add('unused skill points: ' + k.production + ' production, ' + k.depots + ' depot, ' + k.hq + ' HQ', 'spend them');
+    if (k && k.hq + k.depots + k.production > 0) add('skills', 'advisor', 'unused skill points: ' + k.production + ' production, ' + k.depots + ' depot, ' + k.hq + ' HQ', 'spend them');
     const due = B.map(b => [b.key, b.construction]).concat(((D || {}).depots || []).map(d => [(d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number, d.construction]))
       .filter(([, c]) => c && c.dueAt).sort((a, b) => a[1].dueAt - b[1].dueAt);
-    for (const [key, c] of due) add(key + ' is ready in ' + Math.max(0, Math.round((c.dueAt - now) / 60000)) + ' min', /depot/.test(key) ? 'plan what to buy for its new slots' : 'have its route, vehicle and recipe prepared');
+    for (const [key, c] of due) add('ready:' + key, false, key + ' is ready in ' + Math.max(0, Math.round((c.dueAt - now) / 60000)) + ' min', /depot/.test(key) ? 'plan what to buy for its new slots' : 'have its route, vehicle and recipe prepared');
     const c = use('company');
-    if (c && c.cash > ROUTING.cashReserve) add('EUR ' + Math.round(c.cash - ROUTING.cashReserve) + ' above the EUR ' + ROUTING.cashReserve + ' floor', 'put it into the best purchase', null);
+    if (c && c.cash > ROUTING.cashReserve) add('money', false, 'EUR ' + Math.round(c.cash - ROUTING.cashReserve) + ' above the EUR ' + ROUTING.cashReserve + ' floor', 'put it into the best purchase', null);
     const missing = Object.keys(ages).filter(n => !ages[n] || ages[n].stale).map(n => n + (ages[n] ? ' (' + Math.round(ages[n].ageSec / 60) + ' min old)' : ' (not seen)'));
     return { todo, missing };
   };
-  const PLAN = { observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- Director (v0.37.0, pure and unit-tested): closes the loop. Each finding of observe() names its fixer
+  // (fix: 'routes' | 'bus' | 'advisor'; null = no fixer can do it yet; false = information). The Director starts the fixer
+  // at once instead of waiting for its timer, looks again later, and after DIRECT.tries says what it cannot fix.
+  const DIRECT = { retryMs: 45 * 60000, tries: 2 };
+  function direct(todo, memory, now) {
+    const next = {}, wake = new Set(), stuck = [], solved = [];
+    for (const t of todo) {
+      if (t.fix === false) { next[t.id] = (memory || {})[t.id] || { tries: 0, at: now }; continue; }
+      const m = Object.assign({ tries: 0, at: -Infinity, told: false }, (memory || {})[t.id]);
+      if (t.fix && m.tries < DIRECT.tries && now - m.at >= DIRECT.retryMs) { wake.add(t.fix); m.tries++; m.at = now; }
+      else if (!m.told && (!t.fix || (m.tries >= DIRECT.tries && now - m.at >= DIRECT.retryMs))) { stuck.push(t); m.told = true; }
+      next[t.id] = m;
+    }
+    for (const id of Object.keys(memory || {})) if (!next[id]) {
+      // a construction that is no longer listed is finished: the new building needs its route now
+      if (id.startsWith('ready:')) wake.add('routes'); else solved.push(id);
+    }
+    return { wake: [...wake], stuck, solved, memory: next };
+  }
+  const PLAN = { direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
     return;
   }
+
+  const early = [];
+  const runtime = () => {
 
   if (window.__plaAdvisor) return;
   const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, maxPerHour: 200, maxPerDay: 1e9 };
@@ -1532,6 +1554,8 @@
     log(PARSE.loadLine(kind, n > 1 ? Math.round((w.loads[n - 1] - w.loads[n - 2]) / 1000) : null, own, navs.filter(t => now - t >= -500 && now - t <= GATE.loadLookMs).length));
   }
   const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
+  // v0.37.0: answers that arrived before the script's runtime started
+  const takeEarly = () => { for (const [kind, j, at] of early.splice(0)) { const d = PARSE.world(kind, j); if (d) worldNote(world, kind, d, at); } };
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
@@ -3422,6 +3446,21 @@
   function setDay(v) { runDay = v; save('running', v); nextLook = 0; log('Jobs: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { alarmed = false; serviceAt = 0; errors = 0; unreadable = 0; } say(v ? 'Running' : busy ? 'Stopping after this job' : 'Stopped'); }
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
+  // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
+  let runDirector = load('runningDirector', false), directorNote = '';
+  function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
+  function directorTick() {
+    takeEarly();
+    const seen = observe(world, Date.now()), r = direct(seen.todo, load('director', {}), Date.now());
+    save('director', r.memory);
+    if (r.wake.includes('bus') && runBus) busAt = 0;
+    if (r.wake.includes('routes') && runGoods) goodsAt = 0;
+    if (r.wake.includes('advisor')) watchAsked = true;
+    for (const id of r.solved) log('Director: solved ' + id);
+    for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
+    const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
+    directorNote = open.length + ' open: ' + mine.length + ' being fixed, ' + (open.length - mine.length) + ' need a new ability' + (seen.missing.length ? ' · not seen: ' + seen.missing.join(', ') : '');
+  }
   function setGoods(v) { runGoods = v; save('runningGoods', v); nextLook = 0; log('Routes: ' + (v ? 'on' : 'off')); if (v) { pressed = true; goodsAt = 0; goodsWarn = ''; } render(); }
   function alarm(msg) { alarmed = true; setDay(false); log('!! ' + msg); }
 
@@ -3453,6 +3492,7 @@
   }
   // one job if possible; true when a truck was sent out
   async function step() {
+    if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
     if (!pressed && !runDay && !runNight && !watchAsked && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
@@ -3608,6 +3648,7 @@
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
+    h += button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div>';
     h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
     if (serviceNote) h += '<div>Service: ' + esc(serviceNote) + '</div>';
     if (jobWarn) h += '<div style="color:#c00;font-weight:700">' + esc(jobWarn) + '</div>';
@@ -3628,7 +3669,7 @@
   box.addEventListener('click', e => {
     const a = e.target.closest('a'); if (!a) return;
     e.preventDefault();
-    if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
+    if (a.dataset.b === 'director') setDirector(!runDirector); else if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
   });
   // both windows move by their title line; the place is remembered, a double-click on the title puts them back
   function movable(el, key) {
@@ -3664,7 +3705,8 @@
     version: VERSION, PARSE,
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
-    observe: () => observe(world, Date.now()),   // v0.36.0: what the Director would do; reads only
+    observe: () => { takeEarly(); return observe(world, Date.now()); },   // v0.36.0: what the Director would do; reads only
+    startDirector: () => setDirector(true), stopDirector: () => setDirector(false),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
     rigs: () => { const d = world.depots && world.depots.data, r = world.routes && world.routes.data; return d && r ? { problems: wrongRigs(d, r), swaps: planSwaps(d, r, wrongRigs(d, r)), lines: rigLines(wrongRigs(d, r)), ages: worldAges(world, Date.now()) } : null; },
@@ -3674,7 +3716,7 @@
     offers: hours => ({ stats: offerStats(load('offers', null), Date.now(), hours), log: load('offers', null) }),
     // what happened in the last hours: totals, problems and the saved log (read only)
     journal: hours => ({ summary: journal(hours), log: load('journal', []) }),
-    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { setDay(false); setNight(false); setBus(false); setGoods(false); },
+    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
@@ -3695,4 +3737,19 @@
   movable(win, 'advicePos');
   // two tabs running at once would accept and send everything twice
   if (navigator.locks) navigator.locks.request('plaAdvisor2', loop); else loop();
+  };
+  if (document.readyState !== 'loading') runtime();
+  else {
+    const pageFetch = window.fetch;
+    let started = false;
+    window.fetch = function (...args) {
+      const answer = pageFetch.apply(window, args);
+      try {
+        const kind = !started && PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
+        if (kind) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { if (j) early.push([kind, j, Date.now()]); }).catch(() => {});
+      } catch (e) {}
+      return answer;
+    };
+    document.addEventListener('DOMContentLoaded', () => { started = true; runtime(); });
+  }
 })();

@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.36.0.
+Keep it up to date with every change. Current version: 0.37.0.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
@@ -49,6 +49,9 @@ Keep it up to date with every change. Current version: 0.36.0.
 **Limits:** only general cargo; max 6 accepts a day; never touches routes without the `PLA` prefix. All cases: `docs/failure-cases.md`.
 **Live (Dec 12, 0.20.0):** resume and delete ran; a refused offer is logged with the reason.
 **Overhaul 0.33.0 (user, Dec 17):** before bed the button sets up the whole night. Trucks come from `/api/depots` (every model, cargo kind, capacity), all cargo kinds and depots are offered, nothing filtered; up to 4 accepts per pass (16/day, until 23:55), best profit first; routes with conflicts are repaired once per 3 h; max 5 trucks per route; trucks out on a job are not planned (the game refuses to save them); after each route change the page reloads (Routes list is incomplete until then). Method and live findings: `docs/recurring-overhaul.md`. The older "Limits: only general cargo, 6 accepts a day" above is superseded.
+
+## Director (button, v0.37.0)
+One switch: jobs, recurring, bus and routes on, plus a loop that starts the matching fixer as soon as a problem is seen (a stalled building, a wrong bus interval, free skill points, a finished construction), retries once after 45 min, and logs what it cannot fix yet. The fixers keep their own limits (the routes button may buy rigs). Skill points are learned through the Advisor check.
 
 ## Observe (console, v0.36.0)
 `__plaAdvisor.observe()` lists what the Director would do (stalled buildings, bus intervals, wrong rigs, free skill points, timers, idle money) and which data is missing or old. It only reads; no button.

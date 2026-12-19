@@ -275,3 +275,24 @@ test('observe runs on the captured answers and only reads (source guard)', () =>
   const body = src.slice(src.indexOf('const observe = '), src.indexOf('const PLAN = {'));
   assert.ok(!/fetch|click|goto|navigate|\.submit|location\./i.test(body));
 });
+
+// ---------------------------------------------------------------- v0.37.0: the Director closes the loop
+test('direct: starts the fixer at once, retries, then names what it cannot fix; notices solved and finished', () => {
+  const todo = [{ id: 'stall:farm 1', fix: 'routes' }, { id: 'line:7', fix: 'bus' }, { id: 'rig:70:100', fix: null }, { id: 'ready:mill 5', fix: false }];
+  let r = PLAN.direct(todo, {}, 0);
+  assert.deepStrictEqual([r.wake.sort(), r.stuck.map(t => t.id), r.solved], [['bus', 'routes'], ['rig:70:100'], []]);
+  r = PLAN.direct(todo, r.memory, 60000);
+  assert.deepStrictEqual([r.wake, r.stuck], [[], []], 'no hammering, and each problem is told once');
+  r = PLAN.direct(todo, r.memory, PLAN.DIRECT.retryMs);
+  assert.deepStrictEqual(r.wake.sort(), ['bus', 'routes']);
+  r = PLAN.direct(todo, r.memory, 2 * PLAN.DIRECT.retryMs);
+  assert.deepStrictEqual([r.wake, r.stuck.map(t => t.id)], [[], ['stall:farm 1', 'line:7']]);
+  r = PLAN.direct([], r.memory, 3 * PLAN.DIRECT.retryMs);
+  assert.deepStrictEqual([r.wake, r.solved.sort()], [['routes'], ['line:7', 'rig:70:100', 'stall:farm 1']]);
+});
+
+test('v0.37.0 source guards: early hook only reads, the Director only starts existing fixers', () => {
+  const tick = src.slice(src.indexOf('function directorTick()'), src.indexOf('function setGoods(v)'));
+  assert.ok(!/click|goto|fetch|\.submit/i.test(tick));
+  assert.ok(src.includes('// @run-at       document-start') && src.includes("document.addEventListener('DOMContentLoaded'"));
+});

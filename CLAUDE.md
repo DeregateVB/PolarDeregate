@@ -9,6 +9,9 @@ We strive for the **most hyper-optimized script and game state**. Before every a
 Project: Tampermonkey helper + game knowledge for the browser game https://polarlogix.de (player "Deregate", company "Calradia Inc.").
 The developer allowed scripts as long as they are not hyper-automated, meaning above all: no hammering the server (not 100 checks a minute). Keep it slow, smart and resource-efficient.
 
+## Fix the system, not the screw (user, Dec 19 2026)
+When something is wrong, ask what underlying gap produced it and close that gap in the script, so this and every similar case is handled without a Claude session. Do not ask the user about single small fixes: do the whole improvement and report it.
+
 ## Full permission and the 1-hour rule (user, Dec 18 2026, 19:11, absolutely always follow)
 - The user gives full permission to do anything that serves THE GOAL (most hyper-optimized script and game state).
 - Always spend ALL money (cash plus the max loan) on the best uses available NOW.
