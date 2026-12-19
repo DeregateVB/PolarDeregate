@@ -17,7 +17,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | Director run live Dec 19 18:11-18:36 (built-in browser, `tools/keep-running.js`): v0.37.1-3 fixed recurring; 8 of 9 night routes made | done | see git log |
 | v0.38.0 recipe switching + 429 flood brake | done, on main; live Dec 19 18:46: Quarry 2 switched to sand; game does not offer milk on Farm 1 | f9c1a43 |
 | v0.38.1 wait for data after reload; milk not haulable | done, on main; live Dec 19 | ff58aa5 |
-| v0.38.2 open only what changed (skills, buildings, buyers, routes); depot-list retry | done, on main | see git log |
+| v0.38.2 open only what changed (skills, buildings, buyers, routes); depot-list retry | done, on main; live Dec 19 18:57: 11.0 % refused in the first 6 min with empty caches (before: 15.3 % over 30 min, 7.0 % over the last 10), not proven | 8688667 |
 | next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
