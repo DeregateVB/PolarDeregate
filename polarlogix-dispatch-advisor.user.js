@@ -1371,7 +1371,7 @@
     if (k && k.hq + k.depots + k.production > 0) add('unused skill points: ' + k.production + ' production, ' + k.depots + ' depot, ' + k.hq + ' HQ', 'spend them');
     const due = B.map(b => [b.key, b.construction]).concat(((D || {}).depots || []).map(d => [(d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number, d.construction]))
       .filter(([, c]) => c && c.dueAt).sort((a, b) => a[1].dueAt - b[1].dueAt);
-    for (const [key, c] of due) add(key + ' is ready in ' + Math.max(0, Math.round((c.dueAt - now) / 60000)) + ' min', 'have its route, vehicle and recipe prepared');
+    for (const [key, c] of due) add(key + ' is ready in ' + Math.max(0, Math.round((c.dueAt - now) / 60000)) + ' min', /depot/.test(key) ? 'plan what to buy for its new slots' : 'have its route, vehicle and recipe prepared');
     const c = use('company');
     if (c && c.cash > ROUTING.cashReserve) add('EUR ' + Math.round(c.cash - ROUTING.cashReserve) + ' above the EUR ' + ROUTING.cashReserve + ' floor', 'put it into the best purchase', null);
     const missing = Object.keys(ages).filter(n => !ages[n] || ages[n].stale).map(n => n + (ages[n] ? ' (' + Math.round(ages[n].ageSec / 60) + ' min old)' : ' (not seen)'));
