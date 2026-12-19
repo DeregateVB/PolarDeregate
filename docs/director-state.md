@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; next: (1) night routes judged from the sent route list, ends the remaining reloads; (2) value per route and chain from the statistics; (3) watch the goods pass request load. Keep it short: status, standing decisions, next slice. Details live in `docs/director.md`.
+Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). Next: (1) value per route and chain from the statistics; (2) night routes judged from the sent route list, ends the remaining reloads; (3) record the goods planner's purchases in the action ledger. Keep it short: status, standing decisions, next slice. Details live in `docs/director.md`.
 
 ## Slices
 | Slice | Status | Commit |

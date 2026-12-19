@@ -380,3 +380,9 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - A trailer can be sold once uncoupled; the unused box trailer sold for its full EUR 5,500.
 - Several night routes for one contract book the same trucks and show departure conflicts.
 - A route refuses the same place twice in a row; two collect stops with a site between them let a truck load one good first (route 67: sand, plant 3, gravel, plant 2, plant 3, sell). Each stop can be limited to chosen goods. A newly added stop has both Supply and Collect ticked.
+
+## Request load (measured Dec 19, script v0.44.0)
+- The game itself makes about 100 requests a minute on the map page (lessons and tutorial alone about 75), even with the script stopped.
+- A vehicle page left open polls company and vehicle every 2 s: about 80 extra requests a minute. Always go back to the map.
+- With v0.44.0: 201 a minute idle-with-jobs, 185 a minute during a full goods pass, 0 refusals (429) in both windows (2.2 and 5.2 minutes).
+- Right after a change the Routes list can show one route out of 40+. A count check kept only in memory is lost on reload (that made duplicate night routes).
