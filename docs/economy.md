@@ -210,3 +210,14 @@ So an own goods route with a buyer next door earns about twice as much per km as
 **Shop:** Pendlerbus 14+6, 8,000, 100 km/h | Stadtbus 32+60, 15,000, 80 | Gelenkbus 45+100, 22,000, 75 | Reisebus 50 seats, 26,000, 100 (rep 55 ok; needs depot level 4) | Doppelstock 80 seats, 30,000 (level 17, rep 65; now 62).
 **Depots:** slots L1 5, L2 7, L3 10, L4 12. L2 6,000/6 h (solo), L3 ~12,000/12 h (articulated, presumed for depot 2), L4 24,000/24 h (coach). Each depot has its own skill tree (depot 2: 0/12, earns by passengers): City (quick doors -16 %, +10 stops) or Long distance (comfort +, coaches one level earlier). A line has exactly one depot. Stops 7/65.
 **Ranking:** 1 night/early bands on line 2 (free, ~+1,000/day, satisfaction effect unknown). 2 second network from depot 2 on new stops (Niederkassel 452/122, Oberkassel 477/70, Graf-Adolf 209/338, Unterbilk 405/150, BilkS 334/158, Friedrichstadt 340/84, Carlstadt 153/162): about +30-40k/day at full build for ~250-300k; pilot 4 stops + L2 + 3 Stadtbus ~111k. 3 extend line 2 (Grafenberg 310/199, Duesseltal 420/60) + depot 1 L4: ~+5-8k/day per stop, first one ~83k. 4 Gelenkbus instead of Stadtbus at peaks (small gain now). 5 Doppelstock later. 6 coach intercity lines (unverified, likely weak). 7 minibus line now (only as a stopgap). 8 parallel line over line 2 stops (near zero).
+
+## Payback, Dec 19 2026 19:55 (estimates, not measured per vehicle)
+Basis: fares Dec 18 EUR 232,072 (31 buses now, 79 stops); contract + goods income Dec 18 EUR 449,247. Marginal vehicle taken as 50-100 % of a rough average. Freight depots 7/7 and bus depots 3/3: no new depot possible. Depot level 4 price and build time are from the older notes.
+| Option | Net cost | EUR/day | Payback days | Earliest |
+|---|---|---|---|---|
+| Bus depot 3 level 3 (paid): 2 Stadtbus | 30,000 | 7,000-13,000 | 2-4 | Dec 20 05:31 |
+| Depot 7 level 3 (paid): 2 Cityliner | 15,000 | 4,000-8,000 | 2-4 | Dec 19 21:35 |
+| Bus depot 3 level 4 + 3 Stadtbus | 69,000 | 10,000-20,000 | 3.5-7 | about Dec 21 05:31 |
+| Depot 7 level 4 + 3 Cityliner | 46,500 | 6,000-12,000 | 4-8 | about Dec 20 21:40 |
+| One bus stop (20/day upkeep) | 15,000 | 0-2,900 | 5 at best | hours |
+Stops rank last: bus slots are full and 1,435 people wait, so buses limit fares, not demand.
