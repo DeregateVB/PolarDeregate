@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.1
+- The Director moves a misplaced building itself while the game allows it (one at a time, only when it has at most one short route: that route is deleted and the goods planner builds it again). Move cost cap EUR 10,000.
+- The move window counts from the end of construction (+48 h).
+- Production upgrades are considered with the same 7-day payback limit.
+
 ## 0.40.0
 - Placement check: for buildings that can still be moved (48 h), the Director compares their distance to what they trade with against the best possible spot and reports the misplaced ones.
 

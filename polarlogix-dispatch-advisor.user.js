@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.40.0
+// @version      0.40.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.40.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.40.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1448,9 +1448,10 @@
   const recipeButton = id => new RegExp('^Make ' + String(id).replace(/_/g, ' ') + '( mix)? instead$', 'i');
   // ---------------- v0.39.0, pure: where spare cash goes (depot slots and the vehicles for them)
   // perSlot: a cautious EUR a day one more vehicle earns (ledger Dec 18, lower end); waiting: passengers before a bus is worth buying
-  const CAPITAL = { maxPaybackDays: 7, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
+  // upgradeDay: a cautious extra EUR a day from level 2 (a fifth of a level-1 building's day, docs/economy.md)
+  const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 7, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
-  function capitalPlan({ cash, depots, waiting, idle, spent }) {
+  function capitalPlan({ cash, depots, waiting, idle, spent, buildings }) {
     const actions = [], skipped = [];
     let left = Math.min((cash || 0) - CAPITAL.reserve, CAPITAL.perDay - (spent || 0));
     const name = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;
@@ -1469,6 +1470,12 @@
       else if (!wanted(d)) skipped.push({ what, why: d.mode === 'freight' ? 'trucks are idle' : 'few passengers waiting' });
       else { take({ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(days) }, what); break; }   // one upgrade a pass
     }
+    for (const b of buildings || []) {
+      if (!b.next || b.construction) continue;
+      const name = b.key[0].toUpperCase() + b.key.slice(1).replace('_', ' '), days = b.next.costEur / (CAPITAL.upgradeDay[b.type] || 1000), what = name + ' to level ' + b.next.level;
+      if (days > CAPITAL.maxPaybackDays) skipped.push({ what, why: 'payback ' + Math.round(days) + ' days' });
+      else if (!actions.some(a => a.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days) }, what);
+    }
     return { actions, skipped };
   }
 
@@ -1483,7 +1490,12 @@
 
   // ---------------- v0.40.0, pure: is a building that can still be moved in the right place?
   // partners: the other stops of the routes that call there; without a route, the own buildings it trades goods with
-  const PLACE = { windowH: 48, minSaveKm: 4, minRatio: 0.25 };
+  // the move window runs from when construction finishes (seen live: placedAt + build time + 48 h)
+  const PLACE = { windowH: 48, minSaveKm: 4, minRatio: 0.25, maxCostEur: 10000, waitMin: 40,
+    buildH: { quarry: 8, farm: 8, forestry: 8, mill: 10, sawmill: 10, concrete_plant: 12, dairy: 12, cement_works: 12 }, raw: ['quarry', 'farm', 'forestry'] };
+  const movableUntil = b => b.placedAt + ((PLACE.buildH[b.type] || 0) + PLACE.windowH) * 3600000;
+  // moved on the script's own only when its wiring is simple enough to be rebuilt by the goods planner
+  const simpleWiring = (key, routes) => { const at = (routes || []).filter(r => r.stops.some(s => s.label === key)); return at.length <= 1 && at.every(r => r.stops.length <= 3) ? at : null; };
   const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111;
   function middle(points) {
     let p = [0, 1].map(i => points.reduce((n, q) => n + q[i], 0) / points.length);
@@ -1495,7 +1507,7 @@
   }
   function placement(b, routes, buildings, now) {
     if (!b.pos || !b.placedAt) return null;
-    const movable = now - b.placedAt < PLACE.windowH * 3600000;
+    const movable = now < movableUntil(b);
     let routed = false;
     let pts = (routes || []).filter(r => r.stops.some(s => s.label === b.key)).flatMap(r => { routed = true; return r.stops.filter(s => s.label !== b.key && s.pos).map(s => s.pos); });
     if (!pts.length && b.recipe) {
@@ -1504,7 +1516,8 @@
     }
     if (!pts.length) return { key: b.key, movable, routed, partners: 0, move: false };
     const mean = p => pts.reduce((n, q) => n + kmBetween(p, q), 0) / pts.length, best = middle(pts), km = mean(b.pos), bestKm = mean(best);
-    return { key: b.key, movable, routed, partners: pts.length, km: Math.round(km), bestKm: Math.round(bestKm), best, move: km - bestKm >= PLACE.minSaveKm && (km - bestKm) / km >= PLACE.minRatio };
+    const worth = p => km - mean(p) >= PLACE.minSaveKm && (km - mean(p)) / km >= PLACE.minRatio;
+    return { key: b.key, movable, routed, pts, partners: pts.length, km: Math.round(km), bestKm: Math.round(bestKm), best, mean, worth, move: worth(best) };
   }
 
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
@@ -1620,7 +1633,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { PLACE, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3574,16 +3587,17 @@
     if (!B || !R) return;
     for (const b of B.data.buildings) {
       const p = placement(b, R.data.routes, B.data.buildings, Date.now());
-      if (p && p.movable && p.move) log('Director: ' + p.key + ' is ' + p.km + ' km from what it trades with, ' + p.bestKm + ' km is possible' + (p.routed ? ' (a route stops there)' : ''));
+      if (p && p.movable && p.move && !simpleWiring(p.key, R.data.routes)) log('Director: ' + p.key + ' is ' + p.km + ' km from what it trades with, ' + p.bestKm + ' km is possible' + (p.routed ? ' (a route stops there)' : ''));
     }
   }
   async function investCapital() {
     placementReport();
+    await movePass();
     await assignSpareBuses();
     const head = PARSE.header((document.querySelector('header') || {}).innerText), snap = world.depots, stops = world.stops;
     if (!head || !snap || Date.now() - snap.at > WORLD.staleSec.depots * 1000) return;
     const today = () => load('capital', []).filter(x => Date.now() - x[0] < 864e5);
-    const plan = capitalPlan({ cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    const plan = capitalPlan({ cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
     for (const a of plan.actions) {
       try {
         if (a.kind === 'vehicle') { await buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot); log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }
@@ -3592,6 +3606,92 @@
       } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + a.depot + ': ' + e.message); }
       finally { await toMap(); }
     }
+  }
+  // v0.40.1: move a building (user, Dec 19). Only these two buttons; forbidden() keeps blocking them everywhere else.
+  async function moveClick(find) {
+    const el = find(); if (!el || el.disabled || !/^(Relocate|Move here)$/.test(txt(el))) return false;
+    audit('MOVE', el); el.click();
+    return true;
+  }
+  function gameMap() {
+    const el = document.querySelector('.maplibregl-map');
+    let f = el && el[Object.keys(el).find(k => k.startsWith('__reactFiber'))];
+    for (let depth = 0; f && depth < 60; depth++, f = f.return)
+      for (let h = f.memoizedState, i = 0; h && i < 80; h = h.next, i++) {
+        const v = h.memoizedState, map = v && (v.getStyle ? v : v.current);
+        if (map && typeof map.getStyle === 'function') return map;
+      }
+    return null;
+  }
+  // spots to try, best first: free ground near the target, or for raw producers the matching land nearest to it
+  function moveSpots(map, b, target) {
+    if (!PLACE.raw.includes(b.type)) return [[0, 0], [0.008, 0], [-0.008, 0], [0, 0.006], [0, -0.006]].map(([x, y]) => [target[0] + x, target[1] + y]);
+    const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+    return map.querySourceFeatures('landuse').filter(f => f.geometry.type === 'Polygon').map(f => {
+      const r = f.geometry.coordinates[0], p = [0, 1].map(i => r.reduce((n, q) => n + q[i], 0) / r.length);
+      return inside(p, r) ? p : null;
+    }).filter(Boolean).sort((a, c) => kmBetween(a, target) - kmBetween(c, target)).slice(0, 3);
+  }
+  async function moveBuilding(b, p, confirm) {
+    const name = b.key[0].toUpperCase() + b.key.slice(1).replace('_', ' ');
+    await openPlace(name);
+    const open = () => panelButton(/^Relocate$/);
+    if (!open()) return name + ' cannot be moved any more';
+    need(await moveClick(open), 'cannot open the move screen');
+    try {
+      const map = need(gameMap(), 'no map'), Point = map.getCenter().constructor;
+      map.jumpTo({ center: p.best, zoom: 12.5 }); await nap(2500);
+      for (const spot of moveSpots(map, b, p.best)) {
+        if (!p.worth(spot)) continue;
+        map.jumpTo({ center: spot, zoom: 14 }); await nap(1500);
+        const at = new Point(spot[0], spot[1]);
+        map.fire('click', { lngLat: at, point: map.project(at), originalEvent: new MouseEvent('click') });
+        const go = () => panelButton(/^Move here$/);
+        if (!await waitFor(go, 6000)) continue;
+        const m = panel().innerText.match(/Moving here (costs|pays back) €([\d,.]+)/), cost = m && m[1] === 'costs' ? parseFloat(m[2].replace(/,/g, '')) : 0;
+        if (!m || cost > PLACE.maxCostEur) continue;
+        if (!confirm) return 'ok';
+        need(await moveClick(go), 'cannot confirm the move');
+        if (!await waitFor(() => !go(), 10000)) return name + ': the game refused the move (a truck may still be on its lap)';
+        return name + ' moved: ' + p.km + ' km -> ' + Math.round(p.mean(spot)) + ' km from what it trades with (' + m[1] + ' EUR ' + m[2] + ')';
+      }
+      return name + ': no suitable free spot found';
+    } finally {
+      const cancel = panelButton(/^Cancel$/); if (cancel) await click(() => panelButton(/^Cancel$/), false);
+    }
+  }
+  // one building a pass: look for a spot (free), only then delete its short route, then move
+  async function movePass() {
+    const B = world.buildings, R = world.routes;
+    if (!B || !R) return;
+    const gaveUp = load('moveGaveUp', []), pending = load('moving', null);
+    for (const b of B.data.buildings) {
+      if (pending ? b.key !== pending.key : b.construction || gaveUp.includes(b.key)) continue;
+      // while a move is under way its partners are remembered: the deleted route no longer tells them
+      const routes = pending ? [{ stops: [{ label: b.key }].concat(pending.pts.map(pos => ({ pos }))) }] : R.data.routes;
+      const p = placement(b, routes, B.data.buildings, Date.now());
+      const wired = p && p.movable && p.move && (pending ? pending.routes : (simpleWiring(b.key, R.data.routes) || []).map(r => ({ number: r.number })));
+      if (!wired || (!pending && !simpleWiring(b.key, R.data.routes))) continue;
+      const since = pending ? pending.since : Date.now();
+      const finish = gave => { if (gave) save('moveGaveUp', gaveUp.concat(b.key)); save('moving', null); goodsAt = 0; };
+      try {
+        let done = await moveBuilding(b, p, false);
+        if (done === 'ok') {
+          save('moving', { key: b.key, since, pts: p.pts, routes: wired });
+          if (wired.length) {
+            await toRoutes();
+            for (const r of wired) if (rowByNumber(r.number)) await deleteRoute(r, false, 'moving ' + b.key);
+          }
+          done = await moveBuilding(b, p, true);
+        }
+        log('Director: ' + done);
+        if (/refused/.test(done) && Date.now() - since < PLACE.waitMin * 60000) return;   // the lap is still running: next pass
+        finish(!/ moved: /.test(done));
+      } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + b.key + ' not moved: ' + e.message); if (Date.now() - since > PLACE.waitMin * 60000) finish(true); }
+      finally { await toMap(); }
+      return;
+    }
+    if (pending && Date.now() - pending.since > PLACE.waitMin * 60000) { save('moving', null); goodsAt = 0; }
   }
   const fire = el => { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })); };
   async function buyRig(key, depotN, place) {
@@ -3933,7 +4033,8 @@
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
-    if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);
+    const moving = load('moving', null);
+    if (runGoods && Date.now() >= goodsAt && onContracts() && !(moving && Date.now() - moving.since < PLACE.waitMin * 60000)) await goods(false);
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
     if (!runDay || !onContracts()) return;
     await showCargo();

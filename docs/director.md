@@ -10,7 +10,7 @@ Goal: one hands-off Director instead of four toggles, built strangler-style on t
 Standing rules that still hold: 1-hour rule and spend-all, EUR 20,000 floor, max loan (CLAUDE.md); no own `/api/` calls, no reading or storing headers, tokens or credentials; look interval and caps; the developer's "not hyper-automated" condition (the v0.35.1 Gate is the global request budget).
 
 ## Capital (user, Dec 19 2026, evening)
-The Director may buy vehicles for free slots, upgrade depots and buildings and build new buildings, within a payback limit. Before any upgrade: a building that can still be moved must first be in its best place (an upgrade blocks moving until the move window has passed). v0.39.0 does vehicles and depot upgrades; production upgrades, new buildings and relocating are not built yet.
+The Director may buy vehicles for free slots, upgrade depots and buildings and build new buildings, within a payback limit. Before any upgrade: a building that can still be moved must first be in its best place (an upgrade blocks moving until the move window has passed). v0.39.0 does vehicles and depot upgrades, v0.40.1 moves misplaced buildings and considers production upgrades; building new ones is not built yet.
 
 ## Snapshot (v0.35.0): what the page loads by itself
 Measured Dec 19 2026 on the map page (about 9 min, one account, built-in browser, the script not loaded, no clicks except the tab clicks listed). A fetch wrapper only read the page's own answers.
