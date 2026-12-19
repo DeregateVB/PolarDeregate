@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.34.37
+- Bus: a new line now picks its bus depot. Read live Dec 19 12:31: the New line form has a 'Bus depot' list (depots 1-3) and lists only that depot's buses; the first pass of 0.34.35 ticked the buses of depot 1, which all serve lines 2-4, and the game answered 'A bus runs another line' (the 0.34.36 message). `createLine(stops, interval, dry, depot)` selects the depot; `busPass` tries the last depot first (depot 3: 5 Pendlerbus #121-125) and moves back one depot at a time when the game says 'A bus runs another line' or no bus can be picked.
+
 ## 0.34.36
 - Bus: when the game refuses a new or saved line, the message now carries the last lines of the form text ('game refused the line (form says: ...)'), so the reason is in the journal (Dec 19 12:27 and 12:29: new line for 24 loose stops refused with no reason shown).
 

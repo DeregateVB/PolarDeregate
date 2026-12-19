@@ -487,3 +487,9 @@ test('v0.34.34 source guard: busBuildings opens the folded "Your bus stops" list
   const i = src.indexOf('async function busBuildings()'), body = src.slice(i, src.indexOf('const isPaused', i));
   assert.ok(body.includes("panelButton(/^Your bus stops\\b/)") && body.includes("'aria-expanded') === 'false'") && body.includes('the bus stop list did not open'));
 });
+
+test('bus: createLine picks the depot and busPass falls back depot by depot (0.34.37)', () => {
+  const fs = require('node:fs'), src = fs.readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  assert.match(src, /async function createLine\(stops, interval, dry, depot\)/);
+  assert.match(src, /runs another line\|no bus can be picked/);
+});

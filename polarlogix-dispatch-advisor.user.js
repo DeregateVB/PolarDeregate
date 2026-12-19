@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.34.36
+// @version      0.34.37
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.34.36'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.34.37'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2123,10 +2123,13 @@
     await nap(1200);
   }
   const editLine = n => openLineEditor(() => lineRow(n) && buttonIn(lineRow(n), /^Edit$/));
-  async function createLine(stops, interval, dry) {
+  // depot: index in the form's "Bus depot" list (0 = first). The form lists only that depot's buses; null = leave the game's choice.
+  async function createLine(stops, interval, dry, depot) {
     await openLineEditor(() => panelButton(/^New line$/));
     const name = need([...lineForm().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
     setValue(name, BUS.name); await nap(300);
+    const ds = [...lineForm().querySelectorAll('select')].find(x => [...x.options].some(o => /^Bus depot \d+/.test(o.text.trim())));
+    if (ds && depot !== null && depot !== undefined && ds.options[depot]) { setValue(ds, ds.options[depot].value); await nap(900); }
     await addStops(stops);
     await orderStops();
     await tickRoundTrip();
@@ -2258,7 +2261,13 @@
       for (const n of todo.pause) if (!isPaused(n)) { if (!dry) await pauseLine(n); done.push('line ' + n + ': pause, not needed'); }
       if (todo.create) {
         log('Bus: setting up a new line');
-        await createLine(todo.create, BUS.start, dry);
+        // Dec 19 2026: the form has a "Bus depot" list and a bus can serve one line only; the lines already hold the buses of depots 1 and 2
+        // ("A bus runs another line"), so the new line tries the last depot first and goes back one depot at a time
+        const nDepots = Math.max(1, b.depots || 1);
+        for (let d = nDepots - 1; d >= 0; d--) {
+          try { await createLine(todo.create, BUS.start, dry, d); break; }
+          catch (e) { if (d === 0 || !/runs another line|no bus can be picked/.test(e.message)) throw e; log('Bus: depot ' + (d + 1) + ' has no free bus, trying depot ' + d); await closeLine(); }
+        }
         done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, every ' + BUS.start + ' min');
       }
       const results = [];
