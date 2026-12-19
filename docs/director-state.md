@@ -24,6 +24,7 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | Dec 19 19:50 by hand: routes 67 and 73 changed for sand (concrete plant 3); #85 sold 7,042.50, semi #148 bought 14,500; Depot 7: buy 2 Cityliner when level 3 is done (~21:35) | done / pending 21:41 | - |
 | v0.38.5 supply diagnosis (no source, no route, no pickup, crowded, waiting, overdue) and stall-end log | done, on main | d411544 |
 | v0.38.6 supply repair (dedicated pickup, lap guard 1.7x/180 min) and slow-chain flag; editor repair not yet exercised live | done, on main | 555576a |
+| v0.39.x capital executor stage 1 (vehicles for free slots, depot upgrades, bus assignment); not built: production upgrades, new buildings, relocating | done, on main | see git log |
 | next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).

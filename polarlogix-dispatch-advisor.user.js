@@ -3532,7 +3532,8 @@
         await toRoutes();
         await editLine(s.line);
         const box = need(busBoxes().find(i => busNum(i) === s.bus), 'bus #' + s.bus + ' is not offered');
-        if (!box.checked) { box.click(); await nap(400); }
+        if (box.checked) continue;   // already on the line: the route data is older than the change
+        box.click(); await nap(400);
         need(tickedBuses().includes(s.bus), 'bus #' + s.bus + ' could not be ticked');
         const every = need(await fleetInterval(), 'lap not readable');
         await setInterval_(every);
