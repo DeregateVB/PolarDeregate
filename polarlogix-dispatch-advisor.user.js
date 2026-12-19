@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.1
+// @version      0.35.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1227,7 +1227,7 @@
       case 'routes':
         if (!Array.isArray(j.routes)) return null;
         return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
-          vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
+          goods: [...new Set((r.stops || []).flatMap(s => (s.actions || []).filter(a => a.kind === 'collect').flatMap(a => (a.goodsServed || []).map(g => g.id))))], vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
           stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind) })) })) };
       case 'skills':
         return j.depots && j.production ? { hq: j.hq || 0, depots: Object.values(j.depots).reduce((n, x) => n + x, 0), production: Object.values(j.production).reduce((n, x) => n + x, 0) } : null;
@@ -1257,7 +1257,44 @@
     for (const k of Object.keys(ages)) if (store[k]) data[k] = store[k].data;
     return { ages, data };
   };
-  const PLAN = { GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // ---------------- rig signature and wrong-rig detection (v0.35.2, pure and unit-tested; reads the snapshot, makes no request)
+  // A rig is the tractor plus its coupled trailer: the signature names both game model ids, so a Zugpferd with a box trailer differs from one with a tipper trailer.
+  // kind = which RIGS entry the vehicle belongs to; null when the model is not known (never reported as wrong: an unknown model is no proof of a wrong rig).
+  const RIG_IDS = { tipper: { tractors: ['norrig_zugpferd'], bodies: ['tipper'], solo: ['stoltra_kiesel'] }, box: { solo: ['stoltra_cityliner'] }, heavy: { tractors: ['grubner_schwerzug'] } };
+  const rigSig = v => {
+    if (!v) return null;
+    if (!v.tractor) return { sig: v.model, kind: Object.keys(RIG_IDS).find(k => (RIG_IDS[k].solo || []).includes(v.model)) || null, problem: null };
+    if (!v.trailer) return { sig: v.model + ' + no trailer', kind: null, problem: 'no_trailer' };
+    const kind = Object.keys(RIG_IDS).find(k => (RIG_IDS[k].tractors || []).includes(v.model) && (!RIG_IDS[k].bodies || RIG_IDS[k].bodies.includes(v.trailer.body)));
+    // a trailer body the table does not know (a box trailer, a low-loader) with a known tractor still names the rig, but no kind: tipper bodies are the only ones read from the game so far
+    return { sig: v.model + ' + ' + v.trailer.model, kind: kind || (v.model === 'norrig_zugpferd' && v.trailer.body !== 'tipper' ? 'other' : null), problem: null };
+  };
+  // what each route hauls: the kind of rig its collected goods need (rigOf), null when the goods are unknown or mixed
+  const routeNeed = r => {
+    const kinds = new Set((r.goods || []).map(g => rigOf(g.charAt(0).toUpperCase() + g.slice(1))));
+    return kinds.size === 1 && !kinds.has(null) ? [...kinds][0] : null;
+  };
+  // every vehicle on a freight goods route whose rig cannot haul the route's goods (route number, vehicle number, what it has, what is needed, why)
+  const wrongRigs = (depots, routes) => {
+    const byNum = {};
+    for (const d of (depots && depots.depots) || []) for (const v of d.vehicles) byNum[v.num] = v;
+    const out = [];
+    for (const r of (routes && routes.routes) || []) {
+      if (r.kind !== 'freight') continue;
+      const need = routeNeed(r);
+      if (!need) continue;
+      for (const n of r.vehicles) {
+        const v = byNum[n];
+        if (!v) { out.push({ route: r.number, vehicle: n, need, sig: null, problem: 'not_in_depots' }); continue; }
+        const g = rigSig(v);
+        if (g.problem) out.push({ route: r.number, vehicle: n, need, sig: g.sig, problem: g.problem });
+        else if (g.kind === 'other' || (g.kind && g.kind !== need)) out.push({ route: r.number, vehicle: n, need, sig: g.sig, problem: 'wrong_rig' });
+      }
+    }
+    return out;
+  };
+  const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
+  const PLAN = { rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3536,6 +3573,8 @@
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
+    // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
+    rigs: () => { const d = world.depots && world.depots.data, r = world.routes && world.routes.data; return d && r ? { problems: wrongRigs(d, r), lines: rigLines(wrongRigs(d, r)), ages: worldAges(world, Date.now()) } : null; },
     gate: () => gateLineNow(),
     gateLog: () => { const l = gateLineNow(); log(l); return l; },
     // the offer log of the last hours: summary and raw entries (read only)

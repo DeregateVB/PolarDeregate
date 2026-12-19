@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.2
+- Rig signature and wrong-rig detection (slice 3 of the Director plan, docs/director.md). A rig is tractor + coupled trailer, so `PLAN.rigSig(vehicle)` names both game model ids (e.g. `norrig_zugpferd + norrig_kippauflieger`) and the rig kind (tipper, box, heavy; null when the model is not known). `PLAN.routeNeed(route)` gives the kind of rig a goods route needs from the goods it collects (`rigOf`). `PLAN.wrongRigs(depots, routes)` lists every vehicle on a freight goods route that cannot haul its goods: a tractor with no trailer (cannot be dispatched), a rig of another kind, or a vehicle missing from the depot data.
+- `PARSE.world('routes')` now also returns `goods` per route (the goods ids of its collect stops). `__plaAdvisor.rigs()` shows the problems and readable lines from the snapshot: read only, no request, no click, no purchase, no route change. Unknown models are never reported as wrong.
+- Nothing consumes it yet (the Director will, in v0.35.3 onward). It is general: it covers Routes 70 and 73 when the page has loaded depots and routes; their live state has not been read yet (no live test was allowed).
+- `forbidden()` and `allowedBuy()` unchanged. Tests: rigSig, routeNeed, wrongRigs (synthetic rigs plus the fixtures), route goods, source guard that `rigs()` is read only.
+
 ## 0.35.1
 - Global Gate (slice 2 of the Director plan, docs/director.md): one pure `PARSE.gateWait(hits, navs, now, GATE)` holds back before every own page change while the game answers 429 in bursts (the old `calm()` rule, same limits) or when the script itself changed the page more than 30 times in the last minute (first guess, to be tuned from the journal). Never longer than 8 s per page change.
 - `gate()` now sits before every navigation: tabs (`goTab`: Contracts, Routes, Buildings, route list), back to the map, the depot filter reset, depot opening, the Buildings list, the line editor and the route editor. `calm()` is a thin wrapper around it. The 429 list keeps 2000 instead of 200 entries so that an hour can be counted.

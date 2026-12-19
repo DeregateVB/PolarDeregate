@@ -36,7 +36,7 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 ## Roadmap (small slices; each: pure logic + fixtures + tests, one live observation, commit, push main alone)
 - **v0.35.0 Snapshot** (this slice): `PARSE.worldKind/world`, `PLAN.worldNote/worldAges/worldView`, hook, `__plaAdvisor.world()`, fixtures, tests. Nothing consumes it yet.
 - v0.35.1 Gate: one 429 cool-down and navigation budget in front of every navigation (jobs, night, bus, routes); log 429 counts per hour; log depots/routes load times next to own clicks.
-- v0.35.2 Rig signature (tractor + trailer) and wrong-rig detection (Routes 70/73). v0.35.3 failure classes + `rankDepots` replacing `depotFirst`. v0.35.4 bus exclusion (a bus on one line only).
+- v0.35.2 Rig signature (tractor + trailer) and wrong-rig detection (Routes 70/73; done in code as a general check, pure and read only, `__plaAdvisor.rigs()`; live state of Routes 70/73 not yet read). v0.35.3 failure classes + `rankDepots` replacing `depotFirst`. v0.35.4 bus exclusion (a bus on one line only).
 - v0.36.x Ledger, planner (Observe mode), timeline wake-ups, `Director.tick()` with a fast lane (jobs) and a slow lane, Auto for rigs and routes.
 - v0.37.x Buses (buy, split, balance), upgrade planner behind the new narrow predicate (v0.37.1), surplus allocator with a daily autonomy cap, legacy toggles retired.
 

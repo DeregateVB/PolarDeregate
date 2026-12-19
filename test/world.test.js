@@ -164,3 +164,57 @@ test('v0.35.1 source guards: gate() before every own page change, calm() is a wr
   assert.strictEqual((src.match(/nativeFetch/g) || []).length, 2, 'no new request');
   assert.ok(/const forbidden = t => \/\^\\s\*\(Terminate\|Sell\|Buy\|Upgrade/.test(src));
 });
+
+// ---------------------------------------------------------------- v0.35.2: rig signature and wrong-rig detection
+// The rigs below are synthetic (hand-built from the shapes of fixtures/api-depots.json); only model and body ids seen in that fixture are treated as known.
+const veh = (num, model, tractor, trailer) => ({ num, model, tractor, trailer: trailer || null });
+const tip = { num: 1, model: 'norrig_kippauflieger', body: 'tipper', cap: 27 }, boxTrailer = { num: 2, model: 'norrig_kofferauflieger', body: 'box', cap: 33 };
+const route = (number, goods, vehicles, kind) => ({ number, kind: kind || 'freight', goods, vehicles });
+
+test('rigSig: tractor + trailer ids, kind only for known models', () => {
+  assert.deepStrictEqual(PLAN.rigSig(veh(33, 'norrig_zugpferd', true, tip)), { sig: 'norrig_zugpferd + norrig_kippauflieger', kind: 'tipper', problem: null });
+  assert.deepStrictEqual(PLAN.rigSig(veh(5, 'stoltra_cityliner', false)), { sig: 'stoltra_cityliner', kind: 'box', problem: null });
+  assert.deepStrictEqual(PLAN.rigSig(veh(9, 'norrig_zugpferd', true)), { sig: 'norrig_zugpferd + no trailer', kind: null, problem: 'no_trailer' });
+  assert.strictEqual(PLAN.rigSig(veh(9, 'norrig_zugpferd', true, boxTrailer)).kind, 'other');   // a Zugpferd with a trailer that is not a tipper
+  assert.strictEqual(PLAN.rigSig(veh(8, 'some_new_truck', false)).kind, null);
+  assert.strictEqual(PLAN.rigSig(null), null);
+});
+
+test('routeNeed: the rig kind of the collected goods, null when unknown or mixed', () => {
+  assert.strictEqual(PLAN.routeNeed({ goods: ['concrete'] }), 'tipper');
+  assert.strictEqual(PLAN.routeNeed({ goods: ['flour'] }), 'box');
+  assert.strictEqual(PLAN.routeNeed({ goods: ['logs'] }), 'heavy');
+  assert.strictEqual(PLAN.routeNeed({ goods: ['concrete', 'flour'] }), null);
+  assert.strictEqual(PLAN.routeNeed({ goods: ['mystery'] }), null);
+  assert.strictEqual(PLAN.routeNeed({ goods: [] }), null);
+});
+
+test('wrongRigs: no trailer, wrong kind, missing vehicle; right rigs, unknown models and bus lines are left alone', () => {
+  const depots = { depots: [{ vehicles: [veh(10, 'norrig_zugpferd', true, tip), veh(11, 'norrig_zugpferd', true), veh(12, 'stoltra_cityliner', false), veh(13, 'norrig_zugpferd', true, boxTrailer), veh(14, 'some_new_truck', false), veh(15, 'stoltra_kiesel', false)] }] };
+  const routes = { routes: [route(70, ['concrete'], [10, 11, 12, 13, 14, 15]), route(73, ['flour'], [12, 10, 99]), route(7, ['concrete'], [12], 'passenger'), route(80, [], [12])] };
+  assert.deepStrictEqual(PLAN.wrongRigs(depots, routes), [
+    { route: 70, vehicle: 11, need: 'tipper', sig: 'norrig_zugpferd + no trailer', problem: 'no_trailer' },
+    { route: 70, vehicle: 12, need: 'tipper', sig: 'stoltra_cityliner', problem: 'wrong_rig' },
+    { route: 70, vehicle: 13, need: 'tipper', sig: 'norrig_zugpferd + norrig_kofferauflieger', problem: 'wrong_rig' },
+    { route: 73, vehicle: 10, need: 'box', sig: 'norrig_zugpferd + norrig_kippauflieger', problem: 'wrong_rig' },
+    { route: 73, vehicle: 99, need: 'box', sig: null, problem: 'not_in_depots' }]);
+  assert.deepStrictEqual(PLAN.wrongRigs(null, null), []);
+  assert.deepStrictEqual(PLAN.rigLines([]), ['No wrong rigs on goods routes in the snapshot']);
+  assert.ok(PLAN.rigLines(PLAN.wrongRigs(depots, routes))[0].includes('Route 70 / vehicle #11') && PLAN.rigLines(PLAN.wrongRigs(depots, routes))[0].includes('cannot be dispatched'));
+});
+
+test('rigs on the fixtures: route goods are read, the tipper rig on a concrete route is right, an absent vehicle is reported', () => {
+  const routes = PARSE.world('routes', api('routes')), depots = PARSE.world('depots', api('depots'));
+  assert.deepStrictEqual(routes.routes[0].goods, ['concrete']);
+  assert.deepStrictEqual(routes.routes[2].goods, []);   // a bus line collects no goods
+  assert.deepStrictEqual(PLAN.wrongRigs(depots, routes).map(w => [w.route, w.vehicle, w.problem]), [[59, 16, 'not_in_depots'], [60, 18, 'not_in_depots']]);   // the sanitised fixtures hold only 3 of the vehicles
+  const mine = { routes: [{ number: 1, kind: 'freight', goods: ['concrete'], vehicles: [33] }] };
+  assert.deepStrictEqual(PLAN.wrongRigs(depots, mine), []);
+});
+
+test('v0.35.2 source guards: rigs() is read only and nothing acts on the result yet', () => {
+  assert.ok(src.includes('rigs: () => { const d = world.depots'), '__plaAdvisor.rigs() is exported');
+  const body = src.slice(src.indexOf('const rigSig = '), src.indexOf('const PLAN = {'));
+  assert.ok(!/fetch|click|goto|navigate|\.submit|location\./i.test(body), 'the rig check only reads data');
+  assert.strictEqual((src.match(/wrongRigs\(/g) || []).length, 2, 'wrongRigs is called only inside rigs() (twice), nothing else uses it yet');
+});
