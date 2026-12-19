@@ -379,3 +379,20 @@ test('observe: a reserved truck on no route is reported', () => {
   PLAN.worldNote(store, 'routes', { routes: [{ number: 60, kind: 'freight', vehicles: [8], stops: [] }] }, 1);
   assert.deepStrictEqual(PLAN.observe(store, 2).todo.filter(t => t.id.startsWith('idle_reserved')).map(t => t.id), ['idle_reserved:7']);
 });
+
+// ---------------------------------------------------------------- v0.38.4: editor reuse and duplicate routes
+test('reuseFleet: the editor is read again only after a change or 30 minutes', () => {
+  const R = [{ number: 86, vehicles: 2, departures: [30] }], V = [{ num: 2, reserved: false }, { num: 1, reserved: false }];
+  const cache = { key: PLAN.fleetKey(R, V), at: 0, rows: ['x'] };
+  assert.deepStrictEqual(PLAN.reuseFleet(cache, PLAN.fleetKey(R, V.slice().reverse()), 1000), ['x']);
+  assert.strictEqual(PLAN.reuseFleet(cache, PLAN.fleetKey(R, V), PLAN.FLEET_MS), null);
+  assert.strictEqual(PLAN.reuseFleet(cache, PLAN.fleetKey(R, V.concat({ num: 3 })), 1), null);
+  assert.strictEqual(PLAN.reuseFleet(cache, PLAN.fleetKey([{ ...R[0], vehicles: 1 }], V), 1), null);
+});
+
+test('extraRoutes: keeps the one that covers alone, deletes nothing when none does', () => {
+  const same = [{ number: 78, conflicts: 6 }, { number: 86, conflicts: 0 }, { number: 87, conflicts: 0 }], cap = () => 15;
+  assert.deepStrictEqual(PLAN.extraRoutes(same, 75, cap, () => true).map(r => r.number), [78, 87]);
+  assert.deepStrictEqual(PLAN.extraRoutes(same, 75, cap, () => false), []);
+  assert.deepStrictEqual(PLAN.extraRoutes(same.slice(0, 1), 75, cap, () => true), []);
+});

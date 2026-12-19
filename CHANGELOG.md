@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.4
+- Night pass: the route editor is read once and reused for 30 minutes while routes and vehicles are unchanged.
+- Night routes: copies of the same run are deleted when one route moves everything; a route with no spare truck at its depot is rebuilt at a depot that has them.
+
 ## 0.38.3
 - Pacing inside the route editor and on building pages: at least 700 ms between clicks that make the game ask its server, 6 s back-off after 3 refusals in 10 s.
 - Planner: `PLAN.rankBuys` ranks purchases by what they earn in 72 h minus net cost (gross minus sale proceeds), counting hours lost waiting for a timer. `observe()` lists reserved vehicles that are on no route.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.38.3
+// @version      0.38.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.38.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1365,6 +1365,17 @@
       .filter(o => o.value > 0).sort((a, b) => b.value - a.value)
       .map(o => { const now = !o.waitHours && o.net <= left; if (now) left -= o.net; return { ...o, now }; });
   }
+  // ---------------- v0.38.4, pure: the route editor is read once, and one contract needs one route
+  const FLEET_MS = 30 * 60000;
+  const fleetKey = (routes, vehicles) => JSON.stringify([routes.map(r => [r.number, r.vehicles, !!r.paused, r.departures]), (vehicles || []).map(v => [v.num, v.depot || 0, !!v.reserved]).sort((a, b) => a[0] - b[0])]);
+  const reuseFleet = (cache, key, now) => cache && cache.key === key && now - cache.at < FLEET_MS ? cache.rows : null;
+  // routes of one pickup and drop-off: keep the one that moves everything alone (fewest conflicts first), the rest are duplicates
+  function extraRoutes(same, units, capOf, coversFn) {
+    if (same.length < 2) return [];
+    const keep = same.filter(r => coversFn(r, units, r.lap || 60, capOf(r))).sort((a, b) => (a.conflicts || 0) - (b.conflicts || 0) || a.number - b.number)[0];
+    return keep ? same.filter(r => r !== keep) : [];
+  }
+
   // ---------------- v0.38.2, pure: open only what needs it (live Dec 19: a fifth of all requests were refused)
   const REUSE = { pageMs: 3 * 36e5, routeMs: 3 * 36e5, retryMs: 36e5 };
   const buildingKey = name => String(name).toLowerCase().replace(/ (?=\D)/g, '_');   // "Cement works 1" -> "cement_works 1"
@@ -1488,7 +1499,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2147,10 +2158,15 @@
     need(depotSnap && Date.now() - depotSnap.at < 30 * 60000, 'the fleet list is not loaded: open a recurring offer once');
     return depotSnap;
   }
+  let fleetCache = null;   // cleared by every change the script makes to a route
   async function readNightFleet(routes) {
     const fleet = [], snap = await freshDepots();
     const info = new Map(snap.vehicles.map(v => [v.num, v]));
     const away = load('away', {}), out = num => outTonight(away[num] || 0, Date.now(), berlinMinutes(new Date()));
+    const key = fleetKey(routes, snap.vehicles), cached = reuseFleet(fleetCache, key, Date.now());
+    // usable is judged afresh: a truck that is out tonight changes without the editor
+    const usable = f => f.clean && nightTruck(info.get(f.num)) && (f.on.length > 0 || !out(f.num));
+    if (cached) return cached.map(f => ({ ...f, on: f.on.slice(), usable: usable(f) }));
     await goTab(/^ROUTES/i, () => panelButton(/^New route$/));
     try {
       await openEditor(null); await scheduleMode();
@@ -2162,7 +2178,7 @@
         for (const t of await editorTrucks()) {             // all of them, so every route's trucks are known
           const u = usage(t.others, routes), v = info.get(t.num);
           // the game's list says what each truck is and carries; the editor lists only trucks that are not reserved
-          fleet.push({ num: t.num, depot, on: u.on, out: !!t.out, reserved: !!(v && v.reserved), cargo: v ? v.cargo : '', unit: v ? v.unit : '', cap: v ? v.cap : null, costKm: v ? v.costKm : 0.9, cond: v ? v.cond : 0,
+          fleet.push({ num: t.num, depot, on: u.on, out: !!t.out, reserved: !!(v && v.reserved), cargo: v ? v.cargo : '', unit: v ? v.unit : '', cap: v ? v.cap : null, costKm: v ? v.costKm : 0.9, cond: v ? v.cond : 0, clean: u.clean,
             usable: u.clean && nightTruck(v) && (u.on.length > 0 || !out(t.num)) });
         }
       }
@@ -2179,6 +2195,7 @@
         }
       } catch (e) { if (!(e instanceof Abort)) throw e; } finally { await closeEditor(); }
     }
+    fleetCache = { key, at: Date.now(), rows: fleet.map(f => ({ ...f, on: f.on.slice() })) };
     return fleet;
   }
   const timetable = (routes, fleet) => routes.map(r => ({ id: r.number, trucks: fleet.filter(f => f.on.includes(r.number)).map(f => f.num), departures: r.departures, lap: r.lap, paused: r.paused }));
@@ -2236,7 +2253,7 @@
       await setDepartures(p.departures);
       await setTicks(p.trucks);
       if (dry) { actions.push('would repair route ' + r.number); return true; }
-      await saveForm(); actions.push('repaired route ' + r.number); log('Night route ' + r.number + ' repaired');
+      await saveForm(); fleetCache = null; actions.push('repaired route ' + r.number); log('Night route ' + r.number + ' repaired');
       return true;
     } finally { await closeEditor(); }
   }
@@ -2247,12 +2264,12 @@
     need(await waitFor(() => rowByNumber(r.number) && !PARSE.pausedRow(rowByNumber(r.number))), 'route ' + r.number + ' did not resume');
     actions.push('resumed route ' + r.number); log('Route ' + r.number + ' resumed');
   }
-  async function deleteRoute(r, dry) {
-    if (dry) return actions.push('would delete ended route ' + r.number);
+  async function deleteRoute(r, dry, why) {
+    if (dry) return actions.push('would delete route ' + r.number);
     await openRoute(r.number);
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete$/), false), 'no Delete button');
     need(await click(() => buttonIn(rowByNumber(r.number), /^Delete route$/)), 'delete not confirmed');
-    await nap(1500); actions.push('deleted ended route ' + r.number); log('Night route ' + r.number + ' removed (contract over)');
+    await nap(1500); fleetCache = null; actions.push('deleted route ' + r.number); log('Night route ' + r.number + ' removed (' + (why || 'contract over') + ')');
   }
 
   // ---- accepting
@@ -2305,6 +2322,9 @@
       for (const c of groups(data.running)) {
         if (!dry && !runNight) break;
         if (byHand(routes.find(x => serves(x, c)))) continue;
+        // one contract, one route: copies book the same trucks and clash (live Dec 19: three routes for one run)
+        const extra = dry ? [] : extraRoutes(routes.filter(x => ours(x) && !x.paused && serves(x, c)), c.units, x => routeCap(x, fleet), covers);
+        if (extra.length) { await deleteRoute(extra[0], dry, 'duplicate'); await freshPage(); }
         const r = routes.find(x => serves(x, c));
         if (!r && !fleet.some(f => f.usable && f.cargo === c.cargo && f.unit === c.unit)) { open.push(c.pair + ': no free ' + c.cargo + ' truck'); continue; }
         const km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km), cap = r ? routeCap(r, fleet) : 15, clash = !!r && ours(r) && r.conflicts > 0;
@@ -2321,6 +2341,8 @@
             if (rep[r.number] && Date.now() - rep[r.number] < 3 * 36e5) { soft.push('route ' + r.number + ': ' + (clash ? 'conflict remains (no spare truck)' : 'not fully covered') + ', not repaired again within 3 h'); continue; }
             if (clash || !covers(r, c.units, lap, cap) || fleet.some(t => (t.reserved || !t.usable) && t.on.includes(r.number)) || night.missed.some(m => m.startsWith(r.number + '@'))) done = await repairRoute(c, r, dry, fleet, others(r.number));
           }
+          // no spare truck at this route's depot, but another depot can move it all: drop it, the next pass builds it there
+          if (!done && r && !dry && ours(r) && depotOrder(c, fleet).some(d => d !== r.depot && bestPlan(c.units, lap, poolFor(c, d, fleet), others(r.number)))) { await deleteRoute(r, dry, 'rebuilt at a depot with free trucks'); await freshPage(); }
           if (done && r && !dry) { const rep = load('repaired', {}); rep[r.number] = Date.now(); save('repaired', rep); }
           if (!done) open.push(c.pair + ': no truck time left');
           else if (!dry) await freshPage();                  // the game's route list is incomplete after a change; the next pass reads and judges it fresh
