@@ -56,3 +56,10 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - `__plaAdvisor.outcomes()`: each recorded action with predicted and before figures, judged 7 days later.
 - Report only. Known limits: costs of routes deleted within the period are missing; depot upkeep is not shared out; a base price is not a market price; one truck that both serves a route and drives contracts counts as the route's.
 - Next (allocator): value per truck hour of each use (contract, sale route, feeder by the sales it enables), from these records over several periods.
+
+## Allocation report (v0.46.0)
+- `__plaAdvisor.allocation()`, report only. Per goods truck: whether it can carry the goods, share of the chain's net (adds up to the chain), at stake (lost if it left; not additive; 0 if the flow does not need it), what contracts would pay (0 when trucks of that model stand idle on average), verdict and confidence.
+- Trucks needed = flow (the smaller of the source's output and the taker's intake, from recipe cycle times) / (load x 3600 / lap). Only for one source.
+- Full output: no working route / too few trucks / next building cannot take more / cleared / unclear.
+- Vehicle time is sampled from the loaded depot snapshot while the Director runs; 'ok' needs 72 h watched and a chain measured for 7 days.
+- Limits: the share counts a truck as working all day; at stake for a supply truck assumes no stock buffer; a truck that leaves a route does not automatically find contract work.
