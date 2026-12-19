@@ -199,7 +199,7 @@ test('pickStop: keeps polling past an unpriced intermediate list until the price
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 48 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' }));
     const buyer = { t: 'Port near Sankt Peter \u20ac7.65for 1 t buys Logs \u00b7 10.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; },
@@ -254,7 +254,7 @@ test('pickStop: a 52-entry unpriced list is waited on for up to 6 s; a priced bu
     let clock = 1e6, clicked = null, rows = 1;
     const unpriced = Array.from({ length: 50 }, (_, i) => ({ t: 'Warehouse near X' + i + ' \u00b7 pickup' })).concat([{ t: 'Sawmill 1' }, { t: 'Sawmill 2' }]);
     const buyer = { t: 'Construction site near Mettmann \u20ac11.76for 1 t of Sand buys Sand \u20ac11.76, Limestone \u20ac5.09 \u00b7 1.9 km' };
-    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
+    const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async () => { clock += 100; }, S: { pollMs: 100 }, log: () => {}, hits429: [], ROUTING: { calmMin: 5, calmWindowMs: 5000, listBurstHoldMs: 10000, listBurstCapMs: 16000 }, PARSE,
       openOptions: async () => {}, stopRows: () => new Array(rows), touch: () => {}, nap: async () => {},
       optionEls: () => (clock - 1e6 >= appearAt ? unpriced.concat([buyer]) : unpriced), txt: o => o.t,
       click: async f => { clicked = f(); rows++; return true; }, waitFor: async f => f() });
@@ -433,4 +433,43 @@ test('v0.34.32 source guards: pickStop uses the burst-aware list end, limits and
   assert.ok(!/Date\.now\(\) - t0 >= 8000 \|\| PARSE\.listDone/.test(ps), 'the fixed 8 s cap is inside listEnd now');
   assert.ok(/listBurstHoldMs: 10000, listBurstCapMs: 16000/.test(src));
   assert.ok(ps.includes('bo = { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs'));
+});
+
+// ---------------------------------------------------------------- v0.34.33: matchDiag, zero or missing prices
+const site2 = (km, prices) => 'Construction site near Mettmann \u20ac26.14for 1 t of Concrete buys ' + Object.keys(prices).map(g => g + ' \u20ac' + prices[g].toFixed(2)).join(', ') + ' \u00b7 ' + km + ' km \u00b7 Nordrhein-Westfalen 105% \u00b7 demand today: Limestone \u25b2 104.51% \u00b7 ';
+test('PARSE.matchDiag: expectation first, every candidate short, tagged, under the journal cut (v0.34.33)', () => {
+  const list = ['toom Baumarkt & Gartencenter \u00b7 pickup', site2(1.5, { Limestone: 5.31, Concrete: 26.14 }), site2(1.6, { Limestone: 5.82, Concrete: 23.72 }), site2(1.7, { Limestone: 5.43, Concrete: 25.58 }), 'Construction site near Velbert \u20ac9.00for 1 t buys Gravel \u00b7 7 km'];
+  const d = PARSE.matchDiag(list, 'Construction site near Mettmann', { km: 1.6, prices: { Limestone: 5.43 } });
+  assert.ok(d.startsWith('Routes: wanted Construction site near Mettmann at 1.6 km, Limestone 5.43; 3 candidates'), d);
+  assert.ok(d.includes('| 1.7 km Limestone 5.43/Concrete 25.58 =') && d.includes('| 1.5 km Limestone 5.31/Concrete 26.14 !=') && d.includes('| 1.6 km Limestone 5.82/Concrete 23.72 !='), d);
+  assert.ok(d.length < 600);
+  const apart = PARSE.matchDiag([site2(1.5, { Sand: 11.04 })], 'Construction site near Mettmann', { km: 2, prices: { Limestone: 5.43 } });
+  assert.ok(apart.endsWith('| 1.5 km Sand 11.04 -'), apart);
+  const many = Array.from({ length: 30 }, (_, i) => site2(1 + i / 10, { Limestone: 5 + i / 100, Concrete: 20 + i / 10 }));
+  const long = PARSE.matchDiag(many, 'Construction site near Mettmann', { km: 1.6, prices: { Limestone: 5.43 } });
+  assert.ok(long.length <= 560 && long.endsWith('| ...') && long.includes('30 candidates'), long.length + long);
+  assert.strictEqual(PARSE.matchDiag([], 'X', { plain: true }), 'Routes: wanted X; 0 candidates');
+  assert.strictEqual(PARSE.matchDiag(null, 'X'), 'Routes: wanted X; 0 candidates');
+});
+test('PARSE.priceIssue and PARSE.keepPrice: a missing or zero price is never EUR 0.00 (v0.34.33)', () => {
+  assert.strictEqual(PARSE.priceIssue({ Gravel: 13.6, Limestone: 5.24 }, 'Gravel'), null);
+  assert.strictEqual(PARSE.priceIssue({ Limestone: 5.24 }, 'Gravel'), 'no price for Gravel (row showed Limestone)');
+  assert.strictEqual(PARSE.priceIssue({}, 'Gravel'), 'no price for Gravel (row showed nothing)');
+  assert.strictEqual(PARSE.priceIssue({ Gravel: 0 }, 'Gravel'), 'no price for Gravel (row showed Gravel)');
+  assert.strictEqual(PARSE.priceIssue(undefined, 'Gravel'), 'no price for Gravel (row showed nothing)');
+  assert.strictEqual(PARSE.priceIssue({ Gravel: NaN }, 'Gravel'), 'no price for Gravel (row showed Gravel)');
+  assert.strictEqual(PARSE.keepPrice({ Gravel: 13.6 }, 'Gravel', 13.6), '13.60');
+  assert.strictEqual(PARSE.keepPrice({ Limestone: 5.24 }, 'Gravel', 0), '?', 'Route 37 at 10:23 printed 0.00');
+  assert.strictEqual(PARSE.keepPrice({ Limestone: 5.24 }, 'Gravel', 4.2), '4.20 (mix, no own price)');
+  assert.strictEqual(PARSE.keepPrice({ Gravel: 0 }, 'Gravel', NaN), '?');
+});
+test('v0.34.33 source guards: zero prices dropped, reopen and memory follow the carried good, keep line and pickStop use the new helpers', () => {
+  const fix = src.slice(src.indexOf('async function fixRoute(job, dry) {'), src.indexOf('async function fixLoop'));
+  assert.ok(fix.includes('if (!(prices[g] > 0)) delete prices[g]'), 'a price of 0 is no price');
+  assert.ok(fix.includes('if (PARSE.priceIssue(prices, goods[0].good)) {   // v0.34.33'), 'reopen when the carried good has no price');
+  assert.ok(fix.includes("if (!PARSE.priceIssue(prices, goods[0].good)) { seenPrices[key] = { t: Date.now(), prices }; save('seenPrices', seenPrices); }"), 'memory written only by a complete read');
+  assert.ok(!fix.includes('need(Object.keys(prices).length'), 'no going on with a partial read');
+  assert.ok(fix.includes('need(!PARSE.priceIssue(prices, goods[0].good)'));
+  assert.ok(fix.includes('PARSE.keepPrice(current.prices, goods[0].good, mixPrice(current.prices, goods))') && !fix.includes('PARSE.eur(current.prices[goods[0].good] !== undefined'));
+  assert.ok(cut('async function pickStop(match, what, expect) {').includes('if (!found) log(PARSE.matchDiag(optionEls().map(txt), what, expect));'));
 });
