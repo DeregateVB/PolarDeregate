@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.1
+- Recurring: stops are picked with the routes picker (waits for the whole list, logs its content on a miss). First live Director run: all 9 recurring contracts failed with "stop not offered".
+- Director: looks every 5 s also while a long step runs.
+
 ## 0.37.0
 - New `director` button: turns the four fixers on and starts each one at once when `observe()` finds its kind of problem, instead of waiting for its timer; logs solved problems and those no fixer can handle yet (today: recipe switches, wrong-rig swaps).
 - The script now starts at `document-start`, so the depot and route answers the page loads only at start are seen.

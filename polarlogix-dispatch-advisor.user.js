@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.37.0
+// @version      0.37.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.37.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.37.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1984,13 +1984,12 @@
       return m ? { id: input.value, model: m[1], num: +m[2], others: m[3].replace(/·?\s*Out on a job/i, '').trim(), out: /Out on a job/i.test(m[3]), checked: input.checked } : null;
     }).filter(Boolean);
   }
+  // v0.37.1: one stop picker for both editors (waits for the whole list, and logs what it held when the stop is missing)
   async function addStop(name, kind) {
-    need(await click(() => inForm(/^Add a stop$/)), 'no Add a stop');
-    const opts = () => [...document.querySelectorAll('[role=option]')].filter(o => o.textContent.replace(/\s+/g, ' ').trim() === name + ' · ' + kind);
-    need(await waitFor(() => opts().length, 8000), 'stop not offered: ' + name);
-    need(opts().length === 1, 'two sites are called ' + name + ' - set this route by hand');
-    need(await click(() => opts()[0]), 'cannot add stop');
-    await nap(900);
+    const label = name + ' · ' + kind, is = t => t.replace(/\s+/g, ' ').trim() === label;
+    await openOptions();
+    need(optionEls().filter(o => is(txt(o))).length < 2, 'two sites are called ' + name + ' - set this route by hand');
+    await pickStop(is, label);
   }
   async function setDepartures(times) {
     for (let i = 0; i < 40 && inForm(/^Remove departure/); i++) { inForm(/^Remove departure/).click(); await nap(250); }
@@ -3736,6 +3735,8 @@
   movable(box, 'boxPos');
   movable(win, 'advicePos');
   // two tabs running at once would accept and send everything twice
+  // the loop is busy for minutes in a long step; looking costs nothing, so the Director looks on its own timer
+  setInterval(() => { if (runDirector && !otherTab) { directorTick(); render(); } }, 5000);
   if (navigator.locks) navigator.locks.request('plaAdvisor2', loop); else loop();
   };
   if (document.readyState !== 'loading') runtime();
