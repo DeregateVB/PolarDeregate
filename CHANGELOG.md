@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.5
+- Bus: a line's interval now follows its buses and lap time (`PLAN.busInterval`, lap read from the line editor) instead of starting at 15 min and moving one step a day. Before, 12 buses on a 26 min lap left 10 standing. New lines get it at once, and also when the statistics cannot be read.
+- `tune()`: profit only slows a line down (losing: half as often, paused when it still loses at 60 min). Time-band lines are not touched.
+- Tests: lapMinutes, busInterval, tune.
+
 ## 0.35.4
 - Bus: a bus serves one line only. `busPass` notes the buses ticked on each line while it reads the line editors, and `tickBuses` (pure `PLAN.busPicks` / `busTaken`) never ticks a bus that another line has, neither on a new line nor on an existing one. Before, a single kept line ticked every box and the game refused the save ("A bus runs another line").
 - Seen live (Dec 19, read only, editors cancelled): the buses another line has on the same depot show unticked and enabled (lines 9 and 10 share bus depot 3), so ticking every box would take them. Tests: busPicks, busTaken, source guard.

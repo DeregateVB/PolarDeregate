@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.4
+// @version      0.35.5
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.5'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -331,11 +331,11 @@
   }
   // ---------------- bus lines (pure, unit-tested). Every line runs "Every N minutes", both ways; new ones are named PLA.
   const BUS = {
-    name: 'PLA', from: '06:00', to: '22:00', intervals: [5, 10, 15, 20, 30, 60], start: 15,
+    name: 'PLA', from: '06:00', to: '22:00', slowest: 60, start: 15,               // start: only until the lap time is read
     everyMin: 30,                        // how often the line is looked at
     maxStops: 20,                        // the game takes at most 20 stops on a line (21: no lap time, save refused)
     joinKm: 2.5,                         // a stop on no line joins the nearest line if one of its stops is this close (km)
-    lossHours: 3, dayHours: 16,          // service hours before reacting to a loss / before comparing two intervals
+    lossHours: 3, dayHours: 16,          // service hours before reacting to a loss / before judging new stops
     upkeep: { depot: 70, stop: 20, bus: 35 },   // EUR a day
   };
   // one line in the Routes tab: "PLA / Line 1 / A – B / Edit ..."
@@ -367,23 +367,28 @@
     for (let i = 0; i < Math.floor(minutes); i++) { const m = (m0 + i) % 1440; if (m >= a && m < b) n++; }
     return n;
   }
-  // Which interval next? trial = { interval, profit, prevRate, dir } from when this interval was set;
-  // hours and gained = service hours and line profit since then. Slower (longer interval) is +1.
-  function tune(trial, hours, gained) {
-    // new stops draw few riders until their satisfaction has settled: a full day before judging the interval
-    if (hours < (trial.fresh ? BUS.dayHours : BUS.lossHours)) return { action: 'wait' };
-    const rate = gained / hours, i = Math.max(0, BUS.intervals.indexOf(trial.interval));
-    const to = (j, dir) => {
-      const k = Math.min(BUS.intervals.length - 1, Math.max(0, j));
-      return k === i ? { action: 'keep', rate, dir } : { action: 'change', interval: BUS.intervals[k], rate, dir };
-    };
+  // "A lap takes about 1 h 8 min 59 s." in the line editor, in minutes
+  PARSE.lapMinutes = text => { const m = String(text || '').match(/A lap takes about ([^.]+)/); return m ? dur(m[1]) : null; };
+  // v0.35.5: the interval follows the fleet (Dec 19: every line ran every 15 min, so 12 buses on a 26 min lap stood idle).
+  // Of the two whole minutes around lap / buses, the one with the shorter real gap: a bus back late waits for the next departure.
+  function busInterval(lapMin, buses) {
+    if (!(lapMin > 0) || !(buses > 0)) return null;
+    const gap = m => Math.max(m, Math.ceil(lapMin / m) * m / buses);
+    const low = Math.max(1, Math.floor(lapMin / buses)), high = Math.max(1, Math.ceil(lapMin / buses));
+    return Math.min(BUS.slowest, gap(low) < gap(high) ? low : high);
+  }
+  // trial = { interval, profit, fresh, slowed } from when this interval was set; hours and gained = service hours and line
+  // profit since then; fleet = busInterval(). A line that loses money runs half as often, and is paused when it still
+  // loses at the slowest; it stays slowed until its stops or buses change.
+  function tune(trial, hours, gained, fleet) {
+    // new stops draw few riders until their satisfaction has settled: a full day before judging their profit
+    const early = hours < (trial.fresh ? BUS.dayHours : BUS.lossHours), rate = early ? undefined : gained / hours;
     if (rate < 0) {
-      if (i < BUS.intervals.length - 1) return to(i + 1, 1);
-      return hours >= BUS.dayHours ? { action: 'pause', rate } : { action: 'wait', rate };
+      if (trial.interval < BUS.slowest) return { action: 'change', interval: Math.min(BUS.slowest, trial.interval * 2), rate, slowed: true };
+      return { action: hours >= BUS.dayHours ? 'pause' : 'wait', rate };
     }
-    if (hours < BUS.dayHours) return { action: 'wait', rate };
-    const dir = trial.prevRate === null || trial.prevRate === undefined ? -1 : rate > trial.prevRate ? trial.dir : -trial.dir;
-    return to(i + dir, dir);
+    if (fleet && !trial.slowed && trial.interval !== fleet) return { action: 'change', interval: fleet, rate };
+    return { action: !early && hours >= BUS.dayHours ? 'keep' : 'wait', rate };
   }
 
   // Which lines run, with which stops. list = [{ number, name, paused, stops }] as read from the line editors,
@@ -1331,7 +1336,7 @@
     return out;
   };
   const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
-  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -2318,6 +2323,7 @@
     }
     return moved;
   }
+  const fleetInterval = () => busInterval(PARSE.lapMinutes(lineForm().innerText), tickedBuses().length);
   async function setInterval_(minutes) {
     const r = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
     need(r, 'line editor changed: no "Every N minutes"');
@@ -2360,7 +2366,8 @@
     await tickRoundTrip();
     await setInterval_(interval);
     await tickBuses(true, busTaken(held, 'new'));
-    const buses = tickedBuses();
+    const buses = tickedBuses(), fleet = fleetInterval();
+    if (fleet && fleet !== interval) await setInterval_(fleet);
     if (dry) { held.set('new', buses); return closeLine(); }
     const before = lineRows().length;
     await submitLine();
@@ -2433,28 +2440,30 @@
       done.push(...changes.map(c => tag + c));
       return { note: tag + 'time bands · total EUR ' + stats.profit.toFixed(0) + (stats.satisfaction === undefined ? '' : ' · satisfaction ' + stats.satisfaction), rate: null };
     }
-    if (stats.unreadable) {   // no profit figure: never tune the interval or pause on a guess
+    const ticked = await tickBuses(only, busTaken(held, line.number));
+    held.set(line.number, tickedBuses());
+    if (ticked) changes.push('tick ' + ticked + ' bus(es)');
+    const fleet = fleetInterval();
+    const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
+    const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
+    if (stats.unreadable) {   // no profit figure: the interval still follows the fleet, but nothing is slowed or paused on a guess
+      if (fleet && fleet !== current) { changes.push('timetable every ' + fleet + ' min'); await setInterval_(fleet); }
       if (!dry && changes.length) await submitLine(); else await closeLine();
       done.push(...changes.map(c => tag + c));
       return { note: tag + 'statistics not available' + (changes.length ? ' · ' + changes.join(', ') : ''), rate: null };
     }
-    const mode = [...lineForm().querySelectorAll('input[type=radio]')].find(i => /^Every N minutes/.test(labelOf(i)));
-    const current = mode && mode.checked ? +((lineForm().querySelector('input[type=number]') || {}).value || 0) : 0;
     const now = Date.now();
     // a changed line starts a new comparison: what it earned before says nothing about the new one
-    if (!t || t.paused || t.interval !== current || changes.length) t = { interval: current || BUS.start, at: now, profit: stats.profit, prevRate: null, dir: -1, fresh: added > 0 };
+    if (!t || t.paused || t.interval !== current || changes.length) t = { interval: current || fleet || BUS.start, at: now, profit: stats.profit, fresh: added > 0 };
     const hours = serviceMinutes(berlinMinutes(new Date(t.at)), (now - t.at) / 60000) / 60;
-    const next = tune(t, hours, stats.profit - t.profit);
+    const next = tune(t, hours, stats.profit - t.profit, fleet);
     const rate = next.rate !== undefined ? next.rate : hours >= BUS.lossHours ? (stats.profit - t.profit) / hours : null;
     const interval = next.action === 'change' ? next.interval : t.interval;
     if (!current) changes.push('timetable every ' + interval + ' min');
-    else if (next.action === 'change') changes.push('interval ' + current + ' -> ' + interval + ' min (EUR ' + next.rate.toFixed(0) + '/h)');
+    else if (next.action === 'change') changes.push('interval ' + current + ' -> ' + interval + ' min' + (next.rate === undefined ? '' : ' (EUR ' + next.rate.toFixed(0) + '/h)'));
     if (!current || next.action === 'change') await setInterval_(interval);
-    const ticked = await tickBuses(only, busTaken(held, line.number));
-    held.set(line.number, tickedBuses());
-    if (ticked) changes.push('tick ' + ticked + ' bus(es)');
-    if (next.action === 'change') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
-    else if (next.action === 'keep') t = { interval, at: now, profit: stats.profit, prevRate: next.rate, dir: next.dir };
+    if (next.action === 'change') t = { interval, at: now, profit: stats.profit, slowed: !!next.slowed };
+    else if (next.action === 'keep') t = { interval, at: now, profit: stats.profit, slowed: !!t.slowed };
     if (!dry && changes.length) await submitLine();
     else await closeLine();
     if (next.action === 'pause' && !dry) { await pauseLine(line.number); t.paused = true; changes.push('paused: it loses money even every ' + interval + ' min'); }
@@ -2498,7 +2507,7 @@
           try { await createLine(todo.create, BUS.start, dry, d, held); break; }
           catch (e) { if (d === 0 || !/runs another line|no bus can be picked/.test(e.message)) throw e; log('Bus: depot ' + (d + 1) + ' has no free bus, trying depot ' + d); await closeLine(); }
         }
-        done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, every ' + BUS.start + ' min');
+        done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, interval by its buses and lap time');
       }
       const results = [];
       for (const line of todo.keep) log('Bus: checking line ' + line.number), results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done, held));

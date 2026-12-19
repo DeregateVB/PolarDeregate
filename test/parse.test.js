@@ -238,15 +238,31 @@ test('idle vehicles are counted by what they carry; buses are not', () => {
 });
 
 
-test('bus interval tuning', () => {
-  const t = (interval, prevRate = null, dir = -1) => ({ interval, prevRate, dir });
-  assert.strictEqual(PLAN.tune(t(15), 2, -50).action, 'wait');
-  assert.strictEqual(PLAN.tune(t(15), 3, -30).interval, 20);           // losing: less often
-  assert.strictEqual(PLAN.tune(t(60), 16, -30).action, 'pause');       // losing even at the slowest
-  assert.strictEqual(PLAN.tune(t(15), 8, 80).action, 'wait');          // earning: needs a full day
-  assert.strictEqual(PLAN.tune(t(15), 16, 160).interval, 10);          // first full day: try more often
-  assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 80).interval, 15);   // that was worse: go back
-  assert.strictEqual(PLAN.tune(t(10, 10, -1), 16, 320).interval, 5);   // better: carry on
+test('bus interval: follows the fleet and the lap time (0.35.5)', () => {
+  assert.strictEqual(PARSE.lapMinutes('A lap takes about 26 min 12 s.'), 26.2);
+  assert.ok(Math.abs(PARSE.lapMinutes('x\nA lap takes about 1 h 8 min 59 s.\nSave line') - 68.983) < 0.01);
+  assert.strictEqual(PARSE.lapMinutes('Save line'), null);
+  assert.strictEqual(PLAN.busInterval(26.2, 12), 2);    // every 3 would leave 3 buses idle
+  assert.strictEqual(PLAN.busInterval(68.98, 12), 5);
+  assert.strictEqual(PLAN.busInterval(54.05, 5), 11);
+  assert.strictEqual(PLAN.busInterval(33.63, 2), 17);
+  assert.strictEqual(PLAN.busInterval(10, 20), 1);
+  assert.strictEqual(PLAN.busInterval(200, 1), 60);
+  assert.strictEqual(PLAN.busInterval(null, 5), null);
+  assert.strictEqual(PLAN.busInterval(30, 0), null);
+});
+
+test('bus tuning: fleet interval, slower only on a loss', () => {
+  const t = (interval, extra) => Object.assign({ interval }, extra);
+  assert.deepStrictEqual(PLAN.tune(t(15), 0, 0, 2), { action: 'change', interval: 2, rate: undefined });
+  assert.strictEqual(PLAN.tune(t(2), 2, -50, 2).action, 'wait');
+  assert.strictEqual(PLAN.tune(t(2), 8, 80, 2).action, 'wait');
+  assert.strictEqual(PLAN.tune(t(2), 16, 160, 2).action, 'keep');
+  const slow = PLAN.tune(t(15), 3, -30, 15);
+  assert.deepStrictEqual([slow.action, slow.interval, slow.slowed], ['change', 30, true]);
+  assert.strictEqual(PLAN.tune(t(30, { slowed: true }), 16, 80, 15).action, 'keep', 'a slowed line stays slowed');
+  assert.strictEqual(PLAN.tune(t(60), 16, -30, 15).action, 'pause');
+  assert.strictEqual(PLAN.tune(t(15), 16, 160, null).action, 'keep', 'lap not readable: leave it');
 });
 
 test('bus stop names and satisfaction', () => {
@@ -749,11 +765,11 @@ test('a standstill is reported only after 10 minutes without the loop', () => {
   assert.strictEqual(PLAN.awayMinutes(t - 577 * 60000, t), 577);
 });
 
-test('a line with new stops keeps its interval for a full service day', () => {
-  const fresh = { interval: 20, profit: 0, prevRate: null, dir: -1, fresh: true };
-  assert.strictEqual(PLAN.tune(fresh, 4, -100).action, 'wait');
-  assert.strictEqual(PLAN.tune(fresh, 16, -100).action, 'change');
-  assert.strictEqual(PLAN.tune(Object.assign({}, fresh, { fresh: false }), 4, -100).action, 'change');
+test('a line with new stops is not judged on profit for a full service day', () => {
+  const fresh = { interval: 20, profit: 0, fresh: true };
+  assert.strictEqual(PLAN.tune(fresh, 4, -100, 20).action, 'wait');
+  assert.strictEqual(PLAN.tune(fresh, 16, -100, 20).action, 'change');
+  assert.strictEqual(PLAN.tune(Object.assign({}, fresh, { fresh: false }), 4, -100, 20).action, 'change');
 });
 
 
