@@ -534,5 +534,5 @@ test('goods routes try ROUTING.depotFirst first, the others in their own order (
   assert.deepStrictEqual([...vm.runInContext('goodsDepots([1,2,3,4,5,6,7])', ctx)], [4, 6, 1, 2, 3, 5, 7]);
   assert.deepStrictEqual([...vm.runInContext('goodsDepots([6,1,4])', ctx)], [4, 6, 1]);
   assert.deepStrictEqual([...vm.runInContext('goodsDepots([1,2])', ctx)], [1, 2]);
-  assert.match(src, /const depots = goodsDepots\(\[\.\.\.text\.matchAll/);
+  assert.match(src, /rankDepots\([^\n]*\.matchAll\(\/\^Depot[^\n]*goodsDepots\);/);   // v0.35.3: the snapshot ranks first, goodsDepots is the fallback
 });

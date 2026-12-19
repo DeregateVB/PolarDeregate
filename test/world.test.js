@@ -232,3 +232,14 @@ test('planSwaps: #100 and #101 (synthetic: no trailer / box trailer on tipper ro
   const none = PLAN.planSwaps({ depots: [d(4, [])] }, { routes: [{ number: 70, depot: 4, vehicles: [] }] }, [{ route: 70, vehicle: 100, need: 'tipper', sig: 'x', problem: 'no_trailer' }]);
   assert.deepStrictEqual([none[0].in, none[0].why.startsWith('no idle tipper rig')], [null, true]);
 });
+
+test('rankDepots: idle rigs, then free slots, then trailer room, then the old order; no snapshot keeps the old order', () => {
+  const v = (num, tractor, trailer, extra) => Object.assign({ num, tractor, trailer: trailer ? { num: 1 } : null, onJob: false, reserved: false, inService: false }, extra);
+  const dep = (number, vehicles, free, room, extra) => Object.assign({ number, mode: 'freight', vehicles, free, trailerRoom: room, construction: null }, extra);
+  const data = { depots: [dep(1, [v(1, false)], 5, 2), dep(4, [v(4, true, true), v(5, true, true)], 1, 0), dep(6, [v(6, true, true), v(7, true, true, { onJob: true })], 3, 4), dep(7, [], 9, 9, { construction: { toLevel: 2 } }), dep(9, [v(9, true)], 0, 0, { mode: 'passenger' })] };
+  const old = n => [...n].sort((a, b) => ([4, 6].includes(b) - [4, 6].includes(a)));
+  assert.deepStrictEqual(PLAN.rankDepots(data, [1, 4, 6, 7, 8], old), [4, 1, 6, 7, 8]);   // 4 (2 idle), then 1 and 6 (1 idle each: 1 has more free slots), 7 under construction and 8 unknown last
+  assert.deepStrictEqual(PLAN.rankDepots(null, [1, 4, 6], old), [4, 6, 1]);
+  assert.deepStrictEqual(PLAN.rankDepots({ depots: [] }, [1, 4], old), [4, 1]);
+  assert.ok(src.includes('rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000'), 'only a fresh snapshot is used');
+});

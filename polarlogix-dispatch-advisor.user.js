@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.35.2
+// @version      0.35.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.35.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.35.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -786,6 +786,16 @@
   const trailerOption = (texts, size) => texts.findIndex(t => { const m = String(t).replace(/\s+/g, ' ').match(/^Trailer #\d+ · (\d+) t\b/); return m && +m[1] === size; });
   // v0.34.39: depots to try for a new goods route: those holding the bought rigs (ROUTING.depotFirst) first, the others after them in their own order. fixLoop/fixRoute still skip a depot with no free hauler of the chain's rig.
   const goodsDepots = depots => [...depots].sort((a, b) => (ROUTING.depotFirst.includes(b) - ROUTING.depotFirst.includes(a)) || (ROUTING.depotFirst.includes(a) && ROUTING.depotFirst.includes(b) ? ROUTING.depotFirst.indexOf(a) - ROUTING.depotFirst.indexOf(b) : 0));
+  // v0.35.3 (pure, unit-tested): rank the freight depots a goods route may use by what the snapshot says: idle rigs (tractor or box truck, not on a job, not reserved) first, then free slots, then free trailer room, then the old order (goodsDepots). Depots under construction or not in the list are left out; with no usable snapshot the old order is returned unchanged.
+  const rankDepots = (depotsData, numbers, fallback) => {
+    const old = fallback(numbers), d = depotsData && depotsData.depots;
+    if (!Array.isArray(d)) return old;
+    const info = {};
+    for (const x of d) if (x.mode === 'freight' && !x.construction) info[x.number] = { idle: x.vehicles.filter(v => !v.onJob && !v.reserved && !v.inService && (v.tractor ? v.trailer : true)).length, free: x.free, room: x.trailerRoom };
+    const ok = old.filter(n => info[n]);
+    if (!ok.length) return old;
+    return ok.sort((a, b) => info[b].idle - info[a].idle || info[b].free - info[a].free || info[b].room - info[a].room || old.indexOf(a) - old.indexOf(b)).concat(old.filter(n => !info[n]));
+  };
   const pickDepot = (depots, rig) => depots.filter(d => d.parks.includes(rig.parks) && d.free >= 1 && (!rig.trailer || d.trailers >= 1)).sort((a, b) => b.free - a.free || a.n - b.n)[0] || null;
 
   // ---------------- advisor (pure, unit-tested): where should the money go next? Spending money stays a recommendation.
@@ -1311,7 +1321,7 @@
     return out;
   };
   const rigLines = list => list.length ? list.map(w => 'Route ' + w.route + ' / vehicle #' + w.vehicle + ': ' + (w.problem === 'not_in_depots' ? 'not found in the depot data (stale snapshot?)' : w.problem === 'no_trailer' ? w.sig + ' cannot be dispatched, route needs a ' + w.need + ' rig' : w.sig + ' cannot haul what this route needs (' + w.need + ' rig)')) : ['No wrong rigs on goods routes in the snapshot'];
-  const PLAN = { planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -3181,7 +3191,7 @@
       const routes = (await readRoutes()).filter(r => r && !ours(r));
       await buildingsList();
       const text = panel().innerText, made = PARSE.production(text), names = made.map(b => b.name);
-      const depots = goodsDepots([...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]));
+      const snap = world.depots, depots = rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000 ? snap.data : null, [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), goodsDepots);   // v0.35.3: the snapshot orders the depots when it is fresh, else the old fixed order
       const buildings = [];
       for (const b of made) {
         if (/^Warehouse\b/.test(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)

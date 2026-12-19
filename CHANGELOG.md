@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.3
+- `PLAN.rankDepots(depotsData, numbers, fallback)` (pure) orders the freight depots for a goods route from the snapshot: idle rigs first, then free slots, then free trailer room, then the old order. `routesPass` uses it when the page's `/api/depots` answer is fresher than 10 minutes; otherwise it keeps the old `goodsDepots` order (`ROUTING.depotFirst` stays as that fallback, unchanged). Depots under construction are ranked after the others.
+- Not in this slice (needs the real wording of the game's refusals): failure classes and next-depot retry on a refused save. First read the refusal texts from the journal, then classify.
+- Tests: ranking by idle rigs, slots, trailer room, construction, missing or stale snapshot, source guard. `forbidden()` and `allowedBuy()` unchanged.
+
 ## 0.35.2
 - Rig signature and wrong-rig detection (slice 3 of the Director plan, docs/director.md). A rig is tractor + coupled trailer, so `PLAN.rigSig(vehicle)` names both game model ids (e.g. `norrig_zugpferd + norrig_kippauflieger`) and the rig kind (tipper, box, heavy; null when the model is not known). `PLAN.routeNeed(route)` gives the kind of rig a goods route needs from the goods it collects (`rigOf`). `PLAN.wrongRigs(depots, routes)` lists every vehicle on a freight goods route that cannot haul its goods: a tractor with no trailer (cannot be dispatched), a rig of another kind, or a vehicle missing from the depot data.
 - `PARSE.world('routes')` now also returns `goods` per route (the goods ids of its collect stops). `__plaAdvisor.rigs()` shows the problems and readable lines from the snapshot: read only, no request, no click, no purchase, no route change. Unknown models are never reported as wrong.
