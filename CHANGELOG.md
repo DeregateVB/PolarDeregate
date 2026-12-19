@@ -3,7 +3,7 @@
 ## 0.37.0
 - New `director` button: turns the four fixers on and starts each one at once when `observe()` finds its kind of problem, instead of waiting for its timer; logs solved problems and those no fixer can handle yet (today: recipe switches, wrong-rig swaps).
 - The script now starts at `document-start`, so the depot and route answers the page loads only at start are seen.
-- Not yet run in the live game.
+- Seen live (Dec 19): started while the game page was still loading, buttons off: panel shows the director button, depots and routes are seen. The Director itself has not been run yet.
 
 ## 0.36.0
 - Director, first planner step (observe mode): `__plaAdvisor.observe()` returns what it would do and why, from the passive snapshot. No request, click, purchase or new button. No cost ledger or payback yet.
