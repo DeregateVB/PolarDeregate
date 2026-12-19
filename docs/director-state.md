@@ -15,7 +15,8 @@ Updated Dec 19 2026. Keep it short: status, standing decisions, next slice. Deta
 | v0.36.0 planner, observe mode (`__plaAdvisor.observe()`) | done, on main | see git log |
 | v0.37.0 Director loop + `director` button (start fixers on findings, timeline wake) | done, on main; loads live, Director not yet run | see git log |
 | Director run live Dec 19 18:11-18:36 (built-in browser, `tools/keep-running.js`): v0.37.1-3 fixed recurring; 8 of 9 night routes made | done | see git log |
-| next: fixers for what it reports stuck (recipe switch, wrong-rig swap, routes for new buildings), then ledger/payback | next | - |
+| v0.38.0 recipe switching + 429 flood brake | done, local, not pushed, not run live | see git log |
+| next: 429 source (Advisor/routes open every building page back to back: plan from the snapshot, open only buildings that need a change); then wrong-rig swap, milk rig | next | - |
 
 Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `git am` rewrote them; content is the same. Base: `main` = 14bb62a (v0.34.39).
 
@@ -26,6 +27,7 @@ Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `gi
 - Work style: English only; one lead agent, at most one subagent (off by default); small tested slices; durable knowledge goes into repo docs, not chat. Do not edit `docs/roadmap.md` / `docs/game-knowledge.md` for Director work.
 
 ## Open
+- Live health Dec 19 18:44 (v0.37.3): 429 answers 208 of 972 requests in 5 min, 0 in the last minute; 817 in the hour. v0.38.0 needs a push before the live Director can load it.
 - Routes 70 and 73: what is wrong is not documented. Need `__plaAdvisor.rigs()` output from the user's browser (read only).
 - Saved Dec 19: `docs/START-HERE.md` (historical project handoff, stale versions) and `docs/director-proposal-2026-12-19.md` (the full architecture proposal). The other six Project documents (spree how-to, building review, top-player research, knowledge base, production hubs, playbook) are either already in the repo (`docs/playbook-big-tasks.md`, `docs/locations.md`) or not needed yet; the export file stays with the user.
 - Seeing the game live: the user's PC `DESKTOP-9V3FHBH`, folder `ClaudeCode`, is in the Remote Control list but reported `not_available` for cloud sessions (cause unknown: app version, hidden folder, or cloud commands not allowed). Retry `list_computer_folders` after the user updates the app or picks a normal folder.

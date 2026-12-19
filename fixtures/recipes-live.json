@@ -1,0 +1,392 @@
+{
+ "note": "Dec 19 2026 18:40, live buildings and recipes, trimmed",
+ "types": [
+  {
+   "type": "quarry",
+   "recipes": [
+    {
+     "id": "gravel",
+     "inputs": [],
+     "outputs": [
+      {
+       "good": "gravel",
+       "units": 10
+      }
+     ],
+     "cycleSec": 1200
+    },
+    {
+     "id": "aggregate",
+     "inputs": [],
+     "outputs": [
+      {
+       "good": "gravel",
+       "units": 6
+      },
+      {
+       "good": "sand",
+       "units": 4
+      }
+     ],
+     "cycleSec": 1500
+    },
+    {
+     "id": "limestone",
+     "inputs": [],
+     "outputs": [
+      {
+       "good": "limestone",
+       "units": 10
+      }
+     ],
+     "cycleSec": 1200
+    }
+   ]
+  },
+  {
+   "type": "concrete_plant",
+   "recipes": [
+    {
+     "id": "concrete",
+     "inputs": [
+      {
+       "good": "gravel",
+       "units": 6
+      },
+      {
+       "good": "sand",
+       "units": 4
+      }
+     ],
+     "outputs": [
+      {
+       "good": "concrete",
+       "units": 10
+      }
+     ],
+     "cycleSec": 1500
+    }
+   ]
+  },
+  {
+   "type": "farm",
+   "recipes": [
+    {
+     "id": "grain",
+     "inputs": [],
+     "outputs": [
+      {
+       "good": "grain",
+       "units": 20
+      }
+     ],
+     "cycleSec": 1800
+    },
+    {
+     "id": "milk",
+     "inputs": [],
+     "outputs": [
+      {
+       "good": "milk",
+       "units": 15
+      }
+     ],
+     "cycleSec": 1500
+    }
+   ]
+  },
+  {
+   "type": "dairy",
+   "recipes": [
+    {
+     "id": "dairy_products",
+     "inputs": [
+      {
+       "good": "milk",
+       "units": 10
+      }
+     ],
+     "outputs": [
+      {
+       "good": "dairy_products",
+       "units": 8
+      }
+     ],
+     "cycleSec": 1500
+    }
+   ]
+  },
+  {
+   "type": "cement_works",
+   "recipes": [
+    {
+     "id": "cement",
+     "inputs": [
+      {
+       "good": "limestone",
+       "units": 10
+      }
+     ],
+     "outputs": [
+      {
+       "good": "cement",
+       "units": 8
+      }
+     ],
+     "cycleSec": 1500
+    }
+   ]
+  }
+ ],
+ "buildings": [
+  {
+   "key": "quarry 1",
+   "type": "quarry",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "aggregate",
+    "inputs": [],
+    "outputs": [
+     {
+      "good": "gravel",
+      "units": 6
+     },
+     {
+      "good": "sand",
+      "units": 4
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": [
+    {
+     "good": "gravel",
+     "amount": 24
+    }
+   ]
+  },
+  {
+   "key": "quarry 2",
+   "type": "quarry",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "aggregate",
+    "inputs": [],
+    "outputs": [
+     {
+      "good": "gravel",
+      "units": 6
+     },
+     {
+      "good": "sand",
+      "units": 4
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": [
+    {
+     "good": "gravel",
+     "amount": 263
+    }
+   ]
+  },
+  {
+   "key": "quarry 3",
+   "type": "quarry",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "limestone",
+    "inputs": [],
+    "outputs": [
+     {
+      "good": "limestone",
+      "units": 10
+     }
+    ],
+    "cycleSec": 1200
+   },
+   "stock": []
+  },
+  {
+   "key": "quarry 4",
+   "type": "quarry",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "gravel",
+    "inputs": [],
+    "outputs": [
+     {
+      "good": "gravel",
+      "units": 10
+     }
+    ],
+    "cycleSec": 1200
+   },
+   "stock": []
+  },
+  {
+   "key": "concrete_plant 1",
+   "type": "concrete_plant",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "concrete",
+    "inputs": [
+     {
+      "good": "gravel",
+      "units": 6
+     },
+     {
+      "good": "sand",
+      "units": 4
+     }
+    ],
+    "outputs": [
+     {
+      "good": "concrete",
+      "units": 10
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": []
+  },
+  {
+   "key": "concrete_plant 2",
+   "type": "concrete_plant",
+   "state": "stalled",
+   "stall": {
+    "reason": "missing_inputs",
+    "good": "sand"
+   },
+   "recipe": {
+    "id": "concrete",
+    "inputs": [
+     {
+      "good": "gravel",
+      "units": 6
+     },
+     {
+      "good": "sand",
+      "units": 4
+     }
+    ],
+    "outputs": [
+     {
+      "good": "concrete",
+      "units": 10
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": []
+  },
+  {
+   "key": "concrete_plant 3",
+   "type": "concrete_plant",
+   "state": "stalled",
+   "stall": {
+    "reason": "missing_inputs",
+    "good": "sand"
+   },
+   "recipe": {
+    "id": "concrete",
+    "inputs": [
+     {
+      "good": "gravel",
+      "units": 6
+     },
+     {
+      "good": "sand",
+      "units": 4
+     }
+    ],
+    "outputs": [
+     {
+      "good": "concrete",
+      "units": 10
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": []
+  },
+  {
+   "key": "farm 1",
+   "type": "farm",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "grain",
+    "inputs": [],
+    "outputs": [
+     {
+      "good": "grain",
+      "units": 20
+     }
+    ],
+    "cycleSec": 1800
+   },
+   "stock": [
+    {
+     "good": "grain",
+     "amount": 447
+    }
+   ]
+  },
+  {
+   "key": "dairy 1",
+   "type": "dairy",
+   "state": "stalled",
+   "stall": {
+    "reason": "missing_inputs",
+    "good": "milk"
+   },
+   "recipe": {
+    "id": "dairy_products",
+    "inputs": [
+     {
+      "good": "milk",
+      "units": 10
+     }
+    ],
+    "outputs": [
+     {
+      "good": "dairy_products",
+      "units": 8
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": []
+  },
+  {
+   "key": "cement_works 1",
+   "type": "cement_works",
+   "state": "running",
+   "stall": null,
+   "recipe": {
+    "id": "cement",
+    "inputs": [
+     {
+      "good": "limestone",
+      "units": 10
+     }
+    ],
+    "outputs": [
+     {
+      "good": "cement",
+      "units": 8
+     }
+    ],
+    "cycleSec": 1500
+   },
+   "stock": []
+  }
+ ]
+}

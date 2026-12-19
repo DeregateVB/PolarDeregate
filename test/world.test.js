@@ -60,7 +60,7 @@ test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
   assert.deepStrictEqual(cement.stock, [{ good: 'cement', side: 'output', amount: 92, reserved: 0, capacity: 160 }]);
   assert.deepStrictEqual([plant.key, plant.state, plant.level], ['concrete_plant 4', 'building', 0]);
   assert.deepStrictEqual(plant.construction, { toLevel: 1, dueAt: Date.parse('2026-12-19T22:18:20.167Z'), costEur: 27757.5, finishing: false });
-  assert.deepStrictEqual(w.types, [{ type: 'quarry', max: 5, nextLevel: 24 }]);
+  assert.deepStrictEqual(w.types.map(({ recipes, ...rest }) => rest), [{ type: 'quarry', max: 5, nextLevel: 24 }]);
 });
 
 test('world routes: goods routes and bus lines come from the same answer', () => {
@@ -302,4 +302,25 @@ test('isStop: an entry may carry cargo and distance after the kind', () => {
   assert.ok(PARSE.isStop('Farm near Seppenrade · pickup General cargo · 33.4 km as the crow flies', label));
   assert.ok(PARSE.isStop('Farm near Seppenrade · pickup', label));
   assert.ok(!PARSE.isStop('Farm near Seppenrade · drop-off', label) && !PARSE.isStop('Old Farm near Seppenrade · pickup', label));
+});
+
+// ---------------------------------------------------------------- v0.38.0: recipe switching and the 429 flood brake
+test('recipeSwitch: the live sand and milk shortage', () => {
+  const data = require('../fixtures/recipes-live.json'), haul = g => g !== 'milk';
+  const r = PLAN.recipeSwitch(data, haul);
+  assert.deepStrictEqual(r.switches, [{ key: 'quarry 4', to: 'aggregate', good: 'sand' }]);
+  assert.deepStrictEqual(r.blocked, { milk: 'no truck type here hauls it' });
+  assert.deepStrictEqual(PLAN.recipeSwitch(data, () => true).switches[1], { key: 'farm 1', to: 'milk', good: 'milk' });
+  assert.deepStrictEqual(PLAN.recipeSwitch(undefined).switches, []);
+  assert.ok(PLAN.recipeButton('aggregate').test('Make Aggregate mix instead') && PLAN.recipeButton('deep_gravel').test('Make Deep gravel instead') && !PLAN.recipeButton('gravel').test('Make Deep gravel instead'));
+  const t = require('../fixtures/api-production-buildings.json');
+  assert.ok(PARSE.world('buildings', t).types[0].recipes[0].outputs[0].units > 0);
+});
+
+test('gateWait: a flood of 429 answers waits for quiet, a few do not', () => {
+  const now = 1e7, o = { burst: { min: 99, windowMs: 1, quietMs: 1, maxMs: 1 }, nav: { windowMs: 1, max: 99, maxMs: 1 }, flood: { min: 15, windowMs: 60000, quietMs: 15000, maxMs: 60000 } };
+  const hits = n => Array.from({ length: n }, (_, i) => now - 1000 - i);
+  assert.deepStrictEqual(PARSE.gateWait(hits(15), [], now, o), { ms: 14000, why: 'flood' });
+  assert.strictEqual(PARSE.gateWait(hits(14), [], now, o).ms, 0);
+  assert.strictEqual(PARSE.gateWait(hits(15), [], now + 20000, o).ms, 0);
 });

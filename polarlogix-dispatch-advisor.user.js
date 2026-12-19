@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.37.3
+// @version      0.38.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.37.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.38.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1186,6 +1186,7 @@
     burst: { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, quietMs: ROUTING.calmQuietMs, maxMs: ROUTING.calmMaxMs },
     list: { min: ROUTING.calmMin, windowMs: ROUTING.calmWindowMs, burstHoldMs: ROUTING.listBurstHoldMs, burstCapMs: ROUTING.listBurstCapMs },
     nav: { windowMs: 60000, max: 30, maxMs: 8000 },
+    flood: { min: 15, windowMs: 60000, quietMs: 15000, maxMs: 60000 },   // v0.38.0: live Dec 19: 684 answers of 429 an hour, 200 in one minute
     maxTotalMs: 8000,      // one gate() never holds back longer than this, whatever the reason
     reportMin: 15,         // a 'Gate:' line in the journal this often while a button is on
     loadLookMs: 6000,      // own clicks this long before a /api/depots or /api/routes load are named in the journal
@@ -1193,6 +1194,12 @@
   // how long to hold back before the next page change: { ms, why }. why = 'burst' (the game answers 429), 'budget' (too many own page changes in the last minute) or '' (go ahead).
   // hits = times of the 429 answers, navs = times of the script's own page changes; the longer of the two waits wins; the budget wait ends when the oldest change leaves the window
   PARSE.gateWait = function (hits, navs, now, o) {
+    // v0.38.0: a flood (many 429 answers within a minute) waits until the game has been quiet for a while
+    if (o.flood) {
+      const f = (hits || []).filter(t => now - t >= 0 && now - t < o.flood.windowMs);
+      const ms = f.length >= o.flood.min ? o.flood.quietMs - (now - Math.max.apply(null, f)) : 0;
+      if (ms > 0) return { ms: Math.min(ms, o.flood.maxMs), why: 'flood' };
+    }
     const burst = PARSE.calmWait(hits, now, o.burst);
     const recent = (navs || []).filter(t => now - t >= 0 && now - t < o.nav.windowMs);
     const budget = recent.length >= o.nav.max ? Math.min(o.nav.maxMs, Math.max(0, Math.min.apply(null, recent) + o.nav.windowMs - now)) : 0;
@@ -1249,7 +1256,7 @@
             construction: due(b.construction), next: next(b.nextLevel), stockCap: b.stockCapacity, skillPoints: b.skillPoints || 0, upkeepEur: eur(b.upkeepCentsPerDay),
             stock: (b.stock || []).map(s => ({ good: id(s.good), side: s.side, amount: s.amount, reserved: s.reserved, capacity: s.capacity })),
             recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
-          types: (j.types || []).map(t => ({ type: id(t.type), max: t.maxBuildings, nextLevel: t.nextBuildingLevel })) };
+          types: (j.types || []).map(t => ({ type: id(t.type), max: t.maxBuildings, nextLevel: t.nextBuildingLevel, recipes: (t.recipes || []).map(r => ({ id: r.id, inputs: goods(r.inputs), outputs: goods(r.outputs), cycleSec: r.cycleSeconds })) })) };
       }
       case 'routes':
         if (!Array.isArray(j.routes)) return null;
@@ -1341,12 +1348,48 @@
   // ---------------- planner, observe mode (v0.36.0, pure and unit-tested): what the Director would do, from the snapshot alone.
   // It returns text. Nothing is requested, bought or changed. Order: lost production, idle buses, wrong rigs,
   // free points, what gets ready soon, money. costEur is null where the price is not known; no payback is guessed.
+  const rigOfId = id => rigOf(String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' '));
+  // v0.38.0, pure: which buildings should make something else. Only for a good that stalls a building AND is made too little
+  // (supply < demand per hour; enough made = a transport problem, not a recipe one). A switch must not create a shortage of
+  // what the building made before, its new inputs must be spare, and a truck type must be able to haul the good.
+  function recipeSwitch(data, canHaul) {
+    const active = ((data || {}).buildings || []).filter(b => b.state !== 'building' && b.recipe && b.recipe.cycleSec);
+    const recipes = Object.fromEntries(((data || {}).types || []).map(t => [t.type, t.recipes || []]));
+    const gid = g => (g && g.id) || g, per = (r, side, g) => r[side].filter(x => x.good === g).reduce((n, x) => n + x.units * 3600 / r.cycleSec, 0);
+    const made = Object.fromEntries(active.map(b => [b.key, b.recipe])), total = (side, g) => Object.values(made).reduce((n, r) => n + per(r, side, g), 0);
+    const switches = [], blocked = {};
+    const wanted = [...new Set(active.filter(b => b.stall && b.stall.reason === 'missing_inputs').map(b => gid(b.stall.good)))];
+    for (const good of wanted) {
+      for (let i = 0; i < active.length && total('outputs', good) < total('inputs', good) - 0.01; i++) {
+        if (canHaul && !canHaul(good)) { blocked[good] = 'no truck type here hauls it'; break; }
+        const options = [];
+        for (const b of active) for (const r of recipes[b.type] || []) {
+          const cur = made[b.key], gain = per(r, 'outputs', good) - per(cur, 'outputs', good);
+          if (r.id === cur.id || gain <= 0) continue;
+          const keeps = cur.outputs.every(o => { const before = total('outputs', o.good), after = before - per(cur, 'outputs', o.good) + per(r, 'outputs', o.good); return after >= Math.min(total('inputs', o.good), before) - 0.01; });
+          const fed = r.inputs.every(x => total('outputs', x.good) - total('inputs', x.good) >= per(r, 'inputs', x.good) - per(cur, 'inputs', x.good) - 0.01);
+          if (!keeps || !fed) continue;
+          const stock = (b.stock || []).filter(s => cur.outputs.some(o => o.good === s.good)).reduce((n, s) => n + s.amount, 0);
+          options.push({ b, r, gain, stock });
+        }
+        options.sort((a, c) => c.gain - a.gain || c.stock - a.stock || a.b.key.localeCompare(c.b.key));
+        if (!options.length) { blocked[good] = 'no building can switch to it without starving something else'; break; }
+        const { b, r } = options[0];
+        made[b.key] = r; switches.push({ key: b.key, to: r.id, good });
+      }
+    }
+    return { switches, blocked };
+  }
+  // "Make Aggregate mix instead": the game's button for a recipe id
+  const recipeButton = id => new RegExp('^Make ' + String(id).replace(/_/g, ' ') + '( mix)? instead$', 'i');
   const observe = (store, now) => {
     const ages = worldAges(store, now), use = k => store[k] && store[k].data, todo = [];
     const add = (id, fix, what, action, costEur = 0) => todo.push({ id, fix, what, action, costEur });
     const B = (use('buildings') || {}).buildings || [], R = (use('routes') || {}).routes || null, D = use('depots');
     const gid = g => (g && g.id) || g || null;
     const routesAt = (key, kind) => (R || []).filter(r => r.kind === 'freight' && !r.paused && r.stops.some(s => s.label === key && s.actions.includes(kind))).map(r => r.number);
+    const swap = recipeSwitch(use('buildings'), rigOfId);
+    for (const s of swap.switches) add('recipe:' + s.key, 'recipe', s.key + ' should make ' + s.to + ': too little ' + s.good, 'switch its recipe');
     for (const b of B.filter(x => x.state === 'stalled' && x.stall)) {
       const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
       if (b.stall.reason === 'output_full') {
@@ -1354,7 +1397,8 @@
         add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : r.length ? on(r) + ' is too slow: add a vehicle or a second buyer' : 'no route collects it: add one');
       } else if (b.stall.reason === 'missing_inputs') {
         const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key), r = routesAt(b.key, 'supply');
-        add('stall:' + b.key, makers.length ? 'routes' : null, b.key + ' stands still: no ' + good, !makers.length ? 'no building makes it: switch a recipe or build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
+        const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
+        add('stall:' + b.key, short ? false : why ? null : makers.length ? 'routes' : null, b.key + ' stands still: no ' + good, short ? 'fixed by the recipe switch above' : why ? why : !makers.length ? 'no building makes it: build one' : !R ? 'supply it from ' + makers.join(' or ') + ' (routes not seen)' : r.length ? on(r) + ' supplies it: check its source and vehicles' : 'add a supply route from ' + makers.join(' or '));
       }
     }
     for (const r of R || []) {
@@ -1398,7 +1442,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt };
@@ -1950,10 +1994,10 @@
   async function gate(what) {
     const t0 = Date.now();
     let why = '';
-    for (let w = PARSE.gateWait(hits429, navs, Date.now(), GATE); w.ms > 0 && Date.now() - t0 < GATE.maxTotalMs; w = PARSE.gateWait(hits429, navs, Date.now(), GATE)) { why = why || w.why; await sleep(Math.min(w.ms, 500)); }
+    for (let w = PARSE.gateWait(hits429, navs, Date.now(), GATE); w.ms > 0 && Date.now() - t0 < (w.why === 'flood' ? GATE.flood.maxMs : GATE.maxTotalMs); w = PARSE.gateWait(hits429, navs, Date.now(), GATE)) { why = why || w.why; await sleep(Math.min(w.ms, 500)); }
     navs.push(Date.now()); navs.splice(0, navs.length - 200);
     const ms = Date.now() - t0;
-    if (ms > 0) { gateTotal.ms += ms; gateTotal.waits++; if (why) gateTotal[why]++; }
+    if (ms > 0) { gateTotal.ms += ms; gateTotal.waits++; if (why) gateTotal[why === 'flood' ? 'burst' : why]++; }
     if (ms >= 500) log('Gate: waited ' + ms + ' ms before ' + what + ' (' + (why === 'budget' ? 'too many own page changes in a minute' : 'the game\'s rate limit, 429 answers, to calm down') + ')');
     return ms;
   }
@@ -2625,6 +2669,22 @@
     }
     await buildingsList();
     return found;
+  }
+  // v0.38.0: the Director's recipe switches (PLAN.recipeSwitch); one click each, gone = done
+  async function switchRecipes() {
+    for (const s of recipeSwitch((world.buildings || {}).data, rigOfId).switches) {
+      const name = s.key.charAt(0).toUpperCase() + s.key.slice(1).replace(/_/g, ' '), button = () => panel() && panelButton(recipeButton(s.to));
+      try {
+        await buildingsList();
+        need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' · '))), 'cannot open ' + name);
+        need(await waitFor(button, 8000), 'the game does not offer ' + s.to);
+        need(await click(button), 'cannot switch');
+        need(await waitFor(() => !button(), 8000), 'switch not confirmed');
+        log('Director: ' + name + ' now makes ' + s.to + ' (too little ' + s.good + ')');
+        goodsAt = 0;
+      } catch (e) { log('Director: recipe of ' + name + ' not switched: ' + e.message); }
+    }
+    await buildingsList();
   }
   // one production building; with `ship`, also the buyers for what it makes
   async function readBuilding(name, ship) {
@@ -3449,7 +3509,7 @@
   function setNight(v) { runNight = v; save('runningNight', v); nextLook = 0; log('Recurring: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { nightSig = ''; nightNote = ''; nightWarn = ''; retryAt = 0; skipped.clear(); fails.clear(); reservedSeen = null; } render(); }
   function setBus(v) { runBus = v; save('runningBus', v); nextLook = 0; log('Bus: ' + (v ? 'on' : 'off')); if (v) pressed = true; if (v) { busAt = 0; busWarn = ''; const t = load('bus', null); if (t && t.trials) { for (const n in t.trials) if (t.trials[n].paused) delete t.trials[n]; save('bus', t); } } render(); }
   // v0.37.0: one switch for everything. On = the four fixers on, plus the loop that starts each one as soon as there is something to fix.
-  let runDirector = load('runningDirector', false), directorNote = '';
+  let runDirector = load('runningDirector', false), directorNote = '', recipeAsked = false;
   function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
   function directorTick() {
     takeEarly();
@@ -3458,6 +3518,7 @@
     if (r.wake.includes('bus') && runBus) busAt = 0;
     if (r.wake.includes('routes') && runGoods) goodsAt = 0;
     if (r.wake.includes('advisor')) watchAsked = true;
+    if (r.wake.includes('recipe')) recipeAsked = true;
     for (const id of r.solved) log('Director: solved ' + id);
     for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
     const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
@@ -3512,6 +3573,7 @@
     if (paused && paused !== lastPaused) log(paused);
     lastPaused = paused;
     if (paused) return;
+    if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts()) await bus(false);
     if (runGoods && Date.now() >= goodsAt && onContracts()) await goods(false);

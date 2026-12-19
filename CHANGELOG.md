@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0
+- Director switches recipes ("Make ... instead") for goods that are made too little (`PLAN.recipeSwitch`); it says why when it cannot (milk: no truck type hauls it).
+- Gate: 15 or more 429 answers within a minute hold the next page change until 15 s of quiet (at most 60 s).
+- Not yet run live.
+
 ## 0.37.3
 - Fix: recurring waits for the depot list of a slowly drawn route editor (seen after a 429 burst: "Cannot read properties of null").
 
