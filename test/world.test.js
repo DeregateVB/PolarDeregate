@@ -66,7 +66,7 @@ test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
 test('world routes: goods routes and bus lines come from the same answer', () => {
   const w = PARSE.world('routes', api('routes')), [a, b, line] = w.routes;
   assert.deepStrictEqual([a.number, a.kind, a.depot, a.vehicles, a.held, a.paused, a.lapSec], [59, 'freight', 1, [16], [], false, 1051]);
-  assert.deepStrictEqual(a.stops, [{ seq: 1, label: 'concrete_plant 1', actions: ['collect'], takes: ['concrete'], gives: [] }, { seq: 2, label: 'Erkrath', actions: ['sell'], takes: [], gives: [] }]);
+  assert.deepStrictEqual(a.stops, [{ seq: 1, pos: [6.96, 51.24], label: 'concrete_plant 1', actions: ['collect'], takes: ['concrete'], gives: [] }, { seq: 2, pos: require('../fixtures/api-routes.json').routes.flatMap(r => r.stops).find(x => x.busStopName === 'Erkrath' || (x.site && x.site.nearestPlace === 'Erkrath')).position, label: 'Erkrath', actions: ['sell'], takes: [], gives: [] }]);
   assert.deepStrictEqual([b.vehicles, b.held], [[18], [18]]);   // a truck waiting for cargo is "held"
   assert.deepStrictEqual([line.number, line.kind, line.mode, line.vehicles], [7, 'passenger', 'interval', [17, 27, 32]]);
   assert.deepStrictEqual(line.stops.map(s => s.label), ['Heinrichstraße', 'Spichernstraße']);
@@ -490,4 +490,12 @@ test('spareBuses: a bus on no line goes to its depot\'s least frequent line', ()
   const depots = [{ mode: 'passenger', number: 3, vehicles: [{ num: 1 }, { num: 2 }] }, { mode: 'freight', number: 3, vehicles: [{ num: 9 }] }];
   const routes = [{ kind: 'passenger', number: 9, depot: 3, every: 11, vehicles: [1] }, { kind: 'passenger', number: 10, depot: 3, every: 17, vehicles: [] }];
   assert.deepStrictEqual(PLAN.spareBuses(depots, routes), [{ bus: 2, line: 10 }]);
+});
+
+test('placement: a building far from its partners should move, one in the middle should not', () => {
+  const now = 1e12, mk = (key, pos) => ({ key, pos, placedAt: now - 3600000, recipe: null });
+  const route = a => ({ stops: [{ label: 'x', pos: [7.0, 51.2] }, { label: 'b 1', pos: a }, { label: 'y', pos: [7.0, 51.22] }] });
+  assert.ok(PLAN.placement(mk('b 1', [7.4, 51.2]), [route([7.4, 51.2])], [], now).move);
+  assert.ok(!PLAN.placement(mk('b 1', [7.0, 51.21]), [route([7.0, 51.21])], [], now).move);
+  assert.strictEqual(PLAN.placement({ ...mk('b 1', [7, 51]), placedAt: now - 49 * 3600000 }, [], [], now).movable, false);
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.39.1
+// @version      0.40.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.39.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.40.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1251,7 +1251,7 @@
           const vehicles = (d.vehicles || []).map(v => ({ num: v.number, model: id(v.model), class: id(v.class), tractor: !!v.tractor, onJob: !!v.onJob, reserved: !!v.reserved, inService: !!v.inService, cond: v.conditionBp / 100,
             trailer: v.tractor && v.trailer ? { num: v.trailer.number, model: id(v.trailer.model), body: id(v.trailer.body), cap: v.trailer.capacity } : null }));
           const trailers = d.trailers || [];
-          return { number: d.number, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
+          return { number: d.number, pos: d.position || null, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
             trailerSpaces: d.trailerSpaces || 0, trailerRoom: (d.trailerSpaces || 0) - trailers.length, idleTrailers: trailers.filter(t => !t.coupledTo).map(t => ({ num: t.number, model: id(t.model), cap: t.capacity })),
             upkeepEur: eur(d.upkeepCentsPerDay), construction: due(d.construction), next: next(d.nextLevel), vehicles };
         });
@@ -1259,7 +1259,7 @@
       }
       case 'buildings': {
         if (!Array.isArray(j.buildings)) return null;
-        return { buildings: j.buildings.map(b => ({ number: b.number, type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
+        return { buildings: j.buildings.map(b => ({ number: b.number, pos: b.position || null, placedAt: ms(b.placedAt), type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
             construction: due(b.construction), next: next(b.nextLevel), stockCap: b.stockCapacity, skillPoints: b.skillPoints || 0, upkeepEur: eur(b.upkeepCentsPerDay),
             stock: (b.stock || []).map(s => ({ good: id(s.good), side: s.side, amount: s.amount, reserved: s.reserved, capacity: s.capacity })),
             recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
@@ -1270,7 +1270,7 @@
         const served = (s, kind) => [...new Set((s.actions || []).filter(a => a.kind === kind).flatMap(a => (a.goodsServed || []).map(g => g.id)))];
         return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, every: r.every || null, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
           goods: [...new Set((r.stops || []).flatMap(s => (s.actions || []).filter(a => a.kind === 'collect').flatMap(a => (a.goodsServed || []).map(g => g.id))))], vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
-          stops: (r.stops || []).map(s => ({ seq: s.seq, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind), takes: served(s, 'collect'), gives: served(s, 'supply') })) })) };
+          stops: (r.stops || []).map(s => ({ seq: s.seq, pos: s.position || null, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind), takes: served(s, 'collect'), gives: served(s, 'supply') })) })) };
       }
       case 'skills':
         return j.depots && j.production ? { hq: j.hq || 0, depots: Object.values(j.depots).reduce((n, x) => n + x, 0), production: Object.values(j.production).reduce((n, x) => n + x, 0) } : null;
@@ -1481,6 +1481,32 @@
     })).filter(Boolean);
   }
 
+  // ---------------- v0.40.0, pure: is a building that can still be moved in the right place?
+  // partners: the other stops of the routes that call there; without a route, the own buildings it trades goods with
+  const PLACE = { windowH: 48, minSaveKm: 4, minRatio: 0.25 };
+  const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111;
+  function middle(points) {
+    let p = [0, 1].map(i => points.reduce((n, q) => n + q[i], 0) / points.length);
+    for (let k = 0; k < 40; k++) {
+      const w = points.map(q => 1 / Math.max(0.2, kmBetween(p, q))), all = w.reduce((a, b) => a + b, 0);
+      p = [0, 1].map(i => points.reduce((n, q, j) => n + q[i] * w[j], 0) / all);
+    }
+    return p;
+  }
+  function placement(b, routes, buildings, now) {
+    if (!b.pos || !b.placedAt) return null;
+    const movable = now - b.placedAt < PLACE.windowH * 3600000;
+    let routed = false;
+    let pts = (routes || []).filter(r => r.stops.some(s => s.label === b.key)).flatMap(r => { routed = true; return r.stops.filter(s => s.label !== b.key && s.pos).map(s => s.pos); });
+    if (!pts.length && b.recipe) {
+      const ins = b.recipe.inputs.map(g => g.good), outs = b.recipe.outputs.map(g => g.good);
+      pts = (buildings || []).filter(o => o.key !== b.key && o.pos && o.recipe && (o.recipe.outputs.some(g => ins.includes(g.good)) || o.recipe.inputs.some(g => outs.includes(g.good)))).map(o => o.pos);
+    }
+    if (!pts.length) return { key: b.key, movable, routed, partners: 0, move: false };
+    const mean = p => pts.reduce((n, q) => n + kmBetween(p, q), 0) / pts.length, best = middle(pts), km = mean(b.pos), bestKm = mean(best);
+    return { key: b.key, movable, routed, partners: pts.length, km: Math.round(km), bestKm: Math.round(bestKm), best, move: km - bestKm >= PLACE.minSaveKm && (km - bestKm) / km >= PLACE.minRatio };
+  }
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1594,7 +1620,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { PLACE, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3543,7 +3569,16 @@
       finally { await closeLine(); }
     }
   }
+  function placementReport() {
+    const B = world.buildings, R = world.routes;
+    if (!B || !R) return;
+    for (const b of B.data.buildings) {
+      const p = placement(b, R.data.routes, B.data.buildings, Date.now());
+      if (p && p.movable && p.move) log('Director: ' + p.key + ' is ' + p.km + ' km from what it trades with, ' + p.bestKm + ' km is possible' + (p.routed ? ' (a route stops there)' : ''));
+    }
+  }
   async function investCapital() {
+    placementReport();
     await assignSpareBuses();
     const head = PARSE.header((document.querySelector('header') || {}).innerText), snap = world.depots, stops = world.stops;
     if (!head || !snap || Date.now() - snap.at > WORLD.staleSec.depots * 1000) return;

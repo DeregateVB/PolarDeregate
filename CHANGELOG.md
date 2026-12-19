@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.40.0
+- Placement check: for buildings that can still be moved (48 h), the Director compares their distance to what they trade with against the best possible spot and reports the misplaced ones.
+
 ## 0.39.1
 - A bus on no line is put on its depot's least frequent line and the interval is set to match (found live: the first bus the Director bought stood idle). A bus the editor already shows as ticked is left alone.
 
