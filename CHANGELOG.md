@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.3
+- No goods route is set up for a building that is out of inputs and has nothing in store.
+
 ## 0.47.2
 - The statistics page is opened afresh, up to 3 times, when the game's statistics request fails.
 

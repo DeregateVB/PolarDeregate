@@ -28,3 +28,10 @@ test('the verdict waits a whole period and keeps the route only if it pays and m
   assert.strictEqual(v(8 * day, after(5000, 900), { routes: [{ number: 9, vehicles: [126, 7] }] }), 'confounded');
   assert.strictEqual(v(8 * day, after(5000, 900), { routes: [] }), 'route gone');
 });
+
+test('v0.47.3: no route from a building that makes nothing', () => {
+  const s = { stall: { reason: 'missing_inputs' }, stock: [], recipe: { outputs: [{ good: 'timber' }] } };
+  assert.strictEqual(PLAN.makesNothing(s), true);
+  assert.strictEqual(PLAN.makesNothing({ ...s, stock: [{ good: 'timber', amount: 5 }] }), false);
+  assert.strictEqual(PLAN.makesNothing({ ...s, stall: null }), false);
+});
