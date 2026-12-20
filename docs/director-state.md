@@ -1,10 +1,9 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (Dec 20 21:17, v0.54.0 live, commit 27b1fc5+)
-- Director on. Chains running: Forestry 3 -> Sawmill 4 (route 140), Forestry 4 -> Sawmill 3 (141), Farm 5 -> Mill 5 -> Dortmund grain (137, Kiesel #19), Mill 5 flour -> Dortmund (142, Cityliner #82, EUR 24.30).
-- Mill 5 gets about 28 t/h grain (mill takes 30): about 93 % used. Net gain estimate EUR 5-6k/day, NOT the planner's old 12.9k (grain was valued at 0, fixed).
-- Open: measure real flour sales of route 142 and grain sales of 137 after 24 h; flour truck #82 is at 41 % condition (service); 5 trucks truly free.
-- Judge bus depot 3, Mill 5, Forestry 2 upgrades once 7 days of figures exist.
+## RESUME HERE (Dec 20 22:13, v0.54.2 live = d566131)
+- Director on. Chains: routes 140, 141 (forestry), 137 + 142 (Farm 5 / Mill 5 grain and flour).
+- Open live checks (do not block on them): (1) the full pass due 22:13 should write routeSeen entries with v:2 (check localStorage routeSeen: v2 count > 0 and the pass time well under 11.5 min on the NEXT full pass at ~23:25); (2) the measurement due ~22:17 (journal "Director: measured"): then run node tools/route-delta.js 137,142 19:17 (needs 2 ledger samples after the routes existed, the 19:17 one predates Route 142); (3) "Routes: planner waits: ..." lines show why a due pass is held.
+- Rule: work first, never block on waits (CLAUDE.md).
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
