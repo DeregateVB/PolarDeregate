@@ -30,3 +30,13 @@ Labels: M measured, C calculated, E estimated, U unknown. Classes: L local defec
 
 ## Timing
 Measured: sleeps this session 4,000 s (fixed timeouts); events they waited for happened up to 17 min before I looked (route 142 set 20:42:30, checked 21:02:52). `tools/wait-for.js` reads the journal the history server keeps (saved every 60 s) and returns when the event appears.
+
+## Transport capacity (v0.54.1)
+`transportNeed(building, flows, changed, now)` (built on `routeFlows`) is the one answer to "do the routes that collect from this building carry what it makes?". Used by the stall advice, the planner's top-up (`plannedRigs`), the full-output cause and the upgrade cap. It counts only routes with a Collect stop at the building, only goods they carry, only suitable trucks, each truck once (at its best lap). Forestry 1 (M): Route 65 33 t/h + Route 121 104 t/h = 137 t/h for 72 t/h made; the old advice looked at Route 65 alone (33 < 72, "needs 3 trucks"), the old top-up compared the building's whole output with one route's lap ("2 of 3 rigs"). Now "2 of 2 rigs, nothing to add" (M, 21:32:52).
+Still open: the planner buys by `rigGain` from `vehiclesFor` when a NEW first truck is wanted (no routes yet) and `RIGS` sizes; a route that collects several goods shares its trucks between them (counted against the carried goods together).
+
+## The planner's skip-if-unchanged memo (`routeSeen`)
+- Key: building name. Signature: for the building and each stop/supply building `level|recipe id|skill points|state|stall good`, the route's `number, vehicles, paused`, route shape, and the free slots per depot. Reused for 3 h when the building was served, 1 h otherwise (REUSE.routeMs/retryMs). Focused, fresh and dry passes skip the memo. Pages (recipe, buyer list) are reused 3 h while `level|recipe|points|building` is unchanged (REUSE.pageMs, `reusePage`, `probeBuyers`).
+- Not in the signature: buyer prices and demand (change daily), the production rate (skills change it; the rate comes only from a page read, so a memoised building keeps the old rate for up to 3 h), vehicle models and trailers free (only counts), grain-style input prices (`seenPrices`), truck conditions.
+- Affected decisions: which buyer a route sells to, whether a chain pays, rig wants. Worst case a decision is up to 3 h stale (C, bounded by the timers); I found no case in the journal where it caused a wrong action (U).
+- Safe correction (not built): add to the signature the rounded per-hour output rate of each building (from `skilledBuildings`), and the rounded best price of each carried good (5 % steps). Changes then invalidate exactly the affected buildings; cost: a few more planner looks when prices move by 5 %.
