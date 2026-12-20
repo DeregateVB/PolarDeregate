@@ -2252,7 +2252,7 @@
   const runtime = () => {
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, maxPerHour: 200, maxPerDay: 1e9 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, plannerReads: 3, maxPerHour: 200, maxPerDay: 1e9 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { if (k === 'trial' && v) v.touched = Date.now(); localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
@@ -2532,13 +2532,14 @@
     return parsed.sort((a, b) => b.score - a.score);
   }
   // open only the front-runner until the front-runner has fresh numbers
+  let planning = false;   // a planner is waiting for its turn back
   async function pickBest(free) {
     for (let reads = 0; ; reads++) {
       const top = scan().find(o => worthOpening(o, free));
       if (!top) return null;
       const e = book.get(top.key);
       if (good(top) && e.at > lastAccept && Date.now() - e.at < 30000 && isOpen(findOffer(top))) return top;
-      if (reads >= S.maxReads) return null;
+      if (reads >= (planning ? S.plannerReads : S.maxReads)) return null;
       await deepRead(top);
       const first = scan().find(o => worthOpening(o, free));
       if (!first || first.key !== top.key || !good(first)) await closeOffer(top);
@@ -5060,10 +5061,14 @@
     let left = false;
     const jobsTurn = async () => {
       if (!runDay || Date.now() - breathedAt < 30000) return;
-      breathedAt = Date.now(); left = true;
-      await toContracts();
-      if (onContracts()) await jobsStep();
-      if (!atHome()) await goHome();
+      left = true;
+      // v0.54.0: the turn is short and the pause counts from its end, so the planner gets at least as long as the jobs
+      planning = true;
+      try {
+        await toContracts();
+        if (onContracts()) await jobsStep();
+        if (!atHome()) await goHome();
+      } finally { planning = false; breathedAt = Date.now(); }
     };
     await jobsTurn();
     await room(cls, jobsTurn);
