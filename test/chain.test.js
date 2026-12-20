@@ -45,3 +45,7 @@ test('an empty mill is paired with the farm next door that only sells its grain'
   const mill = { key: 'mill 5', pos: [7.4357, 51.5392], recipe: { inputs: [{ good: 'grain', units: 10 }], outputs: [{ good: 'flour', units: 8 }] } };
   assert.deepStrictEqual(PLAN.feedPairs([farm, mill], [route(137, 'farm 5', 'Dortmund')]), { 'mill 5': 'farm 5' });
 });
+test('a good only our own route is paid for still counts as an input cost', () => {
+  const now = 1e12, seen = { '137|x': { t: now - 1000, prices: { Grain: 5.63, Flour: 9 } }, old: { t: now - 2e8, prices: { Milk: 1 } } };
+  assert.deepStrictEqual(PLAN.fillPrices({ flour: 22 }, seen, now), { flour: 22, Grain: 5.63 });
+});
