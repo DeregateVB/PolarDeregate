@@ -557,3 +557,11 @@ test('supplyCheck: a route changed a moment ago is not overdue, however long the
   assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: now - 60000 }).state, 'waiting');
   assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: 1 }).state, 'overdue');
 });
+test('chainFlag: the load is that of the trucks on the route, and a route changed a moment ago is not judged', () => {
+  const mill = { key: 'mill 5', recipe: { cycleSec: 1200, outputs: [{ good: 'flour', units: 8 }] } }, route = { number: 9, lapSec: 3600, vehicles: [1] };
+  assert.strictEqual(PLAN.chainFlag(mill, route, [{ num: 1, model: 'stoltra_cityliner' }]).capPerH, 15);
+  assert.strictEqual(PLAN.chainFlag(mill, route, [{ num: 1, model: 'norrig_zugpferd', trailer: { cap: 27 } }]).capPerH, 27);
+  assert.strictEqual(PLAN.chainFlag(mill, route).capPerH, 27);
+  assert.strictEqual(PLAN.chainFlag(mill, route, [], { 9: 1000 }, 2000).settling, true);
+  assert.strictEqual(PLAN.chainFlag(mill, route, [], { 9: 1000 }, 1000 + 1.5 * 3600 * 1000 + 1).settling, undefined);
+});

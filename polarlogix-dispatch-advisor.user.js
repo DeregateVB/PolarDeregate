@@ -2160,11 +2160,14 @@
   }
   const lapOk = (before, after) => after <= before * REPAIR.lapFactor && after <= REPAIR.lapMaxMin;
   // a full output store: does the route carry away what the building makes? null = cannot tell
-  function chainFlag(building, route) {
+  // v0.54.0: the load comes from the trucks really on the route (a Cityliner carries 15, not the 27 this once assumed for everything but logs); without them the old table stands
+  function chainFlag(building, route, vehicles, changed, now) {
     const out = building.recipe && building.recipe.outputs[0];
     if (!out || !building.recipe.cycleSec || !route.lapSec) return null;
-    const load = out.good === 'logs' ? 35 : 27, perH = out.units * 3600 / building.recipe.cycleSec, each = load * 3600 / route.lapSec, have = (route.vehicles || []).length;
-    return { perH: Math.round(perH), capPerH: Math.round(have * each), have, need: Math.ceil(perH / each) };
+    const byNum = new Map((vehicles || []).map(v => [v.num, v])), real = (route.vehicles || []).map(n => byNum.get(n)).map(v => v && sizeOf(v));
+    const load = real.length && real.every(Boolean) ? real.reduce((n, x) => n + x, 0) / real.length : out.good === 'logs' ? 35 : 27, perH = out.units * 3600 / building.recipe.cycleSec, each = load * 3600 / route.lapSec, have = (route.vehicles || []).length;
+    const since = (changed || {})[route.number], settling = !!since && now - since < SUPPLY.laps * route.lapSec * 1000;
+    return { perH: Math.round(perH), capPerH: Math.round(have * each), have, need: Math.ceil(perH / each), ...(settling ? { settling: true } : {}) };
   }
 
   // ---------------- v0.38.5, pure: why a building gets no supply, and whether a delivery ever arrived (reads the snapshot only)
@@ -2210,7 +2213,8 @@
       const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
       if (b.stall.reason === 'output_full') {
         const r = routesAt(b.key, 'collect');
-        const c = r.length ? chainFlag(b, R.find(x => x.number === r[0])) : null;
+        const c = r.length ? chainFlag(b, R.find(x => x.number === r[0]), D && D.depots.flatMap(d => d.vehicles || []), changed, now) : null;
+        if (c && c.settling) { add('stall:' + b.key, false, b.key + ' stands still: its ' + good + ' stock is full', on(r) + ' was changed a moment ago: judged after its laps'); continue; }
         add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : !r.length ? 'no route collects it: add one' : !c ? on(r) + ' is too slow: add a vehicle or a second buyer' : c.need > c.have ? on(r) + ' is a slow chain: makes ' + c.perH + '/h, carries ' + c.capPerH + '/h, needs ' + c.need + ' vehicles (has ' + c.have + ')' : on(r) + ' can carry it (' + c.capPerH + '/h for ' + c.perH + '/h): check the buyers');
       } else if (b.stall.reason === 'missing_inputs') {
         const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
