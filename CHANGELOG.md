@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.54.0
+- Debt: after the investment pass, cash above the reserve (6 h of running costs and interest, plus purchases due within 6 h or waiting for money) repays loans, biggest first. Runs hourly and when cash jumps by EUR 60,000.
+- A route blocked by a busy truck is remembered and built when the truck is home, by a pass over only the buildings concerned (`__plaAdvisor.focus`).
+- Each goods pass logs how long it took.
+
 ## 0.53.0
 - Producers and factories are paired by distance; an unfed factory moves beside its producer; a raw route next to an empty factory becomes a chain.
 - One buyer without a lap time no longer ends a building's route; building limits are read.

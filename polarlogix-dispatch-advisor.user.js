@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.53.0
+// @version      0.54.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.53.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.54.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -906,6 +906,11 @@
     const t = String(text || ''), open = t.match(/Open loans\s+-?€([\d,.]+)/), free = t.match(/Available to borrow\s+€([\d,.]+)/), rate = t.match(/at ([\d.]+)% a day/);
     return open ? { open: num(open[1]), available: free ? num(free[1]) : 0, rate: (rate ? +rate[1] : 1.5) / 100 } : null;
   };
+  // one row of the Bank page's loan table: Loan N, date, borrowed, remaining, rate, interest a day, interest paid
+  PARSE.loan = function (row) {
+    const c = String(row || '').split('\t').map(x => x.trim()), n = c[0] && c[0].match(/^Loan (\d+)$/);
+    return n && c.length >= 7 ? { n: +n[1], remaining: num(c[3].replace('€', '')), rate: parseFloat(c[4]) / 100, perDay: num(c[5].replace('€', '')), paid: num(c[6].replace('€', '')) } : null;
+  };
   // Profit and loss as a table (tab separated), last column = today, the one before = yesterday
   // v0.43.0: the Vehicles table of /play/fleet, one entry per vehicle: what it earned, cost and drove in the chosen period
   PARSE.fleetStats = function (text) {
@@ -1544,23 +1549,70 @@
   // perSlot: a cautious EUR a day one more vehicle earns (ledger Dec 18, lower end); waiting: passengers before a bus is worth buying
   // upgradeDay: a cautious extra EUR a day from level 2 (a fifth of a level-1 building's day, docs/economy.md)
   // v0.52.0: loans cost their daily rate for as long as they run (1.5 % on the Bank page); borrowed money must earn that back with a margin
+  // v0.54.0: a blocked step is remembered with its condition and done when that holds - nobody sits and polls for it
+  const WAITS = { hours: 24, tries: 3 };
+  function chainWaits(notes, waits, now) {
+    const out = waits.slice();
+    for (const n of notes) {
+      const m = String(n).match(/^(.+?): no free (.+?) for a chain route$/);
+      if (m && !out.some(w => w.building === m[1])) out.push({ building: m[1], model: m[2], since: now, tries: 0 });
+    }
+    return out;
+  }
+  // vehicles: {num, model, onJob, inService, cond}; routes: [{vehicles}]. Condition: a truck of the model is home and on no route
+  function dueWaits(waits, vehicles, routes, now) {
+    const bound = new Set((routes || []).flatMap(r => r.vehicles || []));
+    const free = model => vehicles.some(v => v.model === model && !v.onJob && !v.inService && !(v.cond < 30) && !bound.has(v.num));
+    const run = [], keep = [], dropped = [];
+    for (const w of waits) {
+      if (now - w.since > WAITS.hours * 3600000 || w.tries >= WAITS.tries) dropped.push(w);
+      else if (free(w.model)) { run.push(w.building); keep.push({ ...w, tries: w.tries + 1 }); }
+      else keep.push(w);
+    }
+    return { run, keep, dropped };
+  }
+  // the buildings a focused pass has to look at: the named ones, their paired producer or factory, and what shares a route with them
+  function focusKeys(names, near, routes) {
+    const key = n => String(n).toLowerCase(), keys = new Set(names.map(key));
+    for (const [f, p] of Object.entries(near || {})) if (keys.has(key(f)) || keys.has(key(p))) { keys.add(key(f)); keys.add(key(p)); }
+    for (const r of routes || []) if (r.stops.some(x => names.map(key).includes(key(x)))) r.stops.forEach(x => keys.add(key(x)));
+    return keys;
+  }
   const FINANCE = { rate: 0.015, margin: 1.5, minLoan: 1000 };
   const hurdleDays = rate => 1 / ((rate > 0 ? rate : FINANCE.rate) * FINANCE.margin);
   const allowedBorrow = text => String(text || '').trim() === 'Borrow';
   // v0.54.0 (user, Dec 20): surplus cash repays loans - a certain 1.5 % a day. Surplus = cash above what is about to be needed
-  const REPAY = { operatingH: 6, horizonH: 24, min: 5000, step: 1000, afterBorrowH: 6 };
+  // Repaying frees the same credit at the same rate (no fee seen), so only what falls due soon is held
+  const REPAY = { operatingH: 6, horizonH: 6, min: 5000, step: 1000, afterBorrowH: 6, slot: { freight: 21000, passenger: 15000 }, maxLoans: 15, jumpEur: 60000, everyMin: 15 };
+  const allowedRepay = text => /^Repay( €[\d,.]+)?$/.test(String(text || '').trim());
+  // dearest first, then biggest (fewer payments)
+  function repayOrder(loans, amount) {
+    const out = [];
+    let left = amount;
+    for (const l of loans.slice().sort((a, b) => b.rate - a.rate || b.remaining - a.remaining)) {
+      if (left < 1 || out.length >= REPAY.maxLoans) break;
+      const pay = Math.min(left, l.remaining);
+      out.push({ n: l.n, pay, all: pay === l.remaining }); left -= pay;
+    }
+    return out;
+  }
+  // new production buildings finishing soon need a truck for what they make
+  function buildWaits(buildings, now) {
+    return (buildings || []).filter(b => b.construction && !b.level && b.construction.dueAt - now < REPAY.horizonH * 3600000 && b.recipe && b.recipe.outputs && b.recipe.outputs[0])
+      .map(b => ({ what: 'truck for ' + b.key, cost: (RIGS[rigOf(b.recipe.outputs[0].good)] || RIGS.box).cost }));
+  }
   // pure: what may be repaid now, and the reserve it leaves, item by item. opCostPerDay unknown = nothing is repaid
   function repayPlan({ cash, open, rate, opCostPerDay, depots, waiting, lastBorrow, now }) {
     const parts = [], hold = why => ({ amount: 0, reserve: parts.reduce((n, p) => n + p.eur, 0), parts, why });
     if (!(open > 0)) return hold('no loan is open');
     if (!(opCostPerDay > 0)) return hold('running costs not measured yet');
     parts.push({ what: REPAY.operatingH + ' h of running costs', eur: Math.round(opCostPerDay * REPAY.operatingH / 24) });
-    parts.push({ what: 'one day of interest', eur: Math.round(open * (rate || FINANCE.rate)) });
+    parts.push({ what: REPAY.operatingH + ' h of interest', eur: Math.round(open * (rate || FINANCE.rate) * REPAY.operatingH / 24) });
     for (const d of depots || []) {
-      const c = d.construction, k = CAPITAL[d.mode];
+      const c = d.construction, k = REPAY.slot[d.mode];
       if (!c || !d.next || !k || !(c.dueAt - now < REPAY.horizonH * 3600000)) continue;
       const slots = d.next.slots - d.slots;
-      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * k.price });
+      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * k });
     }
     for (const w of waiting || []) parts.push({ what: w.what + ' (waits for money)', eur: w.cost });
     const reserve = parts.reduce((n, p) => n + p.eur, 0);
@@ -2005,7 +2057,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2154,7 +2206,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4324,6 +4376,7 @@
       } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: ' + a.depot + ': ' + e.message); }
       finally { await toMap(); }
     }
+    await repayStep(plan.skipped.filter(x => x.cost).map(x => ({ what: x.what, cost: x.cost })));
   }
   // v0.40.1: move a building (user, Dec 19). Only these two buttons; forbidden() keeps blocking them everywhere else.
   async function moveClick(find) {
@@ -4455,7 +4508,7 @@
     }
     return done;
   }
-  let soonAgain = false;
+  let soonAgain = false, goodsFocus = null;
   // what the bank last said (read with the figures every few hours; borrow() reads it fresh before it clicks)
   const loanRoom = () => { const l = load('bank', null); return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
   // v0.52.0 (user, Dec 20): take exactly what a decided purchase is short, never money to leave lying
@@ -4474,10 +4527,54 @@
       need(await waitFor(button), 'the Borrow button stays grey');
       need(await click(button), 'Borrow not pressed');
       const after = need(await waitFor(() => { const l = PARSE.bank(main().innerText); return l && l.open >= before.open + amount - 1 ? l : null; }), 'the loan was not confirmed');
-      save('bank', { ...after, at: Date.now() });
+      save('bank', { ...after, at: Date.now() }); save('borrowedAt', Date.now());
       log('Director: borrowed EUR ' + amount + ' (EUR ' + Math.floor(after.available) + ' more possible)');
       return amount;
     } finally { await toMap(); }
+  }
+  // v0.54.0: repay loan by loan through the loan's own form; each payment must show up in the open sum before the next one
+  async function repay(amount) {
+    const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+    const main = () => document.querySelector('main') || document.body;
+    const rows = () => [...main().querySelectorAll('tr')];
+    const rowOf = n => rows().find(r => { const l = PARSE.loan(r.innerText); return l && l.n === n; });
+    let paid = 0, perDay = 0;
+    try {
+      need(await click(link('/play/pnl')), 'no Finances link');
+      need(await waitFor(link('/play/bank')), 'no Bank link');
+      need(await click(link('/play/bank')), 'no Bank link');
+      let bank = need(await waitFor(() => PARSE.bank(main().innerText)), 'bank not readable');
+      const before = bank.open;
+      need(await waitFor(() => rows().some(r => PARSE.loan(r.innerText))), 'no loan table');
+      const loans = rows().map(r => PARSE.loan(r.innerText)).filter(Boolean);
+      for (const p of repayOrder(loans, amount)) {
+        const row = need(rowOf(p.n), 'loan ' + p.n + ' not found'), open = () => [...row.querySelectorAll('button')].find(b => allowedRepay(txt(b)) && !b.disabled);
+        need(await click(open, false), 'Repay not pressed');
+        const form = () => { const f = rowOf(p.n) && rowOf(p.n).nextElementSibling; return f && f.innerText.includes('loan ' + p.n) && f.querySelector('input[inputmode=numeric]') ? f : null; };
+        const f = need(await waitFor(form), 'the repay form did not open');
+        if (!p.all) setValue(f.querySelector('input[inputmode=numeric]'), String(Math.floor(p.pay)));
+        const due = p.all ? p.pay : Math.floor(p.pay);
+        const go = () => [...(form() || f).querySelectorAll('button')].find(b => /€/.test(txt(b)) && allowedRepay(txt(b)) && !b.disabled && Math.abs(num(txt(b).replace(/^Repay €/, '')) - due) < 1);
+        need(await waitFor(go), 'the button does not say EUR ' + due);
+        need(await click(go), 'repayment not pressed');
+        bank = need(await waitFor(() => { const b = PARSE.bank(main().innerText); return b && b.open <= bank.open - due + 1 ? b : null; }), 'the repayment was not confirmed');
+        paid += due; perDay += due * (loans.find(l => l.n === p.n).rate || bank.rate);
+      }
+      save('bank', { ...bank, at: Date.now() });
+      if (paid) log('Director: repaid EUR ' + Math.round(paid) + ' (open EUR ' + Math.round(before) + ' -> ' + Math.round(bank.open) + '), saves EUR ' + Math.round(perDay) + ' interest a day');
+      return paid;
+    } finally { await toMap(); }
+  }
+  // after the investments: what is left over and not needed soon pays off loans
+  async function repayStep(waiting) {
+    const head = PARSE.header((document.querySelector('header') || {}).innerText), bank = load('bank', null), stats = load('earnings', null);
+    if (!head || !bank || !world.depots) return;
+    const day = (stats && stats.pnl && stats.pnl.yesterday) || {}, now = Date.now();
+    const p = repayPlan({ cash: head.cash, open: bank.open, rate: bank.rate, opCostPerDay: -(day['Operating costs'] || 0), depots: world.depots.data.depots, waiting: waiting.concat(buildWaits(world.buildings && world.buildings.data.buildings, now)), lastBorrow: load('borrowedAt', 0), now });
+    log('Director: reserve EUR ' + p.reserve + ' (' + p.parts.map(x => x.what + ' ' + x.eur).join(', ') + '), ' + (p.amount ? 'repaying EUR ' + p.amount : 'no repayment: ' + p.why));
+    save('repayMark', head.cash - p.amount);
+    if (!p.amount) return;
+    try { await repay(p.amount); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: repayment stopped, ' + e.message); }
   }
   async function buyRigs(wants, notes) {
     if (!wants.length) return 0;
@@ -4513,16 +4610,18 @@
       return name + ': ' + (e instanceof Abort ? e.message : 'page not as expected (' + e.message + '), left alone');
     }
   }
-  async function routesPass(dry, fresh) {
+  async function routesPass(dry, fresh, focus) {
     const notes = [];
     try {
       let routes = (await readRoutes()).filter(r => r && !ours(r));
+      const pairNames = world.buildings ? Object.fromEntries(Object.entries(feedPairs(world.buildings.data.buildings, (world.routes && world.routes.data.routes) || [])).map(([f, p]) => [f.replace(/_/g, ' '), p.replace(/_/g, ' ')])) : {};
+      const keys = focus ? focusKeys(focus, pairNames, routes) : null, wanted = n => !keys || keys.has(String(n).toLowerCase().replace(/_/g, ' '));
       // v0.53.0: a raw route beside an empty factory is removed, and this pass builds the chain in its place
       if (!dry && world.buildings && world.routes) {
         const trial = load('trial', null), skip = trial && trial.route ? [trial.from, trial.to].map(n => String(n).toLowerCase().replace(/ (?=[a-z])/g, '_')) : [];
         for (const x of rawToChain(world.buildings.data.buildings, world.routes.data.routes, load('prices', {}), skip)) {
           const r = routes.find(y => y.number === x.route);
-          if (!r) continue;
+          if (!r || !(wanted(x.factory) || wanted(x.source))) continue;
           await deleteRoute(r, false, 'processing pays more');
           routes = routes.filter(y => y !== r);
           notes.push('Route ' + x.route + ' removed: ' + x.factory + ' stands beside ' + x.source + ' and processing is worth EUR ' + x.value + ' a unit against EUR ' + x.raw + ' raw');
@@ -4535,7 +4634,7 @@
       const snap = world.depots, depots = rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000 ? snap.data : null, [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), goodsDepots);   // v0.35.3: the snapshot orders the depots when it is fresh, else the old fixed order
       const buildings = [];
       for (const b of made) {
-        if (/^Warehouse\b/.test(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)
+        if (/^Warehouse\b/.test(b.name) || !wanted(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)
         if (claimed(b.name, load('moving', null), Date.now())) { notes.push(b.name + ': being moved, routes wait'); continue; }
         const { info, buyers: near } = await readBuilding(b.name, true);
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
@@ -4561,7 +4660,7 @@
       }
       await toRouteList();
       const mine = [], foreign = new Set(), byHandFeeds = [];
-      for (const r of routes.filter(r => r.stops.some(x => names.includes(x)))) {
+      for (const r of routes.filter(r => r.stops.some(x => names.includes(x) && wanted(x)))) {
         const stops = await stopsOf(r.number);
         const shape = shapeOfStops(stops, names);
         if (shape && !fresh) mine.push({ r, stops, shape });
@@ -4616,7 +4715,7 @@
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
         // v0.38.2: nothing changed since the last look = no editor is opened; what that look claimed (buyer, reserved trucks) is kept
         const memo = load('routeSeen', {}), served0 = m => m && m.served;
-        const sig = dry || fresh || !liveBuilding(b.name) ? null : JSON.stringify([[b.name].concat((own && own.stops.map(x => x.name)) || supply).map(n => buildingSig(liveBuilding(n))), own && [own.r.number, own.r.vehicles, own.r.paused], sh.shape, ((fresh_('depots') || {}).depots || []).map(d => d.free)]);
+        const sig = dry || fresh || focus || !liveBuilding(b.name) ? null : JSON.stringify([[b.name].concat((own && own.stops.map(x => x.name)) || supply).map(n => buildingSig(liveBuilding(n))), own && [own.r.number, own.r.vehicles, own.r.paused], sh.shape, ((fresh_('depots') || {}).depots || []).map(d => d.free)]);
         if (sig && unchanged(memo[b.name], sig, Date.now())) {
           const m = memo[b.name];
           taken.push(...m.taken); for (const [n, v] of m.reserve) reserve.set(n, v);
@@ -4655,14 +4754,17 @@
       await toContracts();
     }
   }
-  async function goods(dry, fresh) {
+  async function goods(dry, fresh, focus) {
     probeBudget = 3;
     let notes = null;
+    const t0 = Date.now(), fullDue = goodsAt;
     try {
       need(!form() && !lineForm(), 'an editor is open - close it');
-      log('Routes: checking');
-      notes = await routesPass(dry, fresh);
+      log('Routes: checking' + (focus ? ' only ' + focus.join(', ') : ''));
+      notes = await routesPass(dry, fresh, focus);
       for (const n of notes) log('Routes: ' + n);
+      if (!dry) save('waits', chainWaits(notes, load('waits', []).filter(w => !notes.some(n => n.startsWith('set ') && n.includes(w.building))), Date.now()));
+      log('Routes: ' + (focus ? 'focused' : 'full') + ' pass took ' + ((Date.now() - t0) / 60000).toFixed(1) + ' min');
       goodsNote = notes.find(n => /^(would )?set |^bought |resume/.test(n)) || 'Goods routes checked, ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
       goodsWarn = '';
     } catch (e) {
@@ -4670,7 +4772,7 @@
       if (e instanceof Unsafe) setGoods(false);
       try { await toContracts(); } catch (e2) {}
     }
-    goodsAt = Date.now() + (soonAgain ? ROUTING.soonMin : ROUTING.everyMin) * 60000;   // new rigs: look again soon to give them their routes
+    goodsAt = focus && !soonAgain ? fullDue : Date.now() + (soonAgain ? ROUTING.soonMin : ROUTING.everyMin) * 60000;   // new rigs: look again soon to give them their routes
     soonAgain = false;
     render();
     return { notes, warn: goodsWarn };
@@ -4777,12 +4879,22 @@
       save('stallSince', still);
     }
     save('director', r.memory);
+    const waits = load('waits', []);
+    if (waits.length && runGoods && !goodsFocus && world.depots && world.routes) {
+      const d = dueWaits(waits, world.depots.data.depots.flatMap(x => x.vehicles || []), world.routes.data.routes, Date.now());
+      for (const w of d.dropped) log('Director: stopped waiting for a ' + w.model + ' for ' + w.building + ' (the next full pass decides)');
+      if (d.run.length || d.dropped.length) save('waits', d.keep);
+      if (d.run.length) { log('Director: a truck is free, routing ' + d.run.join(', ')); goodsFocus = d.run; }
+    }
     if (r.wake.includes('bus') && runBus) busAt = 0;
     if (r.wake.includes('routes') && runGoods) goodsAt = 0;
     if (r.wake.includes('advisor')) skillsAsked = true;   // v0.38.2: the skill step only, not the whole Advisor check
     if (r.wake.includes('recipe')) recipeAsked = true;
     if (r.wake.includes('supply') && runGoods) repairAsked = true;
     if (Date.now() - capitalAt >= CAPITAL.everyMin * 60000) capitalAsked = true;
+    // money came in (or a sale): look at investments and loans now, not at the next round
+    const cashNow = world.company && world.company.data.cash;
+    if (cashNow - load('repayMark', cashNow) > REPAY.jumpEur && Date.now() - capitalAt >= REPAY.everyMin * 60000) capitalAsked = true;
     for (const id of r.solved) log('Director: solved ' + id);
     for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
     const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
@@ -4822,7 +4934,7 @@
     if (!histReady) await syncHistory();
     if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
-    if (!pressed && !runDay && !runNight && !watchAsked && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runGoods && goodsFocus) && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
     paused = '';
     if (!atHome()) {
@@ -4845,7 +4957,8 @@
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
     if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
-    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { await goods(false); keepDue(); }
+    if (runGoods && goodsFocus && Date.now() < goodsAt && onContracts() && spare()) { const f = goodsFocus; goodsFocus = null; await goods(false, false, f); keepDue(); }
+    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { goodsFocus = null; await goods(false); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
   }
@@ -5081,6 +5194,8 @@
     trial: () => load('trial', null),
     economy: () => economy(),
     allocation: () => allocation(),
+    // v0.54.0: look at these buildings only, not at all of them
+    focus: names => { goodsFocus = [].concat(names); pressed = true; return goodsFocus; },
     outcomes: () => judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])),
     earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
