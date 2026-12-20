@@ -29,6 +29,7 @@ Measured on Dec 20: 86-87 % of two tasks was polling. The user may have to shut 
 - Every wait has a reason, a condition, a timeout and a fallback. Condition already true: go on. Not true in time: find the cause, don't extend.
 - Never sleep in browser calls for trucks, builds or planner passes. The Director acts by itself (waits list, focused passes, `__plaAdvisor.focus([...])`). Start it, do other work, look once when the known time has come (a background `sleep` for that time, no repeated looks).
 - Wait for events, not for time: `node tools/wait-for.js "<regex>" <timeoutSeconds>` in a background Bash returns the moment the Director's journal shows the event (history server saves every 60 s; local file, no game load).
+- **Work first (user, Dec 20 2026, 22:12):** never wait for an event while useful independent work remains (code, tests, docs, calculations from existing data). Never start a long blocking wait; an event check is a quick look at the journal/history after a finished work package, not a reason to suspend the session. Wait only when the next step truly depends on the event. Never replace a long wait by a polling loop.
 - In-page waiting is only for the game's answer to a click: check every 0.2-0.3 s, stop on the condition.
 - Save at every step: commit and push working code, keep `docs/director-state.md` resumable. Don't start what cannot reach a safe point before the user's stated deadline.
 
