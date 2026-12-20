@@ -864,7 +864,12 @@
     depot: ['Crew briefing', 'Pallet jacks', 'Loading lanes', 'Dispatch desk', 'Long bay row', 'Diesel contract', 'Yard lease', 'Night shift', 'Mega yard', 'Tidy yard', 'Eco driving', 'Fleet tuning', 'Tyre service', 'Quick checks', 'Kerb markings', 'Trailer yard', 'Bulk supplies', 'Grease pit', 'Spare parts shelf', 'Workshop crew', 'Coupling drill'],
     bus: ['Depot routine', 'Quick doors', 'All-door boarding', 'Fuel cards', 'Lean overheads', 'Workshop shifts', 'Wide yard', 'Dense network', 'Rush-hour timetable'],
     hq: ['Customer desk', 'Franchise network', 'Treasury', 'Shift planning'],
-    quarry: ['Crusher tuning', 'Drill pattern', 'Jaw crusher', 'Round-the-clock blasting', 'Loading ramp', 'Sand screening', 'Site office', 'Stockyard', 'Spoil heap', 'Weighbridge', 'Bunker bays', 'Shift rota', 'Haul roads'],
+    quarry: ['Crusher tuning', 'Drill pattern', 'Jaw crusher', 'Round-the-clock blasting', 'Loading ramp', 'Sand screening', 'Site office', 'Stockyard', 'Spoil heap', 'Weighbridge', 'Bunker bays', 'Shift rota', 'Haul roads', 'Loader fleet', 'Second loader'],
+    // v0.54.0: the paths recorded in docs/skills.md (cycle time first, then output); a name the tree does not have is passed over
+    farm: ['Crop rotation', 'Early sowing', 'Loading yard', 'Drainage plan', 'Double harvest', 'Farm office', 'Harvester fleet', 'Extra acreage'],
+    mill: ['Milling rhythm', 'Stone dressing', 'Roller speed', 'Round-the-clock milling'],
+    concrete_plant: ['Batch timing', 'Mixer speed', 'Twin-shaft mixer', 'Continuous batching', 'Loading bay', 'Silo extension', 'Gravel bins', 'Plant yard'],
+    forestry: ['Felling plan', 'Harvester fleet', 'Extra acreage'],
   };
   // only a truck depot has its branch fixed by the plan (Heavy haul); elsewhere picking one is left to the user
   const PICKS_BRANCH = { depot: true };
