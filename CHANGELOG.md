@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.1
+- A statistics page that fails to load is tried again, and a failed measurement repeats after 10 minutes instead of 3 hours.
+
 ## 0.47.0
 - Controlled trial: `__plaAdvisor.startTrial(from, to, truck)` checks trailer, intake and storage, records a baseline, creates the route; after 7 days the Director keeps it only if the chain gained more than the truck gave up and more goods arrived, else removes it.
 

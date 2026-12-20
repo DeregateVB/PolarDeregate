@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.47.0
+// @version      0.47.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.47.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.47.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3371,6 +3371,7 @@
         need(await click(link('/play/fleet/' + tabPath)), 'no ' + tabPath + ' statistics link');
         need(await waitFor(() => location.pathname === '/play/fleet/' + tabPath && named(/^7 days$/i)()), tabPath + ' statistics did not load');
         await click(named(/^7 days$/i), false); await nap(2000);
+        if (!await waitFor(() => parse(main()), 8000)) { await click(named(/^7 days$/i), false); await nap(3000); }   // seen live: 'Could not load the statistics', the next try worked
         return need(await waitFor(() => parse(main()), 15000), tabPath + ' table not readable');
       };
       const routes = await table('routes', PARSE.routeStats), buildings = await table('production', PARSE.productionStats);
@@ -3388,7 +3389,7 @@
       if (e) log('Director: ' + e.chains.length + ' chains, best EUR ' + e.chains[0].netPerDay + ' a day; ' + e.findings.slice(0, 3).map(f => f.what + ' ' + f.kind + ' (' + f.confidence + ')').join(', '));
     } catch (e) {
       if (!(e instanceof Abort)) throw e;
-      save('earnings', { ...(last || {}), at: Date.now(), error: e.message }); log('Director: not measured: ' + e.message);
+      save('earnings', { ...(last || {}), at: Date.now() - (MEASURE.everyMin - 10) * 60000, error: e.message });   // tried again in 10 minutes log('Director: not measured: ' + e.message);
     } finally { await toMap(); }
   }
   const bulkPool = () => load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] }));
