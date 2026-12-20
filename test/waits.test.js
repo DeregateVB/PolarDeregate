@@ -29,3 +29,25 @@ test('a woken routes pass looks at the buildings that woke it, else at everythin
   assert.deepStrictEqual(PLAN.direct([item('stall:forestry 3')], {}, now).focus, ['forestry 3']);
   assert.strictEqual(PLAN.direct([item('stall:forestry 3'), item('somethingelse')], {}, now).focus, null);
 });
+
+test('planner queue: no duplicates; a finished job leaves, a failed one stays for three tries; later additions stay', () => {
+  const q = PLAN.queueAdd(PLAN.queueAdd([], ['a', 'a']), ['a', 'b']);
+  assert.deepStrictEqual(q.map(x => x.name), ['a', 'b']);
+  assert.deepStrictEqual(PLAN.queueAfter(q, ['a'], true).map(x => x.name), ['b']);
+  let f = q;
+  f = PLAN.queueAfter(f, ['a'], false); assert.strictEqual(f.length, 2);
+  f = PLAN.queueAfter(PLAN.queueAfter(f, ['a'], false), ['a'], false); assert.deepStrictEqual(f.map(x => x.name), ['b']);
+});
+test('skills: only trees of a changed plan are reopened', () => {
+  const kept = { 'Depot 1': 3, 'Mill 1': 4, 'Sawmill 1': 4, HQ: 2 };
+  const now = PLAN.planPrints({ depot: ['a'], mill: ['b'], hq: ['c'] });
+  assert.deepStrictEqual(PLAN.keptAfter(kept, null, now), { 'Depot 1': 3, 'Sawmill 1': 4, HQ: 2 });
+  assert.deepStrictEqual(PLAN.keptAfter(kept, now, now), kept);
+  assert.deepStrictEqual(PLAN.keptAfter(kept, { ...now, depot: 'x' }, now), { 'Mill 1': 4, 'Sawmill 1': 4, HQ: 2 });
+});
+test('skills: a producer whose output is not taken keeps its points', () => {
+  const full = [{ building: 'farm 1', cause: 'next building cannot take more' }, { building: 'forestry 3', cause: 'no working route' }];
+  assert.ok(PLAN.skillHold('farm', 'Farm 1', full));
+  assert.ok(!PLAN.skillHold('forestry', 'Forestry 3', full));
+  assert.ok(!PLAN.skillHold('mill', 'Mill 1', full));
+});

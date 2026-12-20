@@ -883,6 +883,16 @@
     }
     return null;
   }
+  // v0.54.0: a fingerprint per kind, so that only the trees whose plan changed are opened again
+  const planPrints = order => Object.fromEntries(Object.entries(order).map(([k, v]) => [k, v.join('|')]));
+  const kindOfName = name => /^Bus depot/i.test(name) ? 'bus' : /^Depot/i.test(name) ? 'depot' : name === 'HQ' ? 'hq' : String(name).toLowerCase().replace(/ \d+$/, '').replace(/ /g, '_');
+  function keptAfter(kept, before, now) {
+    // no record yet: the depot, bus and HQ plans are as they were; the building plans are new
+    const same = k => before ? before[k] === now[k] : ['depot', 'bus', 'hq'].includes(k) || !now[k];
+    return Object.fromEntries(Object.entries(kept).filter(([name]) => same(kindOfName(name))));
+  }
+  // a producer whose output nobody takes gains nothing from speed: the points wait (learning cannot be undone)
+  const skillHold = (kind, name, full) => /^(quarry|farm|forestry)$/.test(kind) && (full || []).some(f => f.building === String(name).toLowerCase() && f.cause === 'next building cannot take more');
   PARSE.points = function (text) { const m = String(text || '').match(/(\d+) (?:skill )?points? to spend/); return m ? +m[1] : null; };
   // market (user, Dec 13): the route lives off new production, so all above a small cushion is listed at the top price.
   // Listed units are locked until sold; buyers may take any part; a lot under minLot would waste one of the 5 places.
@@ -1583,6 +1593,24 @@
     for (const r of routes || []) if (r.stops.some(x => names.map(key).includes(key(x)))) r.stops.forEach(x => keys.add(key(x)));
     return keys;
   }
+  // v0.54.0: the game's vehicle answer. Measured 9.6 s with 43 vehicles; the wait follows what was measured
+  const ANSWER = { minMs: 12000, maxMs: 40000, firstMs: 25000, factor: 1.5, samples: 5, noRequestMs: 6000, retryMs: 60000, retryMaxMs: 600000 };
+  function answerTimeout(samples) {
+    if (!samples || samples.length < ANSWER.samples) return ANSWER.firstMs;
+    const sorted = samples.slice().sort((a, b) => a - b), p95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
+    return Math.min(ANSWER.maxMs, Math.max(ANSWER.minMs, Math.round(p95 * ANSWER.factor)));
+  }
+  const retryMs = n => Math.min(ANSWER.retryMaxMs, ANSWER.retryMs * Math.pow(2, Math.max(0, n - 1)));
+  // only a request asked at or after `since` can be this offer's: answered, failed, still pending, or none asked
+  function offerReply(replies, o, since) {
+    const mine = replies.filter(r => r.sent >= since);
+    const hit = mine.find(r => r.at && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1);
+    if (hit) return { state: 'answered', info: hit };
+    if (!mine.length) return { state: 'none' };
+    return { state: mine.some(r => !r.at && !r.failed) ? 'pending' : 'failed' };
+  }
+  const queueAdd = (q, names) => q.concat([...new Set(names)].filter(n => !q.some(x => x.name === n)).map(name => ({ name, tries: 0 })));
+  const queueAfter = (q, done, ok) => q.flatMap(x => !done.includes(x.name) ? [x] : ok || x.tries >= 2 ? [] : [{ name: x.name, tries: x.tries + 1 }]);
   const FINANCE = { rate: 0.015, margin: 1.5, minLoan: 1000 };
   const hurdleDays = rate => 1 / ((rate > 0 ? rate : FINANCE.rate) * FINANCE.margin);
   const allowedBorrow = text => String(text || '').trim() === 'Borrow';
@@ -2062,7 +2090,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2213,7 +2241,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2387,8 +2415,17 @@
       // v0.35.0: every answer the page loads for the world snapshot is read as it passes (status 200 only); nothing is requested
       const wk = PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
       if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
-      if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
-        answer.then(r => r.clone().json()).then(j => { const info = PARSE.vehicles(j); if (info) { replies.push(Object.assign(info, { at: Date.now() })); replies.splice(0, replies.length - 20); } }).catch(() => {});
+      if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0]))) {
+        // v0.54.0: remembered from the moment it is asked, so a late answer is never taken for a later offer's
+        const rec = { sent: Date.now() };
+        replies.push(rec); replies.splice(0, replies.length - 20);
+        answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => {
+          const info = j && PARSE.vehicles(j);
+          if (!info) { rec.failed = true; return; }
+          Object.assign(rec, info, { at: Date.now() });
+          save('answerMs', load('answerMs', []).concat(rec.at - rec.sent).slice(-100));
+        }).catch(() => { rec.failed = true; });
+      }
     } catch (e) {}
     return answer;
   };
@@ -2409,7 +2446,14 @@
     // the game answers the page's own vehicle request when the offer opens; that answer holds the whole calculation (pay, costs, profit, delivery time)
     // v0.33.1: "No free vehicle can take this cargo now" comes with no vehicle answer: do not wait 10 s for one (reads took 9 s each, the good offers expired unread)
     const nofree = () => { const li = findOffer(o); return !!li && /No free vehicle can take this cargo now/i.test(li.innerText); };
-    let info = await waitFor(() => answerFor(o, since) || (nofree() && { none: true }), 25000);
+    const limit = answerTimeout(load('answerMs', []));
+    const got = await waitFor(() => {
+      if (nofree()) return { state: 'nofree' };
+      const r = offerReply(replies, o, since);
+      return r.state === 'answered' || r.state === 'failed' || (r.state === 'none' && Date.now() - since > ANSWER.noRequestMs) ? r : null;
+    }, limit) || { state: 'timeout' };
+    let info = got.state === 'nofree' ? { none: true } : got.state === 'answered' ? got.info : null;
+    if (info) unanswered.delete(o.key);
     // no vehicle answer and no calculation after 3 s (the card shows only "Costs ..."): no truck of this kind can take it now, the game does not even calculate
     if (info && info.none) {
       const was = noFree[o.cargo] && noFree[o.cargo].freed === freed ? noFree[o.cargo] : { units: Infinity, deadline: 0 };
@@ -2418,8 +2462,14 @@
       return true;
     }
     let c = info && info.calc;
-    log('Jobs: ' + dest(o.route) + ' answered in ' + Math.round((Date.now() - since) / 1000) + ' s' + (info ? '' : ' (no answer)'));
-    if (!info) return false;   // no verdict without an answer: it is looked at again, not booked as "no job"
+    if (!info) {   // no verdict without an answer: it is looked at again later, never booked as "no job"
+      const n = ((unanswered.get(o.key) || {}).n || 0) + 1, later = retryMs(n);
+      unanswered.set(o.key, { n, until: Date.now() + later });
+      log('Jobs: ' + dest(o.route) + ' not answered (' + got.state + ' after ' + Math.round((Date.now() - since) / 1000) + ' s), looked at again in ' + Math.round(later / 1000) + ' s');
+      await closeOffer(o);
+      return false;
+    }
+    log('Jobs: ' + dest(o.route) + ' answered in ' + Math.round((Date.now() - since) / 1000) + ' s');
     if (!c) {   // no answer read: fall back to the Calculation block on screen
       for (const [need, label] of [[/Profit/i, /^▸?\s*Pay\b/], [/to spare/i, /^▸?\s*Deadline\b/]]) {
         const li = findOffer(o); if (!li) return false;
@@ -2438,7 +2488,8 @@
   }
   // any job that makes money and arrives on time is good enough: a parked truck earns nothing
   // Night routes: decided truck by truck from the game's answer. Only if that cannot be read, the blunt clock rule.
-  const answerFor = (o, since) => replies.find(r => r.at >= since && r.amount === o.units && Math.abs(r.deadline / 60 - o.deadline) <= 1);
+  const answerFor = (o, since) => { const r = offerReply(replies, o, since); return r.state === 'answered' ? r.info : null; };
+  const unanswered = new Map();   // offer -> { until, n }: not asked again before then
   const nightBlocks = (o, delivery) => o.unit === 'pallets' && blockOneOff(berlinMinutes(new Date()), delivery, hasNight());
   const blocked = o => o.fit ? !o.fit.ok : nightBlocks(o, o.delivery);
   const good = o => !!o.deep && o.profit > 0 && o.spare >= S.minSpare && !blocked(o);
@@ -2448,6 +2499,7 @@
     if (!freeCarry(o, free)) return false;
     if (!catsOf()[o.cargo] && !free.nums.length) return false;
     if (o.expiresMin !== null && o.expiresMin <= 1) return false;
+    if (Date.now() < ((unanswered.get(o.key) || {}).until || 0)) return false;
     const e = book.get(o.key);
     // the game already said no to a smaller (or equal) load of this kind with at least as long a deadline, and no truck has come home since
     const nf = noFree[o.cargo];
@@ -3767,10 +3819,12 @@
     const owned = [...text.matchAll(/^(Depot \d+|Bus depot \d+) · level/gm)].map(m => ({ name: m[1], kind: /^Bus/.test(m[1]) ? 'bus' : 'depot' }))
       .concat(PARSE.production(text).map(b => ({ name: b.name, kind: /^Quarry/.test(b.name) ? 'quarry' : 'other' })));
     // v0.54.0: "kept" was decided by the plan of that day - a changed plan looks at every tree again
-    const plan = JSON.stringify(SKILL_ORDER);
-    if (load('keptPlan', '') !== plan) { save('keptPoints', {}); save('keptPlan', plan); }
+    const plans = planPrints(SKILL_ORDER), before_ = load('keptPlan', null);
+    if (JSON.stringify(before_) !== JSON.stringify(plans)) { save('keptPoints', keptAfter(load('keptPoints', {}), before_, plans)); save('keptPlan', plans); }
     const kept = load('keptPoints', {}), snap = fresh_('buildings');
-    const todo = skillTargets(owned, snap && snap.buildings, fresh_('skills'), kept), keep = (name, n) => { kept[name] = n; save('keptPoints', kept); };
+    const todo = skillTargets(owned, snap && snap.buildings, fresh_('skills'), kept), report = allocation();
+    todo.list = todo.list.filter(b => !skillHold(b.kind, b.name, report && report.full));
+    const keep = (name, n) => { kept[name] = n; save('keptPoints', kept); };
     for (const b of todo.list) {
       await buildingsList();
       need(await click(() => [...panel().querySelectorAll('button')].find(x => txt(x).startsWith(b.name + ' · '))), 'cannot open ' + b.name);
@@ -4520,8 +4574,9 @@
     }
     return done;
   }
-  let soonAgain = false, goodsFocus = load('focus', null);
-  const focusOn = names => { goodsFocus = names && [...new Set((goodsFocus || []).concat(names))]; save('focus', goodsFocus); };
+  let soonAgain = false, queue = load('focus', null) || [];   // buildings waiting for a focused pass: { name, tries }
+  const setQueue = q => { queue = q; save('focus', queue); };
+  const focusOn = names => setQueue(queueAdd(queue, names));
   // what the bank last said (read with the figures every few hours; borrow() reads it fresh before it clicks)
   const loanRoom = () => { const l = load('bank', null); return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
   // v0.52.0 (user, Dec 20): take exactly what a decided purchase is short, never money to leave lying
@@ -4651,7 +4706,10 @@
       for (const b of made) {
         if (/^Warehouse\b/.test(b.name) || !wanted(b.name)) continue;   // a warehouse has no recipe by design (seen live Dec 18: only capacity, stock, trailer spaces)
         if (claimed(b.name, load('moving', null), Date.now())) { notes.push(b.name + ': being moved, routes wait'); continue; }
-        const { info, buyers: near } = await readBuilding(b.name, true);
+        let read;
+        try { read = await readBuilding(b.name, true); }
+        catch (e) { if (!(e instanceof Abort)) throw e; notes.push(b.name + ': not read this pass, ' + e.message); await buildingsList(); continue; }
+        const { info, buyers: near } = read;
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
         if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
         for (const x of r.outputs.concat(r.inputs)) if (!GOODS[x.good] && UNIT_RIG[x.unit]) { GOODS[x.good] = x.unit; save('goods', { ...load('goods', {}), [x.good]: x.unit }); notes.push('new good ' + x.good + ' (' + x.unit + '): carried like other ' + x.unit + ' goods'); }
@@ -4677,7 +4735,9 @@
       await toRouteList();
       const mine = [], foreign = new Set(), byHandFeeds = [];
       for (const r of routes.filter(r => r.stops.some(x => names.includes(x) && wanted(x)))) {
-        const stops = await stopsOf(r.number);
+        let stops;
+        try { stops = await stopsOf(r.number); }
+        catch (e) { if (!(e instanceof Abort)) throw e; r.stops.forEach(x => foreign.add(x)); notes.push('Route ' + r.number + ': not read this pass, its buildings are left alone'); await toRouteList(); continue; }
         const shape = shapeOfStops(stops, names);
         if (shape && !fresh) mine.push({ r, stops, shape });
         else if (!fresh) { r.stops.forEach(x => foreign.add(x)); byHandFeeds.push(r.stops); notes.push('Route ' + r.number + ': not a simple goods route, left alone'); }
@@ -4903,7 +4963,7 @@
     }
     save('director', r.memory);
     const waits = load('waits', []);
-    if (waits.length && runGoods && !goodsFocus && world.depots && world.routes) {
+    if (waits.length && runGoods && !queue.length && world.depots && world.routes) {
       const d = dueWaits(waits, world.depots.data.depots.flatMap(x => x.vehicles || []), world.routes.data.routes, Date.now());
       for (const w of d.dropped) log('Director: stopped waiting for a ' + w.model + ' for ' + w.building + ' (the next full pass decides)');
       if (d.run.length || d.dropped.length) save('waits', d.keep);
@@ -4957,7 +5017,7 @@
     if (!histReady) await syncHistory();
     if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
-    if (!pressed && !runDay && !runNight && !watchAsked && !(runGoods && goodsFocus) && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runGoods && queue.length) && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
     paused = '';
     if (!atHome()) {
@@ -4980,8 +5040,9 @@
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
     if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
-    if (runGoods && goodsFocus && Date.now() < goodsAt && onContracts() && spare()) { const f = goodsFocus; await goods(false, false, f); focusOn(null); keepDue(); }
-    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { await goods(false); focusOn(null); keepDue(); }
+    // what was queued while a pass ran stays queued; a pass that failed leaves its buildings for another try
+    if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
+    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
   }
@@ -5082,7 +5143,7 @@
     log('Jobs: follow-up? ' + dest(o.route));
     const since = Date.now();
     if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
-    const info = await waitFor(() => answerFor(o, since), 8000);
+    const info = await waitFor(() => answerFor(o, since), answerTimeout(load('answerMs', [])));
     const plan = info && followPlan(info, CARGO[o.unit].maxTrucks, o.km);
     if (!plan || followProfit(o.pay, o.km, plan, o.unit) < FOLLOW.minProfit * plan.trucks.length) {
       const why = !info ? 'unread' : plan ? 'pay' : 'late';
@@ -5218,7 +5279,8 @@
     economy: () => economy(),
     allocation: () => allocation(),
     // v0.54.0: look at these buildings only, not at all of them
-    focus: names => { focusOn([].concat(names)); pressed = true; return goodsFocus; },
+    focus: names => { focusOn([].concat(names)); pressed = true; return queue; },
+    queue: () => queue,
     invest: () => { capitalAsked = true; },   // the investment pass and repayment now
     outcomes: () => judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])),
     earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
