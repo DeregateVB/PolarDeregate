@@ -1,10 +1,11 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (Dec 20 20:02, v0.54.0 live)
-- Director on. Route 140 (Forestry 3 -> Sawmill 4 -> Wuppertal, #110) verified running. Route 99 deleted; Forestry 4 chain queued (#139 free since ~20:00).
+## RESUME HERE (Dec 20 20:07, v0.54.0 live)
+- Director on. Routes 140 (Forestry 3 -> Sawmill 4) and 141 (Forestry 4 -> Sawmill 3) built; timber sales not yet measured.
+- Next: Mill 5 gets no grain (Farm 5 sells raw on route 137; one truck cannot run grain + flour). Needs a feed route plus a flour truck; the planner's figure is about EUR 13,000 a day.
 - Repaid EUR 226,000 today (open 1,259,528). Borrowing fixed, not yet exercised live.
-- Full pass 18.4 min (baseline), focused pass 3.2 min (8 buildings, mostly dispatch turns).
-- Open: phase times with dispatch share ("Routes: time - ..."), mills 5/5 need grain and a flour truck, judge bus depot 3, Mill 5, Forestry 2 upgrades (7 days).
+- Full pass 18.4 min (baseline), focused pass 3.4 min. Vehicle answers: n=63, median 3.3 s, p95 10.0 s.
+- Judge bus depot 3, Mill 5, Forestry 2 upgrades once 7 days of figures exist.
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
