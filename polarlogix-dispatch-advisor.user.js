@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.47.3
+// @version      0.47.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.47.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.47.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3312,8 +3312,12 @@
     const why = trialChecks({ ...trialInput(), from, to, num });
     if (why.length) return 'not started: ' + why.join('; ');
     if ((load('trial', null) || {}).route) return 'not started: a trial is already running';
+    // queued first: from here on the planners leave the truck alone, and a truck that is out on a job is tried again every planning pass
+    save('trial', { pending: true, from, to, num, asked: (load('trial', null) || {}).asked || Date.now(), baseline: (load('trial', null) || {}).baseline || null });
     const baseline = trialFigures(from, to, num);
-    if (!baseline || baseline.chainPerDay === null || baseline.truckPerDay === null) return 'not started: no fresh figures to compare against';
+    if (!baseline || baseline.chainPerDay === null || baseline.truckPerDay === null) return 'queued: no fresh figures to compare against yet';
+    save('trial', { ...load('trial', null), baseline });
+    let held = null;
     const depot = world.depots.data.depots.find(d => d.vehicles.some(v => v.num === num));
     await toRouteList();
     const before = new Set((await readRoutes()).map(r => r.number));
@@ -3322,7 +3326,8 @@
       need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await nap(900), radio(/^Loop/).checked), 'could not choose loop');
       await setDepot(depot.number);
       const truck = (await editorTrucks()).find(t => t.num === num);
-      need(truck && !truck.others, 'truck #' + num + ' is not offered for a route now');
+      if (!truck || truck.others) return 'queued: truck #' + num + ' is not free yet';
+      held = truck.id;
       await tick([truck.id]);
       const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
       setValue(input, (TRIAL.prefix + ' ' + from).slice(0, 32)); await nap(300);
@@ -3333,21 +3338,30 @@
     } finally { await closeEditor(); }
     const made = (await readRoutes()).find(r => !before.has(r.number));
     if (!made) throw new Unsafe('check the trial route by hand: it is not in the list');
-    save('trial', { route: made.number, from, to, num, start: Date.now(), baseline, samples: [] });
+    save('trial', { route: made.number, from, to, num, id: held, depot: depot.number, start: Date.now(), baseline, samples: [] });
     recordAct('trial', 'route ' + made.number + ': truck #' + num + ' ' + from + ' to ' + to, 0, to);
     log('Director: trial started, route ' + made.number + ' with #' + num + ' (' + from + ' to ' + to + '), judged after ' + TRIAL.days + ' days');
     await toContracts();
     return 'started route ' + made.number;
   }
   async function judgeTrial() {
-    const t = load('trial', null); if (!t || !t.route) return;
+    const t = load('trial', null); if (!t) return;
+    if (t.pending) {
+      try { const r = await startTrial(t.from, t.to, t.num); if (/^not started/.test(r)) { save('trial', { ...t, pending: false, verdict: r }); log('Director: trial ' + r); } }
+      catch (e) { if (!(e instanceof Abort)) throw e; log('Director: trial not started yet: ' + e.message); await toContracts(); }
+      return;
+    }
+    if (!t.route) return;
     const after = trialFigures(t.from, t.to, t.num), stat = ((load('earnings', null) || {}).routes || []).find(r => r.number === t.route);
     if (after) t.samples = (t.samples || []).concat([{ ...after, route: stat ? { sales: stat.sales, costs: stat.costs, fill: stat.fill } : null }]).slice(-80);
     const v = trialVerdict(t, { now: Date.now(), after, routes: trialInput().routes, actions: load('actions', []) });
     if (v.verdict !== t.verdict) log('Director: trial route ' + t.route + ': ' + v.verdict + (v.netPerDay === undefined ? '' : ' (chain ' + v.gainPerDay + ' a day, truck gave up ' + v.costPerDay + ')') + (v.why ? ' - ' + v.why : ''));
     t.verdict = v.verdict; t.result = v;
     if (v.verdict === 'remove') {
-      try { await toRouteList(); const row = (await readRoutes()).find(r => r.number === t.route); if (row) await deleteRoute(row, false, 'trial did not pay'); t.route = null; recordAct('trial', 'removed trial route: #' + t.num + ' back to contracts', 0, t.to); }
+      try {
+        await toRouteList(); const row = (await readRoutes()).find(r => r.number === t.route); if (row) await deleteRoute(row, false, 'trial did not pay'); t.route = null; recordAct('trial', 'removed trial route: #' + t.num + ' back to contracts', 0, t.to);
+        await toContracts(); await reserveVehicles([[t.num, { id: t.id, depot: t.depot }]], false);   // back to contracts, its best other use
+      }
       catch (e) { if (!(e instanceof Abort)) throw e; log('Director: trial route not removed: ' + e.message); }
       finally { await toContracts(); }
     }
@@ -3665,8 +3679,9 @@
     }
     need(stopRows().length <= keep, 'stops could not be removed');
   }
+  const heldForTrial = num => { const t = load('trial', null); return !!t && !!t.pending && t.num === num; };
   const snapVehicle = num => (world.depots ? world.depots.data.depots : []).flatMap(d => d.vehicles || []).find(v => v.num === num);
-  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked && canHaul(snapVehicle(t.num), rig));
+  const haulers = async rig => (await editorTrucks()).map(t => { if (!Object.values(RIGS).some(r => r.models.includes(t.model)) && !loadOf(t.model) && !/bus|Frost/i.test(t.model)) { const seen = load('strange', []); if (!seen.includes(t.model)) { save('strange', seen.concat(t.model)); log('Routes: vehicle model not in the rig table: ' + t.model + ' (not used; tell me its role)'); } } return t; }).filter(t => RIGS[rig].models.includes(t.model) && !t.others && !t.checked && canHaul(snapVehicle(t.num), rig) && !heldForTrial(t.num));
   // best price per good as seen from a route that collects at this building (the editor is cancelled)
   // v0.43.1: a lookup opens the route editor and blocks job dispatch: only a few a pass, the rest reuse the saved answer
   let probeBudget = 0;
@@ -3919,7 +3934,7 @@
     } finally { await closeEditor(); }
   }
   // ---- reserving: a vehicle on a goods route gets no contracts and no recurring jobs (the vehicle page's "Reserved" switch)
-  async function reserveVehicles(items) {
+  async function reserveVehicles(items, want = true) {
     const done = [];
     for (const [num, { id, depot }] of items) {
       try {
@@ -3928,12 +3943,12 @@
         need(await click(link), 'cannot open vehicle #' + num);
         const sw = () => [...document.querySelectorAll('button')].find(b => txt(b) === 'Reserved' && b.hasAttribute('aria-checked'));
         need(await waitFor(sw, 15000), 'no Reserved switch for #' + num);
-        if (sw().getAttribute('aria-checked') !== 'true') {
-          need(await click(sw), 'cannot reserve #' + num);
-          need(await waitFor(() => sw() && sw().getAttribute('aria-checked') === 'true', 10000), 'vehicle #' + num + ' was not reserved');
+        if (sw().getAttribute('aria-checked') !== String(want)) {
+          need(await click(sw), 'cannot switch Reserved for #' + num);
+          need(await waitFor(() => sw() && sw().getAttribute('aria-checked') === String(want), 10000), 'Reserved was not switched for #' + num);
           done.push(num);
         }
-        save('reservedOk', [...new Set(load('reservedOk', []).concat(num))]);
+        save('reservedOk', want ? [...new Set(load('reservedOk', []).concat(num))] : load('reservedOk', []).filter(n => n !== num));
         await toMap();
       } finally { await toMap(); }
     }

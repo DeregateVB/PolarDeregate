@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.4
+- A trial whose truck is still out on a job waits in a queue (the truck is held for it); a removed trial releases the truck to contracts.
+
 ## 0.47.3
 - No goods route is set up for a building that is out of inputs and has nothing in store.
 
