@@ -42,3 +42,9 @@ test('an upgrade whose extra output no truck can carry is worth nothing', () => 
   const slow = routes.map(r => ({ ...r, lapSec: 36000 }));
   assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes: slow, vehicles, prices })['forestry 2'], undefined);
 });
+
+test('the real rate from its page replaces the base recipe time', () => {
+  const mill = { key: 'mill 1', recipe: { cycleSec: 1200, inputs: [], outputs: [{ good: 'flour', units: 8 }] } };
+  const d = PLAN.skilledBuildings({ buildings: [mill] }, { 'mill 1': { good: 'flour', perHour: 8 * 3600 / 864 } });
+  assert.strictEqual(d.buildings[0].recipe.cycleSec, 864);
+});

@@ -1947,6 +1947,15 @@
     return { last: now, min: +((u.min + dt) * k).toFixed(2), v };
   }
   // tonnes (or pallets) an hour a building makes and takes, from the game's own recipe
+  // v0.54.0: the game's data carries a recipe's base time; a building's page shows its real one (skills: Mill 1 14 min 24 s, not 20)
+  function skilledBuildings(data, rates) {
+    if (!data) return data;
+    for (const b of data.buildings || []) {
+      const r = (rates || {})[b.key], o = b.recipe && b.recipe.outputs && b.recipe.outputs[0];
+      if (r && o && r.good === String(o.good).toLowerCase().replace(/ /g, '_') && r.perHour > 0) b.recipe.cycleSec = Math.round(o.units * 3600 / r.perHour);
+    }
+    return data;
+  }
   const perHour = (b, side, good) => !b.recipe || !b.recipe.cycleSec ? 0 : (b.recipe[side] || []).filter(x => !good || x.good === good).reduce((n, x) => n + x.units * 3600 / b.recipe.cycleSec, 0);
   const stockShare = (b, good) => { const x = (b.stock || []).find(y => y.good === good); return x && x.capacity ? x.amount / x.capacity : null; };
   const sizeOf = v => v.trailer && v.trailer.cap ? v.trailer.cap : v.model === 'stoltra_kiesel' ? 10 : v.model === 'stoltra_cityliner' ? 15 : v.model === 'grubner_schwerzug' ? 35 : v.model === 'norrig_zugpferd' ? 27 : null;
@@ -2095,7 +2104,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2246,7 +2255,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2405,7 +2414,7 @@
   }
   const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
   // v0.37.0: answers that arrived before the script's runtime started
-  const takeEarly = () => { for (const [kind, j, at] of early.splice(0)) { const d = PARSE.world(kind, j); if (d) worldNote(world, kind, d, at); } };
+  const takeEarly = () => { for (const [kind, j, at] of early.splice(0)) { const d = PARSE.world(kind, j); if (d) worldNote(world, kind, kind === 'buildings' ? skilledBuildings(d, load('rates', {})) : d, at); } };
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
@@ -2419,7 +2428,7 @@
         answer.then(r => r.clone().json()).then(j => { const d = PARSE.depotsApi(j); if (d) depotSnap = Object.assign(d, { at: Date.now() }); }).catch(() => {});
       // v0.35.0: every answer the page loads for the world snapshot is read as it passes (status 200 only); nothing is requested
       const wk = PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
-      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
+      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { if (wk === 'buildings') skilledBuildings(d, load('rates', {})); worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
       if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0]))) {
         // v0.54.0: remembered from the moment it is asked, so a late answer is never taken for a later offer's
         const rec = { sent: Date.now() };
@@ -4719,6 +4728,11 @@
         try { read = await readBuilding(b.name, true); }
         catch (e) { if (!(e instanceof Abort)) throw e; notes.push(b.name + ': not read this pass, ' + e.message); await buildingsList(); continue; }
         const { info, buyers: near } = read;
+        const shown = info.recipe && info.recipe.outputs[0];
+        if (shown) {
+          save('rates', { ...load('rates', {}), [b.name.toLowerCase().replace(/ (?=[a-z])/g, '_')]: { good: shown.good.toLowerCase().replace(/ /g, '_'), perHour: shown.perHour } });
+          if (world.buildings) skilledBuildings(world.buildings.data, load('rates', {}));
+        }
         const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
         if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
         for (const x of r.outputs.concat(r.inputs)) if (!GOODS[x.good] && UNIT_RIG[x.unit]) { GOODS[x.good] = x.unit; save('goods', { ...load('goods', {}), [x.good]: x.unit }); notes.push('new good ' + x.good + ' (' + x.unit + '): carried like other ' + x.unit + ' goods'); }
