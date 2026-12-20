@@ -2062,7 +2062,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -3766,6 +3766,9 @@
     const text = panel().innerText;
     const owned = [...text.matchAll(/^(Depot \d+|Bus depot \d+) · level/gm)].map(m => ({ name: m[1], kind: /^Bus/.test(m[1]) ? 'bus' : 'depot' }))
       .concat(PARSE.production(text).map(b => ({ name: b.name, kind: /^Quarry/.test(b.name) ? 'quarry' : 'other' })));
+    // v0.54.0: "kept" was decided by the plan of that day - a changed plan looks at every tree again
+    const plan = JSON.stringify(SKILL_ORDER);
+    if (load('keptPlan', '') !== plan) { save('keptPoints', {}); save('keptPlan', plan); }
     const kept = load('keptPoints', {}), snap = fresh_('buildings');
     const todo = skillTargets(owned, snap && snap.buildings, fresh_('skills'), kept), keep = (name, n) => { kept[name] = n; save('keptPoints', kept); };
     for (const b of todo.list) {
