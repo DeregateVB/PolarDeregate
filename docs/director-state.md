@@ -2,6 +2,13 @@
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
+## Start the Director in the in-app browser (every session)
+1. `preview_start` name "history" (close the 403 tab it opens).
+2. `preview_start` url https://polarlogix.de/en/imprint.
+3. In that tab: `(0,eval)(await (await fetch('http://127.0.0.1:8765/resume',{credentials:'omit'})).text())`
+4. Wait about 10 s, then `G().startDirector()`. History is restored by itself. No Windows autostart is needed: the Director only runs in this browser when Claude starts it.
+The resume hands out the working tree's script, so keep it on the pushed commit.
+
 ## Slices
 | Slice | Status | Commit |
 |---|---|---|

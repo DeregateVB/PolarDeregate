@@ -74,4 +74,10 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Now: mirrored every 60 s to `history/history.json` on this PC by `tools/history-server.js` (127.0.0.1:8765, only the game's origin, daily backups, 30 kept, gitignored). Start: `node tools/history-server.js` (Claude: preview_start "history"). The Director plans only after the first restore attempt.
 - Backed up: trial, actions, journal, first-seen dates, usage, latest 7-day and "All time" figures, a per-measurement ledger, given-up moves, kept points, removed routes. Not backed up: on/off switches (a fresh browser never starts by itself), timers, offers, the script itself.
 - Tested Dec 20: all script keys wiped and restored (15 parts); server stopped (one journal line, work goes on) and restarted. Not tested: a real sign-out or PC restart, Tampermonkey/Chrome (Chrome asks once for local network access).
-- Still time-based: action results (7 days), report confidence for assets younger than 7 days. The ledger is collected but no planner reads it yet.
+
+## Ledger in decisions (v0.49.0)
+- Source: each measurement's "All time" totals (server-counted observations). Estimates are only `predicted` on actions; `before` is the 7-day report figure; `usage` is sampled.
+- A further rig for a building is refused if it stood full under 5 % of the last 8 to 48 h, or if the last rig bought for it (7 days) left its net per day under before + 5 %. A route's first truck is never held back.
+- An action on a building is judged after 12 h of ledger; without it, after 7 days as before.
+- Not yet fed by the ledger: depot upgrades, bus stops, building upgrades and moves, route/vehicle profitability.
+- In-app browser, tested Dec 20: pane closed and reopened (sign-in, site data, localhost permission kept), full wipe then one-step resume. Not tested: restarting the Claude app or the PC.
