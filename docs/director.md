@@ -81,3 +81,9 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - An action on a building is judged after 12 h of ledger; without it, after 7 days as before.
 - Not yet fed by the ledger: depot upgrades, bus stops, building upgrades and moves, route/vehicle profitability.
 - In-app browser, tested Dec 20: pane closed and reopened (sign-in, site data, localhost permission kept), full wipe then one-step resume. Not tested: restarting the Claude app or the PC.
+
+## Investment pass, Dec 20 09:40 (v0.50.0 to v0.51.1)
+- Bought: Bus depot 3 level 4 (EUR 24,000, ready Dec 21 09:40; then 2 buses), Mill 5 beside Farm 5 (EUR 26,007.50, ready Dec 20 19:41), Forestry 2 level 2 (EUR 100,000, ready about Dec 21 21:40). Recorded as actions for later judging.
+- Why cash sat idle: upgrades needed 7-day payback from a fixed table (never met); a bus slot was valued at EUR 3,400 a day; no planner builds buildings; freight slots full; goods planner stalled (lookup limit threw away the pass; recurring reloads restarted the long pass).
+- Upgrade gains now come from `upgradeGains` (estimate): spare input or taker room, a route, buyer prices. Limit 60 days, one a pass, never a building in a running trial.
+- A full goods pass takes 10 to 20 min (opens every route). Open: Forestry 3 route ("lap not readable"), Farm 5 grain has no buyer (Mill 5 takes it), heavy rig for Forestry 4 rejected by the 5-day rig limit (15.7 days).
