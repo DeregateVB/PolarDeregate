@@ -1,10 +1,13 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (Dec 20 19:20, v0.54.0 live)
-- Director on (all four functions). Start it as below; starting no longer repeats passes that just ran.
-- Repayment live: EUR 213,000 repaid at 19:19 (open 1,485,528 -> 1,272,528). Loan 2 interest paid was EUR 756.37 at 19:15 (check whether interest accrues continuously).
-- Open: Forestry 3 -> Sawmill 4 -> timber chain (focused pass started 19:19), then route 99 -> chain through Sawmill 3. Mill 5 (ready ~19:41) needs a flour truck.
-- Open: judge bus depot 3, Mill 5, Forestry 2 upgrades against their estimates (7 days of figures).
+## RESUME HERE (Dec 20 19:52, v0.54.0 live)
+- Director on. Start it as below; starting no longer repeats passes that just ran.
+- Route 140 Forestry 3 -> Sawmill 4 -> Wuppertal (#110) built 19:41. Route 99 (Forestry 4 raw) deleted 19:42; its replacement through Sawmill 3 is queued (focused pass, waits for #139).
+- Repaid EUR 226,000 today (open 1,259,528). Loan 2 interest paid stayed 756.37 from 19:15 to 19:48: not accrued continuously.
+- Borrow button fixed (never worked before 17c3997); not yet exercised live.
+- Baseline full goods pass: 18.4 min (19:22:55-19:41:21), with job dispatch interleaved.
+- To check: focused pass duration and "Routes: time - ..." lines; "answered in N s" lines and localStorage plaAdvisor.answerMs; "learned" skill lines for farms/mills/concrete plants.
+- Open: judge bus depot 3, Mill 5, Forestry 2 upgrades (7 days of figures); Mill 5 needs grain input and a flour truck.
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
