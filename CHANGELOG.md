@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.51.1
+- The bus and goods planners run before recurring contracts, whose game reloads had kept them from ever getting a turn.
+
 ## 0.51.0
 - Building upgrades are judged by what they would add now (spare input or a taker with room, a route, real prices), with up to 60 days' payback for spare cash; before, none ever qualified.
 - A bus slot is valued at real fares, and up to a day's operating profit may be reinvested (at least 150,000).

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.51.0
+// @version      0.51.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.51.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.51.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -4688,9 +4688,9 @@
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
-    if (runNight) await night(false);
     if (runBus && Date.now() >= busAt && onContracts() && spare()) await bus(false);
     if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) await goods(false);
+    if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
   }
   const spare = () => !budgetWait(reqs, hits429, Date.now(), 'plan');
