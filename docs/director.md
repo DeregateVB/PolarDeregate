@@ -87,3 +87,8 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Why cash sat idle: upgrades needed 7-day payback from a fixed table (never met); a bus slot was valued at EUR 3,400 a day; no planner builds buildings; freight slots full; goods planner stalled (lookup limit threw away the pass; recurring reloads restarted the long pass).
 - Upgrade gains now come from `upgradeGains` (estimate): spare input or taker room, a route, buyer prices. Limit 60 days, one a pass, never a building in a running trial.
 - A full goods pass takes 10 to 20 min (opens every route). Open: Forestry 3 route ("lap not readable"), Farm 5 grain has no buyer (Mill 5 takes it), heavy rig for Forestry 4 rejected by the 5-day rig limit (15.7 days).
+
+## Financing, truck payback and night contracts (v0.52.0, user Dec 20)
+- Loan terms (Bank page): 1.5 % a day, fixed per loan, repayable any time; limit EUR 5,000 + 50 % of company value; the excess over a shrunk limit also costs 1.5 % a day.
+- A loan is taken only for a purchase already decided, only its shortfall, and only when the payback is at most 44 days (1 / (rate x 1.5)). Own cash may wait up to 60 days (buildings), 30 (depots, trucks). This replaces "always take the maximum" (newer user order).
+- Night contracts: at least EUR 2,500 a night per reserved truck, best per truck first. Running contracts stay. The real lap of a saved route is kept in `laps`. A truck that is sold or reserved triggers an immediate repair (`nightAssign`).

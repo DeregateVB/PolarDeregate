@@ -27,8 +27,8 @@ test('spare cash buys the best upgrade within the longer payback; a bus slot is 
   const p = PLAN.capitalPlan({ cash: 200000, depots: [], buildings, gains: { 'forestry 2': 4100, 'mill 1': 2500 }, spent: 0 });
   assert.strictEqual(p.actions.length, 1);
   assert.strictEqual(p.actions[0].depot, 'Forestry 2');
-  const d = { number: 3, mode: 'passenger', slots: 10, used: 10, next: { level: 4, costEur: 24000, slots: 12 } };
-  const plan = perSlot => PLAN.capitalPlan({ cash: 100000, depots: [d], waiting: 2000, perSlot, spent: 0 }).actions.length;
+  const d = { number: 3, mode: 'passenger', slots: 10, used: 10, next: { level: 4, costEur: 200000, slots: 12 } };
+  const plan = perSlot => PLAN.capitalPlan({ cash: 400000, depots: [d], waiting: 2000, perSlot, spent: 0, dayLimit: 300000 }).actions.length;
   assert.strictEqual(plan({}), 0);
   assert.strictEqual(plan({ passenger: 4000 }), 1);
 });
