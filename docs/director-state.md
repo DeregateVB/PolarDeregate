@@ -1,11 +1,10 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (stopped Dec 20 12:05, user shut down the PC)
-- Director and all buttons are OFF; the game frame was closed. Routes already saved in the game keep running.
-- NOT built: Forestry 3 -> Sawmill 4 -> timber buyer (#110 is home since 11:51). Route 99 (Forestry 4 raw) unchanged. Check the goods planner's Forestry 3 lines first.
-- Repayment policy (user approved, Dec 20: repay surplus cash, dynamic reserve): only `repayPlan` + `test/repay.test.js` exist, not wired. Missing: inspect the Bank page's Repay form (never tried), guard for its buttons, call after the capital pass, CLAUDE.md loan rule. NOTHING has been repaid.
-- Asked, not started: timing analysis of the waits, a waiting policy (condition + timeout + fallback, work in parallel, resumable checkpoints, plan around the user's shutdown time).
-
+## RESUME HERE (Dec 20 19:20, v0.54.0 live)
+- Director on (all four functions). Start it as below; starting no longer repeats passes that just ran.
+- Repayment live: EUR 213,000 repaid at 19:19 (open 1,485,528 -> 1,272,528). Loan 2 interest paid was EUR 756.37 at 19:15 (check whether interest accrues continuously).
+- Open: Forestry 3 -> Sawmill 4 -> timber chain (focused pass started 19:19), then route 99 -> chain through Sawmill 3. Mill 5 (ready ~19:41) needs a flour truck.
+- Open: judge bus depot 3, Mill 5, Forestry 2 upgrades against their estimates (7 days of figures).
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 
