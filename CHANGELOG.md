@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.2
+- Transport calculation shared (0.54.1) and the planner memo is a dependency record (see below); the 0.54.0 notes above still apply.
+
 ## 0.54.0
 - Debt: after the investment pass, cash above the reserve (6 h of running costs and interest, plus purchases due within 6 h or waiting for money) repays loans, biggest first. Runs hourly and when cash jumps by EUR 60,000.
 - A route blocked by a busy truck is remembered and built when the truck is home, by a pass over only the buildings concerned (`__plaAdvisor.focus`).
