@@ -37,3 +37,8 @@ test('unused output is reported', () => {
   const notes = PLAN.surplusNotes([farm, { ...farm, key: 'farm 2' }, { ...farm, key: 'farm 3' }, mill]);
   assert.match(notes[0], /^90 grain an hour/);
 });
+
+test('an upgrade whose extra output no truck can carry is worth nothing', () => {
+  const slow = routes.map(r => ({ ...r, lapSec: 36000 }));
+  assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes: slow, vehicles, prices })['forestry 2'], undefined);
+});

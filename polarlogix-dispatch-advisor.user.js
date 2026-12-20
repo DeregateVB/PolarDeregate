@@ -1707,18 +1707,20 @@
       if (!b.recipe || !out(b) || skip.includes(b.key) || (b.stall && b.stall.reason === 'missing_inputs')) continue;
       let value = 0;
       const fromHere = flows.filter(f => f.sources.includes(b.key) && f.goods.includes(out(b)));
+      // v0.54.0: extra output is worth nothing if the trucks on its routes cannot carry it (unknown capacity = not limited here)
+      const haul = fromHere.length && fromHere.every(f => f.capPerRig) ? Math.max(0, fromHere.reduce((n, f) => n + f.capPerRig * f.suitable.length, 0) - made(b)) : Infinity;
       if (inp(b)) {
         const feeds = flows.filter(f => f.takers.includes(b.key));
         const sources = feeds.flatMap(f => f.sources).filter(k => byKey.has(k) && out(byKey.get(k)) === inp(b));
         const spare = sum(sources, made) - sum(feeds.flatMap(f => f.takers), takes);
-        if (fromHere.length) value = Math.max(0, Math.min(UPGRADE.batch * takes(b), spare)) * ratio(b) * price(out(b));
+        if (fromHere.length) value = Math.min(haul, Math.max(0, Math.min(UPGRADE.batch * takes(b), spare)) * ratio(b)) * price(out(b));
       } else if (fromHere.length) {
         const takers = fromHere.flatMap(f => f.takers).filter(k => byKey.has(k) && inp(byKey.get(k)) === out(b));
         if (takers.length) {
           const room = sum(takers, takes) - sum(flows.filter(f => f.takers.some(k => takers.includes(k))).flatMap(f => f.sources).filter(k => byKey.has(k) && out(byKey.get(k)) === out(b)), made);
           const t = byKey.get(takers[0]);
-          value = Math.max(0, Math.min(UPGRADE.batch * made(b), room)) * ratio(t) * price(out(t));
-        } else value = UPGRADE.batch * made(b) * price(out(b));
+          value = Math.max(0, Math.min(UPGRADE.batch * made(b), room, haul)) * ratio(t) * price(out(t));
+        } else value = Math.min(haul, UPGRADE.batch * made(b)) * price(out(b));
       }
       const gain = value * 24 * UPGRADE.afterCosts - UPGRADE.upkeepEur;
       if (gain > 0) gains[b.key] = Math.round(gain);
