@@ -626,3 +626,10 @@ test('idleHaulers: only unbound, free trucks of the rig kind', () => {
   const d = [{ vehicles: [{ num: 1, model: 'stoltra_cityliner' }, { num: 2, model: 'stoltra_cityliner', onJob: true }, { num: 3, model: 'stoltra_cityliner' }, { num: 4, model: 'stoltra_kiesel' }] }];
   assert.strictEqual(PLAN.idleHaulers(d, [{ vehicles: [3] }], 'box'), 1);
 });
+test('first-truck purchases and the live capacity agree on what a rig carries', () => {
+  // a building with no collecting route has nothing to count in transportNeed; the rig to buy is sized from the table, which must equal what the fleet snapshot gives for the same rig
+  assert.strictEqual(PLAN.RIGS.box.size, PLAN.sizeOf({ model: 'stoltra_cityliner' }));
+  assert.strictEqual(PLAN.RIGS.heavy.size, PLAN.sizeOf({ model: 'grubner_schwerzug' }));
+  assert.strictEqual(PLAN.RIGS.tipper.size, PLAN.sizeOf({ model: 'norrig_zugpferd' }));
+  assert.deepStrictEqual(PLAN.transportNeed({ key: 'x 1', recipe: { cycleSec: 600, outputs: [{ good: 'logs', units: 12 }] } }, []), { routes: [], made: 0, haul: 0, rigs: 0, known: false, short: false, extra: 0, settling: false });
+});

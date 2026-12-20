@@ -40,3 +40,17 @@ Still open: the planner buys by `rigGain` from `vehiclesFor` when a NEW first tr
 - Not in the signature: buyer prices and demand (change daily), the production rate (skills change it; the rate comes only from a page read, so a memoised building keeps the old rate for up to 3 h), vehicle models and trailers free (only counts), grain-style input prices (`seenPrices`), truck conditions.
 - Affected decisions: which buyer a route sells to, whether a chain pays, rig wants. Worst case a decision is up to 3 h stale (C, bounded by the timers); I found no case in the journal where it caused a wrong action (U).
 - Safe correction (not built): add to the signature the rounded per-hour output rate of each building (from `skilledBuildings`), and the rounded best price of each carried good (5 % steps). Changes then invalidate exactly the affected buildings; cost: a few more planner looks when prices move by 5 %.
+
+## Planner memo audit (v0.54.2)
+| Input | Origin | Read in the decision | In old key | Can change the decision | Detected |
+|---|---|---|---|---|---|
+| level, recipe id, skill points, state, stall good | /api buildings | buildingSig | yes | yes | at each snapshot (seconds) |
+| production rate (skills) | building page; the snapshot holds the base time | skilledBuildings, rates store | no (only via skill points) | yes | when the page is read: points drop at once, exact rate now in the key |
+| output and input prices | buyer lists (editor), route editor reads | best price book, seenPrices | no | yes (buyer, chain) | only when a list is read: probe cache 3 h (12 h when the lookup budget is empty): limit |
+| what the present buyer pays | route editor | seenPrices | no | yes | route look |
+| buyer demand and free capacity | Ship panel of a buyer | not read by the planner | no | only if capacity binds (40 t/h restock) | not monitored (D) |
+| route number, trucks, paused, lap | /api routes | own route | count, paused | yes | each snapshot; lap and truck list now exact |
+| truck models, loads, trailers | /api depots | transportNeed | no | yes (capacity, compatibility) | each snapshot; haul in the key |
+| idle rigs, trailer room, free slots | /api depots | haulers, wants | slots only | yes (route vs purchase wish) | each snapshot; idle count per rig kind, trailer room added |
+Prices tolerate 2 % measured from the decision's own value (not from the last look, so small steps add up). Worst case: a decision within 2 % of its threshold stays until the 3 h expiry, costing at most 2 % of that route's turnover (C). Unmonitored: buyer capacity and demand details, prices between buyer lookups, the distances the game computes.
+First-truck purchases: no collecting route exists, so `transportNeed` has nothing to count; the new rig's load is the table size, pinned by a test to the live `sizeOf` values.
