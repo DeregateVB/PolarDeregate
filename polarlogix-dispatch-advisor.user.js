@@ -1613,7 +1613,8 @@
   const queueAfter = (q, done, ok) => q.flatMap(x => !done.includes(x.name) ? [x] : ok || x.tries >= 2 ? [] : [{ name: x.name, tries: x.tries + 1 }]);
   const FINANCE = { rate: 0.015, margin: 1.5, minLoan: 1000 };
   const hurdleDays = rate => 1 / ((rate > 0 ? rate : FINANCE.rate) * FINANCE.margin);
-  const allowedBorrow = text => String(text || '').trim() === 'Borrow';
+  // the button reads "Borrow" while empty (grey) and "Borrow €6,616.00" once an amount is typed (seen Dec 20)
+  const allowedBorrow = text => /^Borrow( €[\d,.]+)?$/.test(String(text || '').trim());
   // v0.54.0 (user, Dec 20): surplus cash repays loans - a certain 1.5 % a day. Surplus = cash above what is about to be needed
   // Repaying frees the same credit at the same rate (no fee seen), so only what falls due soon is held
   const REPAY = { operatingH: 6, horizonH: 6, min: 5000, step: 1000, afterBorrowH: 6, slot: { freight: 21000, passenger: 15000 }, maxLoans: 15, jumpEur: 60000, everyMin: 15 };
@@ -4594,7 +4595,7 @@
       const before = need(await waitFor(() => PARSE.bank(main().innerText)), 'bank not readable');
       need(amount <= before.available, 'loan limit: only EUR ' + Math.floor(before.available) + ' can be borrowed');
       setValue(need(main().querySelector('input[inputmode=numeric]'), 'no amount field'), String(amount));
-      const button = () => [...main().querySelectorAll('button')].find(b => allowedBorrow(txt(b)) && !b.disabled);
+      const button = () => [...main().querySelectorAll('button')].find(b => allowedBorrow(txt(b)) && !b.disabled && /€/.test(txt(b)) && Math.abs(num(txt(b).replace(/^Borrow €/, '')) - amount) < 1);
       need(await waitFor(button), 'the Borrow button stays grey');
       need(await click(button), 'Borrow not pressed');
       const after = need(await waitFor(() => { const l = PARSE.bank(main().innerText); return l && l.open >= before.open + amount - 1 ? l : null; }), 'the loan was not confirmed');
@@ -4695,6 +4696,7 @@
         for (const x of rawToChain(world.buildings.data.buildings, world.routes.data.routes, load('prices', {}), skip)) {
           const r = routes.find(y => y.number === x.route);
           if (!r || !(wanted(x.factory) || wanted(x.source))) continue;
+          focusOn([x.source, x.factory]);   // queued first: an interrupted replacement is finished by a later pass
           await deleteRoute(r, false, 'processing pays more');
           routes = routes.filter(y => y !== r);
           notes.push('Route ' + x.route + ' removed: ' + x.factory + ' stands beside ' + x.source + ' and processing is worth EUR ' + x.value + ' a unit against EUR ' + x.raw + ' raw');

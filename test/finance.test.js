@@ -33,3 +33,8 @@ test('fleet use: every freight vehicle counted once', () => {
   const use = PLAN.fleetUse(depots, [{ name: 'PLA x', vehicles: [1] }, { name: '', vehicles: [2] }], 'PLA');
   assert.deepStrictEqual(use, { night: 1, goods: 1, reserved: 1, workshop: 0, onJob: 1, free: 1 });
 });
+
+test('borrowing: the button with the amount on it is the Borrow button', () => {
+  assert.ok(PLAN.allowedBorrow('Borrow €6,616.00') && PLAN.allowedBorrow('Borrow'));
+  assert.ok(!PLAN.allowedBorrow('Borrow more') && !PLAN.allowedBorrow('Repay €5,000.00'));
+});
