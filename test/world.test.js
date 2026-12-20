@@ -640,3 +640,8 @@ test('memo: a factory that newly needs this producer, or a buyer another route n
   assert.ok(!PLAN.memoValid(seenAt(base({ taken: [] })), base({ taken: [{ name: 'Rewe, Erkrath' }] }), 1000));
   assert.ok(PLAN.memoValid(seenAt(base({ taken: ['b', 'a'] })), base({ taken: ['a', 'b'] }), 1000), 'the order of the taken buyers does not matter');
 });
+test('memoBuildings: the buyer at the end of a route is no building and must not stop the memo (live Dec 20: 0 of 30 memos were saved)', () => {
+  const by = { 'Farm 5': { key: 'farm 5' }, 'Mill 5': { key: 'mill 5' } };
+  assert.deepStrictEqual(PLAN.memoBuildings(['Farm 5', 'Mill 5', 'Hardenberghafen, Dortmund'], n => by[n] || null).map(b => b.key), ['farm 5', 'mill 5']);
+  assert.strictEqual(PLAN.memoBuildings(['Unknown 1', 'Mill 5'], n => by[n] || null), null);
+});

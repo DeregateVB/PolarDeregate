@@ -13,6 +13,7 @@
 - A supply route changed a moment ago is no longer judged overdue (it added a needless second pickup, lap 21 to 33 min).
 - Stall advice for a full output uses the real load of the trucks on the route and waits for a changed route to run its laps.
 - One transport calculation (transportNeed) for the stall advice, the planner top-up, the full-output cause and the upgrade cap: every collecting route, each truck once, only suitable trucks and carried goods (Forestry 1: advice said needs 3 trucks, its two routes carry 113 of 72 an hour).
+- The memo was never saved for a route that ends at a buyer (the buyer is no building): fixed, so memos are really written and reused.
 - A script copy stopped during a pass keeps the next-pass time it sets (a deploy used to cause a needless full pass at once).
 - The memo key also holds the planned supply (a factory that now needs the producer re-opens its look) and the buyers other routes use.
 - The planner memo is a dependency record: exact levels, recipes, skill points, measured rates, route lap, truck capacity, idle rigs and trailer room; prices within 2 % of the decision value; old-format memos are never reused.
