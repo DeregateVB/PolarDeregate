@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.48.0
+// @version      0.49.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.48.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.49.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1659,15 +1659,38 @@
   }
   // when each asset was first measured; one that disappears is forgotten
   const firstSeen = (seen, keys, now) => Object.fromEntries(keys.map(k => [k, seen && seen[k] !== undefined ? seen[k] : now]));
-  // what an earlier action led to. Judged only once the whole period lies after it
-  function judgeActions(actions, report, now) {
+  // v0.49.0: the ledger as evidence. Its entries are the game's "All time" totals (counted on its server), so two of them give the exact flow in between, browser open or not
+  const LEDGER = { minHours: 8, windowHours: 48, judgeHours: 12, blockedShare: 0.05, gain: 1.05, forgetDays: 7 };
+  // what a building really did per day between the first entry inside the window (or at/after `from`) and the newest. null = not enough evidence yet
+  function ledgerRates(ledger, name, { now, from, minHours = LEDGER.minHours }) {
+    const rows = (ledger || []).map(e => ({ t: e.t, v: (e.b || []).find(x => nameKey(x[0]) === nameKey(name)) })).filter(e => e.v && e.t >= (from || now - LEDGER.windowHours * 36e5) && e.t <= now);
+    if (rows.length < 2) return null;
+    const first = rows[0], last = rows[rows.length - 1], hours = (last.t - first.t) / 36e5;
+    if (hours < minHours) return null;
+    const d = i => last.v[i] - first.v[i];
+    if (d(1) < 0 || d(2) < 0 || d(3) < 0 || d(4) < 0) return null;   // totals that fell: the building was replaced
+    return { hours: +hours.toFixed(1), netPerDay: Math.round((d(1) - d(2) - d(3) + d(4)) / hours * 24), starvedShare: +(d(5) / hours).toFixed(2), blockedShare: +(d(6) / hours).toFixed(2) };
+  }
+  // what an earlier action led to: from the ledger as soon as 12 hours of it lie after the action, else from the 7-day report once the whole period does
+  function judgeActions(actions, report, now, ledger) {
     return (actions || []).map(a => {
       const out = { what: a.what, kind: a.kind, predictedPerDay: a.predicted || null, beforePerDay: a.before === undefined ? null : a.before };
       const age = (now - a.t) / 864e5, hit = a.target && report && report.buildings.find(b => nameKey(b.name) === nameKey(a.target));
+      const since = a.target && a.before !== undefined ? ledgerRates(ledger, a.target, { now, from: a.t, minHours: LEDGER.judgeHours }) : null;
+      if (since) return { ...out, verdict: since.netPerDay > a.before + Math.abs(a.before) * (LEDGER.gain - 1) ? 'paid' : 'no gain', nowPerDay: since.netPerDay, hours: since.hours, basis: 'ledger' };
       if (age < ECON.days) return { ...out, verdict: 'too early', daysLeft: Math.ceil(ECON.days - age) };
       if (!hit || report.stale) return { ...out, verdict: 'no measurement' };
-      return { ...out, verdict: 'measured', nowPerDay: hit.netPerDay };
+      return { ...out, verdict: 'measured', nowPerDay: hit.netPerDay, basis: 'report' };
     });
+  }
+  // a reason from measured history not to buy the rig a route asks for, or null. The first truck of a route is never held back
+  function rigVeto(want, { ledger, actions, now }) {
+    if (!(want.have > 0)) return null;
+    const recent = ledgerRates(ledger, want.name, { now });
+    if (recent && recent.blockedShare < LEDGER.blockedShare) return 'it stood full only ' + Math.round(recent.blockedShare * 100) + ' % of the last ' + recent.hours + ' h, another truck would haul nothing more';
+    const past = judgeActions((actions || []).filter(a => a.kind === 'vehicle' && a.target && nameKey(a.target) === nameKey(want.name) && now - a.t < LEDGER.forgetDays * 864e5), null, now, ledger);
+    if (past.length && past[past.length - 1].verdict === 'no gain') return 'the last truck bought for it added nothing (measured over ' + past[past.length - 1].hours + ' h)';
+    return null;
   }
 
   // ---------------- v0.46.0, pure: what each vehicle is doing, sampled from the snapshot the page loads anyway (no request).
@@ -1984,7 +2007,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3479,7 +3502,7 @@
       save('earnings', { at: Date.now(), pnl, vehicles, routes, buildings });
       if (routesAll && buildingsAll) save('totals', { at: Date.now(), buildings: buildingsAll, routes: routesAll });
       // one compact record per measurement: the game's economy over time, kept in the backup
-      save('ledger', thinLedger(load('ledger', []).concat([{ t: Date.now(), pnl: pnl.today || null,
+      save('ledger', thinLedger(load('ledger', []).concat([{ t: Date.now(), pnl: pnl.today || null, cash: (PARSE.header((document.querySelector('header') || {}).innerText) || {}).cash ?? null,
         b: (buildingsAll || []).map(x => [x.name, x.sales, x.costs, x.received, x.passed, x.starvedH, x.blockedH]),
         r: (routesAll || []).filter(x => x.number).map(x => [x.number, x.bus ? 1 : 0, x.profit, x.costs]),
         v: Object.fromEntries(vehicles.map(x => [x.num, x.profit])) }]), Date.now()));
@@ -3815,7 +3838,7 @@
         if (route && on.length) size = on.reduce((n, t) => n + loadOf(t.model), 0) / on.length;
         if (!route && !free.length && !dry) {   // no rig of this kind at this depot: maybe worth buying one
           const nb = (job.near || []).slice().sort((a, b) => b.price - a.price)[0];
-          if (nb) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, 2 + supply.length, nb.km), size, have: 0, value: nb.price, km: nb.km, unit }) });
+          if (nb) job.wants.push({ name, rig, have: 0, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, 2 + supply.length, nb.km), size, have: 0, value: nb.price, km: nb.km, unit }) });
           continue;
         }
         if (!route && free.length) await tick([free[0].id]);   // the lap shown depends on the vehicle
@@ -3892,7 +3915,7 @@
         }
         const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
         const wantedN = vehiclesFor(goods, best.lap, size);
-        if (wantedN > have + free.length && wantedN > 0) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: best.lap, size, have: have + free.length, value: mixPrice(best.b.prices, goods), km: best.b.km, unit }) });
+        if (wantedN > have + free.length && wantedN > 0) job.wants.push({ name, rig, have: have + free.length, perDay: rigGain({ rate: rateOf(goods), lap: best.lap, size, have: have + free.length, value: mixPrice(best.b.prices, goods), km: best.b.km, unit }) });
         const stay = route && oldSupply.join() === supply.join() ? seen[0] : null;   // same factories: compare with today
         const before = stay ? net(now, lapNow, have) : 0;
         if (stay && !worthSwitching(before, best.eur)) { job.taken.push(now); return label + ': keeps its buyer (EUR ' + PARSE.keepPrice(current.prices, goods[0].good, mixPrice(current.prices, goods)) + '), carries ' + Math.min(rateOf(goods), have * size * 60 / lapNow).toFixed(1) + ' of ' + rateOf(goods).toFixed(1) + ' ' + unit + '/h made'; }
@@ -3945,7 +3968,7 @@
         await setDepot(depot);
         const free = await haulers(rig);
         if (!free.length) {
-          if (!dry && job.value > 0) job.wants.push({ name, rig, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, shape === 'chain' ? 4 : 2, 3), size, have: 0, value: job.value, km: 3, unit: goods[0].unit }) });
+          if (!dry && job.value > 0) job.wants.push({ name, rig, have: 0, perDay: rigGain({ rate: rateOf(goods), lap: lapGuess(size, shape === 'chain' ? 4 : 2, 3), size, have: 0, value: job.value, km: 3, unit: goods[0].unit }) });
           continue;
         }
         await tick([free[0].id]);
@@ -4000,7 +4023,7 @@
       if (!lap) return label + ': lap not readable, left alone';
       (await editorTrucks()).filter(t => t.checked).forEach(t => job.reserve.set(t.num, { id: t.id, depot: route.depot }));
       const free = await haulers(rig), have = job.have, wanted = vehiclesFor(goods, lap, size), add = free.slice(0, Math.max(0, wanted - have));
-      if (wanted > have + add.length && !dry && job.value > 0) job.wants.push({ name: job.name, rig, perDay: rigGain({ rate: rateOf(goods), lap, size, have: have + add.length, value: job.value, km: 3, unit: goods[0].unit }) });
+      if (wanted > have + add.length && !dry && job.value > 0) job.wants.push({ name: job.name, rig, have: have + add.length, perDay: rigGain({ rate: rateOf(goods), lap, size, have: have + add.length, value: job.value, km: 3, unit: goods[0].unit }) });
       if (!add.length) return label + ': ' + have + ' of ' + wanted + ' rigs, nothing to add';
       await tick(add.map(t => t.id));
       if (dry) return 'would add ' + add.length + ' vehicle to ' + label;
@@ -4265,6 +4288,8 @@
     let cash = head.cash, bought = 0, depots = null;
     const day = load('rigsBought', []).filter(t => Date.now() - t < 864e5);
     for (const w of wants.sort((a, b) => b.perDay - a.perDay)) {
+      const veto = rigVeto(w, { ledger: load('ledger', []), actions: load('actions', []), now: Date.now() });
+      if (veto) { notes.push(w.name + ': no truck added, ' + veto); continue; }
       const rig = RIGS[w.rig], why = mayBuy({ cash, cost: rig.cost, perDay: w.perDay, boughtToday: day.length, boughtPass: bought });
       if (why) { notes.push(w.name + ': no ' + rig.tractor + ' bought, ' + why); continue; }
       depots = depots || await readDepotInfos();
@@ -4834,7 +4859,7 @@
     trial: () => load('trial', null),
     economy: () => economy(),
     allocation: () => allocation(),
-    outcomes: () => judgeActions(load('actions', []), economy(), Date.now()),
+    outcomes: () => judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])),
     earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
     state: () => ({ nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),

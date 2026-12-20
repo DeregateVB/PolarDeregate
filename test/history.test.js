@@ -49,3 +49,34 @@ test('the server keeps the file, refuses a stale write and other pages, and fall
   assert.strictEqual((await call(s, 'GET')).body.data.trial.route, 121);
   s.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
+
+const HOUR = 36e5;
+const entry = (h, sales, blocked) => ({ t: h * HOUR, b: [['Forestry 1', 0, 0, 0, sales, 0, blocked]] });
+
+test('v0.49.0: the ledger gives a recent rate, and holds back a truck that would haul nothing', () => {
+  const free = [entry(0, 0, 10), entry(10, 1000, 10)], full = [entry(0, 0, 10), entry(10, 1000, 14)];
+  assert.strictEqual(PLAN.ledgerRates(free, 'forestry 1', { now: 10 * HOUR }).netPerDay, 2400);
+  assert.strictEqual(PLAN.ledgerRates(free.slice(1), 'forestry 1', { now: 10 * HOUR }), null);
+  const want = { name: 'Forestry 1', have: 1 }, at = ledger => PLAN.rigVeto(want, { ledger, actions: [], now: 10 * HOUR });
+  assert.match(at(free), /haul nothing more/);
+  assert.strictEqual(at(full), null);
+  assert.strictEqual(at([]), null);                                                 // no evidence: the planner decides as before
+  assert.strictEqual(PLAN.rigVeto({ name: 'Forestry 1', have: 0 }, { ledger: free, actions: [], now: 10 * HOUR }), null);
+});
+
+test('an action is judged from 12 hours of ledger, and a truck that added nothing is not bought again', () => {
+  const ledger = [entry(1, 0, 0), entry(14, 1300, 8)], actions = [{ t: HOUR, kind: 'vehicle', target: 'Forestry 1', what: 'rig', before: 2400 }];
+  assert.strictEqual(PLAN.judgeActions(actions, null, 14 * HOUR, ledger)[0].verdict, 'no gain');
+  assert.strictEqual(PLAN.judgeActions([{ ...actions[0], before: 1000 }], null, 14 * HOUR, ledger)[0].verdict, 'paid');
+  assert.strictEqual(PLAN.judgeActions(actions, null, 5 * HOUR, ledger)[0].verdict, 'too early');
+  assert.match(PLAN.rigVeto({ name: 'Forestry 1', have: 1 }, { ledger, actions, now: 14 * HOUR }), /added nothing/);
+});
+
+test('the server hands out the script and the harness for a one-step resume', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pla-')), s = makeServer(dir);
+  await new Promise(done => s.listen(0, '127.0.0.1', done));
+  const text = await new Promise((done, fail) => http.get({ host: '127.0.0.1', port: s.address().port, path: '/resume', headers: { origin: 'https://polarlogix.de' } }, res => { let t = ''; res.setEncoding('utf8'); res.on('data', c => t += c); res.on('end', () => done(t)); }).on('error', fail));
+  assert.ok(text.startsWith('localStorage.setItem("plaAdvisor.src", ') && text.includes("fr.id = 'game'"));
+  assert.doesNotThrow(() => new Function(text));
+  s.close(); fs.rmSync(dir, { recursive: true, force: true });
+});

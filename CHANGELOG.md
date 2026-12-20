@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.49.0
+- The ledger now steers purchases: no extra truck for a building that stood full under 5 % of the last 8 to 48 hours, or whose last bought truck added nothing.
+- Purchases are judged from 12 hours of ledger instead of after 7 days. The ledger also records cash.
+- The in-app browser resumes in one step: the history server also hands out the script and its frame.
+
 ## 0.48.0
 - History survives a sign-out or cleared browser: it is mirrored every minute to a file on the PC (tools/history-server.js) and merged back before anything is planned.
 - Each measurement also reads the game's "All time" totals and keeps a compact ledger.

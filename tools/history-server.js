@@ -20,6 +20,12 @@ function makeServer(dir) {
     const send = (code, body) => { res.writeHead(code, { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Private-Network': 'true', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body ? JSON.stringify(body) : ''); };
     if (req.headers.origin !== ORIGIN || !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || '')) return send(403);
     if (req.method === 'OPTIONS') return send(204);
+    // /resume: run once in the in-app browser on the Imprint page to put the script (this repository's copy) and its frame back
+    if (req.url === '/resume' && req.method === 'GET') {
+      const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8'), harness = fs.readFileSync(path.join(__dirname, 'keep-running.js'), 'utf8');
+      res.writeHead(200, { 'Access-Control-Allow-Origin': ORIGIN, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('localStorage.setItem("plaAdvisor.src", ' + JSON.stringify(src) + ');\n' + harness);
+    }
     if (req.url !== '/history') return send(404);
     if (req.method === 'GET') return send(200, read());
     if (req.method !== 'POST') return send(405);
