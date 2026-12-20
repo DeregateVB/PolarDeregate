@@ -64,7 +64,7 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Vehicle time is sampled from the loaded depot snapshot while the Director runs; 'ok' needs 72 h watched and a chain measured for 7 days.
 - Limits: the share counts a truck as working all day; at stake for a supply truck assumes no stock buffer; a truck that leaves a route does not automatically find contract work.
 
-## Trial: truck #126, Forestry 1 -> Sawmill 1 (queued Dec 20, about 08:45)
+## Trial: truck #126, Forestry 1 -> Sawmill 1 (started Dec 20 08:50 as route 121 "Trial Forestry 1", Depot 4, lap 20 min; judge from Dec 27 08:50)
 - Baseline per day: chain 11,246; truck #126 396; logs received by Sawmill 1 9,124 (base-price worth). Hours of 168: Forestry 1 output full 45, Sawmill 1 waiting for inputs 60. Yesterday's 7-day figure for #126 was 179 a day.
 - Verdict 7 days after the start: keep only if the chain gained more than the truck gave up and at least 5 % more arrived; else remove the route and release the truck. 'confounded' (either building or the route's trucks changed) is reported, not removed.
 - `__plaAdvisor.trial()` shows state, samples and result.
