@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0
+- History survives a sign-out or cleared browser: it is mirrored every minute to a file on the PC (tools/history-server.js) and merged back before anything is planned.
+- Each measurement also reads the game's "All time" totals and keeps a compact ledger.
+- A trial is judged from the difference of two such readings (PC off included), as soon as the result is clear (at least 8 hours), instead of after 7 days.
+- Allocation confidence needs 24 watched hours instead of 72.
+
 ## 0.47.4
 - A trial whose truck is still out on a job waits in a queue (the truck is held for it); a removed trial releases the truck to contracts.
 

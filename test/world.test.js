@@ -107,7 +107,8 @@ test('world store keeps only the last loads, and world(full) carries the data', 
 
 test('the snapshot makes no request of its own and the guards are untouched (source guards)', () => {
   // the only users of the page's fetch are the hook itself: the declaration and the one call that passes the page's request on
-  assert.strictEqual((src.match(/nativeFetch/g) || []).length, 2, 'new code must not call fetch itself');
+  assert.strictEqual((src.replace(/nativeFetch\.call\(window, HISTORY\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'new code must not call fetch itself');   // v0.48.0: only the history file on this PC is exempt
+  assert.ok(src.includes("url: 'http://127.0.0.1:8765/history'") && (src.match(/HISTORY\.url/g) || []).length === 2);
   assert.ok(!/\bXMLHttpRequest\b|sendBeacon|new WebSocket/.test(src), 'no other network access');
   assert.ok(src.includes("const wk = PARSE.worldKind("), 'the hook reads the snapshot answers');
   assert.ok(src.includes('world: full => worldView(world, Date.now(), !!full)'), '__plaAdvisor.world() is exported');
@@ -161,7 +162,8 @@ test('v0.35.1 source guards: gate() before every own page change, calm() is a wr
   assert.ok(src.includes("await gate('the map')") && src.includes("await gate('the depot filter')"));
   assert.ok(src.includes('async function calm() { return gate(\'the route editor\'); }'));
   assert.ok(src.includes('gateReport();') && src.includes('loadWatch(wk)'));
-  assert.strictEqual((src.match(/nativeFetch/g) || []).length, 2, 'no new request');
+  assert.strictEqual((src.replace(/nativeFetch\.call\(window, HISTORY\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'no new request');   // v0.48.0: only the history file on this PC is exempt
+  assert.ok(src.includes("url: 'http://127.0.0.1:8765/history'") && (src.match(/HISTORY\.url/g) || []).length === 2);
   assert.ok(/const forbidden = t => \/\^\\s\*\(Terminate\|Sell\|Buy\|Upgrade/.test(src));
 });
 

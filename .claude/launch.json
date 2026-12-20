@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "history", "runtimeExecutable": "node", "runtimeArgs": ["tools/history-server.js"], "port": 8765 }
+  ]
+}
