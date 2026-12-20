@@ -397,3 +397,9 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - A truck out on a job is not offered in the route editor.
 - Signing out of the built-in browser also clears the script's saved history (journal, seen dates, action record, given-up moves).
 - Fleet statistics "All time" totals are counted by the server: two readings give exact flows for the time between, browser closed or not. Buildings younger than 7 days show the same figures under 7 days.
+
+## Bank: loans and repayment (measured Dec 20)
+- /play/bank: table rows "Loan N | taken | borrowed | remaining | rate a day | interest a day | interest paid | Repay".
+- "Repay" opens the next row: "Amount to repay on loan N", a prefilled amount field, "Repay €X" and Cancel. Any part may be repaid; no fee shown.
+- 73 loans open on Dec 20, all at 1.5 % a day. Credit limit = EUR 5,000 + 50 % of company value, so repaying frees the same room to borrow again.
+- Operating profit (profit and loss) does not include interest; "Interest" is listed under Financing.

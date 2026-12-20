@@ -98,3 +98,8 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Sawmill 4 moved beside Forestry 3 (EUR 3,865). Open: route Forestry 3 -> Sawmill 4 -> timber buyer with truck #110 (next goods pass), then route 99 -> chain through Sawmill 3.
 - Mills are at 5 of 5 until company level 25.
 - Debt: 1.5 % a day. A 44-day purchase payback pays off its loan only after about 72 days. While loans run, own cash must clear the same bar.
+
+## Repayment, waits and focused passes (v0.54.0)
+- `repayPlan` runs after every investment pass (hourly, or when cash rises EUR 60,000): repays cash above the reserve, biggest loan first, at most 15 loans a pass, not within 6 h of borrowing.
+- "no free <truck> for a chain route" becomes a saved wait. When such a truck is home and unbound, `goods(false,false,focus)` routes only those buildings. A wait ends after 24 h or 3 tries.
+- A focused pass keeps the full pass's due time.

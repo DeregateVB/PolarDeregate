@@ -4857,7 +4857,9 @@
     histReady = true;
   }
 
-  function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v); }
+  function setDirector(v) { runDirector = v; save('runningDirector', v); save('director', {}); log('Director: ' + (v ? 'on' : 'off')); setDay(v); setNight(v); setBus(v); setGoods(v);
+    // v0.54.0: starting the Director is not a reason to repeat passes that just ran; their saved times stand
+    if (v) { const due = load('dirDue', {}); busAt = restoreDue(due.bus, Date.now()); goodsAt = restoreDue(due.goods, Date.now()); } }
   // the fleet as the snapshot has it, and the allocation report built on it
   const fleetNow = () => (world.depots ? world.depots.data.depots : []).flatMap(d => d.vehicles || []);
   function allocation() {
@@ -5196,6 +5198,7 @@
     allocation: () => allocation(),
     // v0.54.0: look at these buildings only, not at all of them
     focus: names => { goodsFocus = [].concat(names); pressed = true; return goodsFocus; },
+    invest: () => { capitalAsked = true; },   // the investment pass and repayment now
     outcomes: () => judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])),
     earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
     start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
