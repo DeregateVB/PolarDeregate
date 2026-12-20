@@ -58,3 +58,12 @@ test('dueToKeep: a stopped copy keeps the due time of the pass it finished, neve
   assert.strictEqual(PLAN.dueToKeep({ goods: 9000 }, mine, now, true), null, 'a newer copy has set a later time');
   assert.strictEqual(PLAN.dueToKeep({ goods: 0 }, { ...mine, goods: 500 }, now, true), null, 'a time already past is not kept');
 });
+
+test('plannerHold: names why a due or queued pass is not running', () => {
+  const on = { runGoods: true, queued: true, due: false, onContracts: true, budgetMs: 0 };
+  assert.strictEqual(PLAN.plannerHold(on), null);
+  assert.match(PLAN.plannerHold({ ...on, budgetMs: 12400 }), /budget.*13 s/);
+  assert.match(PLAN.plannerHold({ ...on, onContracts: false }), /contracts page/);
+  assert.strictEqual(PLAN.plannerHold({ ...on, queued: false }), null, 'nothing waits');
+  assert.strictEqual(PLAN.plannerHold({ ...on, runGoods: false, budgetMs: 5 }), null);
+});
