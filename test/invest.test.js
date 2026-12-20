@@ -1,0 +1,39 @@
+// v0.51.0: upgrades are judged by what they would add here and now.
+const test = require('node:test');
+const assert = require('node:assert');
+const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+const b = (key, inputs, outputs, extra = {}) => ({ key, type: key.split(' ')[0], stock: [], next: { level: 2, costEur: 100000 }, recipe: { cycleSec: 3600, inputs, outputs }, ...extra });
+const forest = b('forestry 2', [], [{ good: 'logs', units: 48 }]), saw = b('sawmill 2', [{ good: 'logs', units: 60 }], [{ good: 'timber', units: 48 }]);
+const farm = b('farm 1', [], [{ good: 'grain', units: 40 }]), mill = b('mill 1', [{ good: 'grain', units: 30 }], [{ good: 'flour', units: 24 }]);
+const stop = (label, actions, takes = [], gives = []) => ({ label, actions, takes, gives });
+const route = (number, stops, vehicles) => ({ number, kind: 'freight', stops, vehicles, goods: [...new Set(stops.flatMap(x => x.takes))] });
+const routes = [route(1, [stop('forestry 2', ['collect'], ['logs']), stop('sawmill 2', ['supply', 'collect'], ['timber'], ['logs']), stop('Haan', ['sell'], [], ['timber'])], [1, 2, 3]),
+  route(2, [stop('farm 1', ['collect'], ['grain']), stop('mill 1', ['supply'], [], ['grain'])], [4]), route(3, [stop('mill 1', ['collect'], ['flour']), stop('Town', ['sell'], [], ['flour'])], [5])];
+const truck = (num, body) => ({ num, model: num <= 3 ? 'grubner_schwerzug' : num === 5 ? 'stoltra_cityliner' : 'norrig_zugpferd', tractor: num !== 5, trailer: body ? { body, cap: 35 } : null });
+const vehicles = [truck(1, 'low_loader'), truck(2, 'low_loader'), truck(3, 'low_loader'), truck(4, 'tipper'), truck(5)];
+const prices = { Timber: 26, Flour: 25, Logs: 11 };
+
+test('an upgrade is worth what the chain can really take, nothing if it has nowhere to go', () => {
+  const g = PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes, vehicles, prices });
+  assert.ok(g['forestry 2'] > 3500 && g['forestry 2'] < 5000, String(g['forestry 2']));
+  assert.ok(g['mill 1'] > 1500 && g['mill 1'] < 3000, String(g['mill 1']));
+  assert.strictEqual(g['sawmill 2'], undefined);   // no spare logs
+  assert.strictEqual(g['farm 1'], undefined);      // the mill already takes less than the farm makes
+  assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw], routes, vehicles, prices, skip: ['forestry 2'] })['forestry 2'], undefined);
+});
+
+test('spare cash buys the best upgrade within the longer payback; a bus slot is valued at real fares', () => {
+  const buildings = [{ ...forest }, { ...mill }];
+  const p = PLAN.capitalPlan({ cash: 200000, depots: [], buildings, gains: { 'forestry 2': 4100, 'mill 1': 2500 }, spent: 0 });
+  assert.strictEqual(p.actions.length, 1);
+  assert.strictEqual(p.actions[0].depot, 'Forestry 2');
+  const d = { number: 3, mode: 'passenger', slots: 10, used: 10, next: { level: 4, costEur: 24000, slots: 12 } };
+  const plan = perSlot => PLAN.capitalPlan({ cash: 100000, depots: [d], waiting: 2000, perSlot, spent: 0 }).actions.length;
+  assert.strictEqual(plan({}), 0);
+  assert.strictEqual(plan({ passenger: 4000 }), 1);
+});
+
+test('unused output is reported', () => {
+  const notes = PLAN.surplusNotes([farm, { ...farm, key: 'farm 2' }, { ...farm, key: 'farm 3' }, mill]);
+  assert.match(notes[0], /^90 grain an hour/);
+});

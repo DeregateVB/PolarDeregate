@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.50.0
+// @version      0.51.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.50.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.51.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1520,11 +1520,11 @@
   // ---------------- v0.39.0, pure: where spare cash goes (depot slots and the vehicles for them)
   // perSlot: a cautious EUR a day one more vehicle earns (ledger Dec 18, lower end); waiting: passengers before a bus is worth buying
   // upgradeDay: a cautious extra EUR a day from level 2 (a fifth of a level-1 building's day, docs/economy.md)
-  const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 7, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
+  const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 7, buildingPaybackDays: 60, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
-  function capitalPlan({ cash, depots, waiting, idle, spent, buildings }) {
+  function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit }) {
     const actions = [], skipped = [];
-    let left = Math.min((cash || 0) - CAPITAL.reserve, CAPITAL.perDay - (spent || 0));
+    let left = Math.min((cash || 0) - CAPITAL.reserve, Math.max(CAPITAL.perDay, dayLimit || 0) - (spent || 0));   // v0.51.0: up to a day's operating profit is reinvested
     const name = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;
     const wanted = d => d.mode === 'freight' ? (idle || 0) <= CAPITAL.idleBox : (waiting || 0) >= CAPITAL.waiting;
     const take = (a, what) => { if (a.cost > left) skipped.push({ what, why: 'not enough cash today' }); else { left -= a.cost; actions.push(a); } };
@@ -1536,18 +1536,65 @@
       const k = CAPITAL[d.mode];
       if (!k || !d.next || d.construction) continue;
       const gain = d.next.slots - d.slots, what = name(d) + ' to level ' + d.next.level;
-      const days = gain > 0 ? (d.next.costEur + gain * k.price) / (gain * k.perSlot) : Infinity;
+      const days = gain > 0 ? (d.next.costEur + gain * k.price) / (gain * Math.max(k.perSlot, perSlot[d.mode] || 0)) : Infinity;
       if (days > CAPITAL.maxPaybackDays) skipped.push({ what, why: 'payback ' + (days === Infinity ? 'never' : Math.round(days) + ' days') });
       else if (!wanted(d)) skipped.push({ what, why: d.mode === 'freight' ? 'trucks are idle' : 'few passengers waiting' });
       else { take({ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(days) }, what); break; }   // one upgrade a pass
     }
-    for (const b of buildings || []) {
-      if (!b.next || b.construction) continue;
-      const name = b.key[0].toUpperCase() + b.key.slice(1).replace('_', ' '), days = b.next.costEur / (CAPITAL.upgradeDay[b.type] || 1000), what = name + ' to level ' + b.next.level;
-      if (days > CAPITAL.maxPaybackDays) skipped.push({ what, why: 'payback ' + Math.round(days) + ' days' });
-      else if (!actions.some(a => a.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days) }, what);
+    // v0.51.0: a building is judged by what its upgrade would add here and now (upgradeGains); spare cash may take up to buildingPaybackDays. Best payback first
+    const ups = (buildings || []).filter(b => b.next && !b.construction).map(b => {
+      const gain = gains ? (gains[b.key] || 0) : (CAPITAL.upgradeDay[b.type] || 1000);
+      return { b, name: b.key[0].toUpperCase() + b.key.slice(1).replace('_', ' '), days: gain > 0 ? b.next.costEur / gain : Infinity, gain };
+    }).sort((x, y) => x.days - y.days);
+    for (const { b, name, days, gain } of ups) {
+      const what = name + ' to level ' + b.next.level;
+      if (days > (gains ? CAPITAL.buildingPaybackDays : CAPITAL.maxPaybackDays)) skipped.push({ what, why: days === Infinity ? 'the extra output would have nowhere to go' : 'payback ' + Math.round(days) + ' days' });
+      else if (!actions.some(x => x.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days), perDay: Math.round(gain) }, what);
     }
     return { actions, skipped };
+  }
+
+  // v0.51.0, pure: what one upgrade (+20 % batch) would add per day, only as far as the goods can really go on: a factory needs unused input, a producer a taker with room or a route that sells
+  const UPGRADE = { batch: 0.2, upkeepEur: 70, afterCosts: 0.85 };
+  function upgradeGains({ buildings, routes, vehicles, prices, skip = [] }) {
+    const all = buildings || [], byKey = new Map(all.map(b => [b.key, b])), flows = routeFlows(routes, all, vehicles).filter(f => f.operational);
+    const price = good => { const k = Object.keys(prices || {}).find(x => x.toLowerCase() === String(good).toLowerCase()); return k ? prices[k] : 0; };
+    const out = b => ((b.recipe.outputs || [])[0] || {}).good, inp = b => ((b.recipe.inputs || [])[0] || {}).good;
+    const made = b => perHour(b, 'outputs', out(b)), takes = b => perHour(b, 'inputs', inp(b)), ratio = b => made(b) / takes(b);
+    const sum = (keys, f) => [...new Set(keys)].reduce((n, k) => n + (byKey.has(k) ? f(byKey.get(k)) : 0), 0);
+    const gains = {};
+    for (const b of all) {
+      if (!b.recipe || !out(b) || skip.includes(b.key) || (b.stall && b.stall.reason === 'missing_inputs')) continue;
+      let value = 0;
+      const fromHere = flows.filter(f => f.sources.includes(b.key) && f.goods.includes(out(b)));
+      if (inp(b)) {
+        const feeds = flows.filter(f => f.takers.includes(b.key));
+        const sources = feeds.flatMap(f => f.sources).filter(k => byKey.has(k) && out(byKey.get(k)) === inp(b));
+        const spare = sum(sources, made) - sum(feeds.flatMap(f => f.takers), takes);
+        if (fromHere.length) value = Math.max(0, Math.min(UPGRADE.batch * takes(b), spare)) * ratio(b) * price(out(b));
+      } else if (fromHere.length) {
+        const takers = fromHere.flatMap(f => f.takers).filter(k => byKey.has(k) && inp(byKey.get(k)) === out(b));
+        if (takers.length) {
+          const room = sum(takers, takes) - sum(flows.filter(f => f.takers.some(k => takers.includes(k))).flatMap(f => f.sources).filter(k => byKey.has(k) && out(byKey.get(k)) === out(b)), made);
+          const t = byKey.get(takers[0]);
+          value = Math.max(0, Math.min(UPGRADE.batch * made(b), room)) * ratio(t) * price(out(t));
+        } else value = UPGRADE.batch * made(b) * price(out(b));
+      }
+      const gain = value * 24 * UPGRADE.afterCosts - UPGRADE.upkeepEur;
+      if (gain > 0) gains[b.key] = Math.round(gain);
+    }
+    return gains;
+  }
+  // goods that stand unused: what the producers of a good make beyond what all its factories take. A line for each good that would fill one more factory
+  function surplusNotes(buildings) {
+    const out = [], all = buildings || [], goods = new Set(all.flatMap(b => ((b.recipe || {}).inputs || []).map(i => i.good)));
+    for (const g of goods) {
+      const takers = all.filter(b => perHour(b, 'inputs', g)), makers = all.filter(b => perHour(b, 'outputs', g));
+      if (!makers.length || !takers.length) continue;
+      const spare = makers.reduce((n, b) => n + perHour(b, 'outputs', g), 0) - takers.reduce((n, b) => n + perHour(b, 'inputs', g), 0), one = perHour(takers[0], 'inputs', g);
+      if (spare >= one) out.push(Math.round(spare) + ' ' + g + ' an hour more than the factories take: another ' + takers[0].type.replace('_', ' ') + ' would use it, if one is allowed');
+    }
+    return out;
   }
 
   // ---------------- v0.39.1, pure: a bus on no line earns nothing - which line of its depot gets it (the least frequent one)
@@ -2015,7 +2062,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4148,7 +4195,12 @@
     const head = PARSE.header((document.querySelector('header') || {}).innerText), snap = world.depots, stops = world.stops;
     if (!head || !snap || Date.now() - snap.at > WORLD.staleSec.depots * 1000) return;
     const today = () => load('capital', []).filter(x => Date.now() - x[0] < 864e5);
-    const plan = capitalPlan({ cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    // v0.51.0: judged on live figures - what each upgrade would add, what a bus really takes in fares, and what the company made yesterday
+    const stats = load('earnings', null) || {}, buses = snap.data.depots.filter(d => d.mode !== 'freight').reduce((n, d) => n + (d.vehicles || []).length, 0);
+    const day = (stats.pnl && stats.pnl.yesterday) || {}, trial = load('trial', null);
+    const gains = world.buildings && world.routes ? upgradeGains({ buildings: world.buildings.data.buildings, routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), skip: trial && trial.route ? [nameKey(trial.from), nameKey(trial.to)] : [] }) : {};
+    for (const n of surplusNotes(world.buildings && world.buildings.data.buildings)) log('Director: ' + n);
+    const plan = capitalPlan({ gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
     for (const a of plan.actions) {
       try {
         if (a.kind === 'vehicle') { await buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot); log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }

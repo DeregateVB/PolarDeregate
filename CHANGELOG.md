@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.51.0
+- Building upgrades are judged by what they would add now (spare input or a taker with room, a route, real prices), with up to 60 days' payback for spare cash; before, none ever qualified.
+- A bus slot is valued at real fares, and up to a day's operating profit may be reinvested (at least 150,000).
+- Unused output that would fill another factory is written to the journal.
+
 ## 0.50.0
 - Goods planner: reaching the buyer-lookup limit no longer throws away the whole pass (after a wipe it planned nothing for hours). Prices and lookups are remembered and backed up.
 
