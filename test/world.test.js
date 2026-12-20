@@ -552,3 +552,8 @@ test('v0.44.0 a route list behind the sent list is not believed', () => {
   assert.deepStrictEqual(PLAN.missingRoutes(snap, { 2: 1 }, [1]), []);
   assert.deepStrictEqual(PLAN.missingRoutes(null, {}, []), []);
 });
+test('supplyCheck: a route changed a moment ago is not overdue, however long the stall', () => {
+  const now = 200 * 60000, r = sroute(['sand']);
+  assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: now - 60000 }).state, 'waiting');
+  assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: 1 }).state, 'overdue');
+});

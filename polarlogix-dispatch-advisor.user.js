@@ -2173,7 +2173,7 @@
   const stallSince = (prev, buildings, now) => Object.fromEntries((buildings || []).filter(b => b.state === 'stalled' && b.stall).map(b => [b.key, (prev || {})[b.key] || now]));
   const carries = (list, good) => !list || !list.length || list.includes(good);
   // state: 'no_source' | 'no_route' | 'no_pickup' | 'crowded' | 'overdue' | 'waiting'. fix as in observe(): 'routes', null (nothing can yet), false (on its way)
-  function supplyCheck(key, good, B, R, since, now) {
+  function supplyCheck(key, good, B, R, since, now, changed) {
     const outStock = (x, g) => (x.stock || []).filter(s => s.good === g && s.side !== 'input').reduce((n, s) => n + s.amount, 0);
     const makers = B.filter(x => x.recipe && x.recipe.outputs.some(o => o.good === good)).map(x => x.key);
     if (!makers.length && !B.some(x => x.key !== key && outStock(x, good) >= 1)) return { state: 'no_source', fix: null, action: 'no building makes it: build one' };
@@ -2187,7 +2187,9 @@
       const full = picks.map(p => (p.b.stock || []).find(s => s.good !== good && s.side !== 'input' && s.amount >= SUPPLY.load && (p.s.takes || []).includes(s.good)));
       if (full.every(Boolean)) return { state: 'crowded', fix: null, action: 'Route ' + r.number + ': collect ' + good + ' at ' + picks[0].b.key + ' in its own stop first (' + full[0].good + ' fills the truck)' };
       const lapMin = Math.round((r.lapSec || 3600) / 60);
-      if (since && now - since > SUPPLY.laps * lapMin * 60000) return { state: 'overdue', fix: null, action: 'Route ' + r.number + ' has not delivered in ' + Math.round((now - since) / 60000) + ' min (lap ' + lapMin + '): check its source stock and vehicles' };
+      // v0.54.0: a route changed a moment ago gets its own laps first (Route 137 got a second pickup 19 min after Mill 5 joined it)
+      const from = Math.max(since || 0, (changed || {})[r.number] || 0);
+      if (since && now - from > SUPPLY.laps * lapMin * 60000) return { state: 'overdue', fix: null, action: 'Route ' + r.number + ' has not delivered in ' + Math.round((now - since) / 60000) + ' min (lap ' + lapMin + '): check its source stock and vehicles' };
       return { state: 'waiting', fix: false, action: 'Route ' + r.number + ' is bringing it (lap ' + lapMin + ' min)' };
     });
     const pick = checked.find(c => c.state === 'waiting') || checked[0];
@@ -2196,7 +2198,7 @@
     return pick;
   }
 
-  const observe = (store, now, since) => {
+  const observe = (store, now, since, changed) => {
     const ages = worldAges(store, now), use = k => store[k] && store[k].data, todo = [];
     const add = (id, fix, what, action, costEur = 0) => todo.push({ id, fix, what, action, costEur });
     const B = (use('buildings') || {}).buildings || [], R = (use('routes') || {}).routes || null, D = use('depots');
@@ -2213,7 +2215,7 @@
       } else if (b.stall.reason === 'missing_inputs') {
         const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
         // old buildings data proves nothing about a delivery: no time limit is applied to it
-        const at = ages.buildings && !ages.buildings.stale ? (since || {})[b.key] : 0, d = supplyCheck(b.key, good, B, R, at, now);
+        const at = ages.buildings && !ages.buildings.stale ? (since || {})[b.key] : 0, d = supplyCheck(b.key, good, B, R, at, now, changed);
         add('stall:' + b.key, short ? false : why ? null : d.fix, b.key + ' stands still: no ' + good + (ages.buildings && ages.buildings.stale ? ' (unverified, old data)' : ''), short ? 'fixed by the recipe switch above' : why ? why : d.action);
         if (d.repair && !short && !why) todo[todo.length - 1].repair = d.repair;
       }
@@ -4007,7 +4009,7 @@
     } finally { await closeEditor(); }
   }
   async function repairSupplies() {
-    for (const t of observe(world, Date.now(), load('stallSince', {})).todo.filter(x => x.repair)) {
+    for (const t of observe(world, Date.now(), load('stallSince', {}), load('switched', {})).todo.filter(x => x.repair)) {
       try { log('Director: ' + await repairSupply(t.repair)); }
       catch (e) { if (!(e instanceof Abort)) throw e; log('Director: Route ' + t.repair.route + ' not repaired: ' + e.message); }
     }
@@ -4989,7 +4991,7 @@
     if (!histReady) return;
     takeEarly();
     if (world.depots && world.routes && Date.now() - world.depots.at < USAGE.gapMin * 60000) { const u = load('usage', null), next = usageSample(u, fleetNow(), world.routes.data.routes, Date.now()); if (next !== u) save('usage', next); }
-    const before = load('stallSince', {}), seen = observe(world, Date.now(), before);
+    const before = load('stallSince', {}), seen = observe(world, Date.now(), before, load('switched', {}));
     // after a reload the data is not there yet: without it every problem would look solved and its retry count be lost
     if (seen.missing.some(m => /^(buildings|depots|routes|skills|company) \(not seen\)/.test(m))) return;
     const r = direct(seen.todo, load('director', {}), Date.now());
@@ -5304,7 +5306,7 @@
     version: VERSION, PARSE,
     // v0.35.0: what the page itself has loaded (company, depots, routes, production buildings, skill points, stops) and how old it is; world(true) adds the data. Read only, makes no request.
     world: full => worldView(world, Date.now(), !!full),
-    observe: () => { takeEarly(); return observe(world, Date.now(), load('stallSince', {})); },   // v0.36.0: what the Director would do; reads only
+    observe: () => { takeEarly(); return observe(world, Date.now(), load('stallSince', {}), load('switched', {})); },   // v0.36.0: what the Director would do; reads only
     startDirector: () => setDirector(true), stopDirector: () => setDirector(false),
     history: () => syncHistory(),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
