@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.52.0
+- Financing: a purchase may use loan room; only the shortfall is borrowed, and only when it pays back within 44 days (1.5 % a day with a 1.5 margin).
+- Trucks: payback limit 30 days (was 5); wear and upkeep count against the gain.
+- Night contracts: at least EUR 2,500 a night per reserved truck; the game's real lap is remembered (ends a rebuild loop); a lost truck is repaired at once; fleet use is logged.
+
 ## 0.51.1
 - The bus and goods planners run before recurring contracts, whose game reloads had kept them from ever getting a turn.
 

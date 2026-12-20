@@ -483,7 +483,7 @@ test('capitalPlan: the floor, the day cap, idle trucks and empty stops hold it b
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 200000, depots, waiting: 1000, idle: 0, spent: PLAN.CAPITAL.perDay }).actions, []);
 });
 test('capitalPlan: an upgrade over the payback limit or under construction is not taken', () => {
-  const slow = PLAN.capitalPlan({ cash: 9e5, depots: [d('freight', 1, 9, 9, 3, 90000, 11)], idle: 0 });
+  const slow = PLAN.capitalPlan({ cash: 9e5, depots: [d('freight', 1, 9, 9, 3, 200000, 11)], idle: 0 });
   assert.ok(!slow.actions.length && /payback/.test(slow.skipped[0].why));
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [{ ...d('freight', 1, 9, 9, 3, 1000, 11), construction: {} }], idle: 0 }), { actions: [], skipped: [] });
 });

@@ -861,7 +861,9 @@ test('buying: only with payback, reserve and limits', () => {
   const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0 };
   assert.strictEqual(PLAN.mayBuy(ok), null);
   assert.ok(PLAN.mayBuy({ ...ok, cash: 30000 }), 'reserve');
-  assert.ok(PLAN.mayBuy({ ...ok, perDay: 3000 }), 'payback');
+  assert.ok(PLAN.mayBuy({ ...ok, perDay: 600 }), 'payback over 30 days');
+  assert.strictEqual(PLAN.mayBuy({ ...ok, perDay: 3000 }), null, 'a week is fine');
+  assert.strictEqual(PLAN.mayBuy({ ...ok, cash: 30000, loan: 50000 }), null, 'loan room counts');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');
   assert.ok(PLAN.mayBuy({ ...ok, boughtPass: 4 }), 'per pass');
   assert.ok(PLAN.mayBuy({ ...ok, boughtToday: 12 }), 'per day');

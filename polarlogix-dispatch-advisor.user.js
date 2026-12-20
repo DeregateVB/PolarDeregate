@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.51.1
+// @version      0.52.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.51.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.52.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -95,7 +95,7 @@
     hole: [120, 180],                                  // 02:00-03:00 does not exist on the spring DST night
     acceptFrom: 7 * 60, acceptTo: 23 * 60 + 55,        // accepted by evening the period ends the next evening: the night in between is in period 1
     capacity: { 'Stoltra Cityliner': 15 },             // trucks the night routes may use
-    cargo: 'General cargo', minProfit: 600, minPerHour: 450, maxPerDay: 16, perPass: 4, minCondition: 45, maxTrucks: 5, prefix: 'PLA',
+    cargo: 'General cargo', minProfit: 600, minPerHour: 450, minPerTruck: 2500, maxPerDay: 16, perPass: 4, minCondition: 45, maxTrucks: 5, prefix: 'PLA',
   };
   const lines = s => String(s || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const toMin = s => { const m = String(s || '').match(/(\d\d):(\d\d)/); return m ? +m[1] * 60 + +m[2] : null; };
@@ -305,13 +305,28 @@
       if (!p) return no('no truck time left tonight');
       const profit = o.units * o.unitPay - loadsFor(o.units, p.cap) * (2 * o.km + 50) * (p.cost / p.trucks.length + 0.1);
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
-      return profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour ? no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)') : { ok: true, profit, ...p };
+      if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
+      // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
+      return profit / p.trucks.length < NIGHT.minPerTruck ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved') : { ok: true, profit, ...p };
     }
     const profit = o.units * o.unitPay - loadsFor(o.units) * (2 * o.km + 50) * 0.55;
     if (profit < NIGHT.minProfit || profit / Math.max(loadsFor(o.units) * lapEstimate(o.km) / 60, 0.5) < NIGHT.minPerHour) return no('pays too little');
     const p = typeof fleet === 'number' ? plan(o.units, lapEstimate(o.km), fleet) : planNight(o.units, lapEstimate(o.km), fleet.trucks, fleet.routes);
     if (!p) return no('no truck time left tonight');
     return { ok: true, profit, ...p };
+  }
+  // v0.52.0, pure: night routes that lost a truck they had (sold, gone or reserved for something else). saved = { route number: [truck numbers] }
+  function nightLosses(saved, routes, fleet) {
+    const free = new Set((fleet || []).filter(f => !f.reserved).map(f => f.num));
+    return (routes || []).map(r => ({ route: r.number, lost: ((saved || {})[r.number] || []).filter(n => !free.has(n)) })).filter(x => x.lost.length);
+  }
+  // v0.52.0, pure: what every freight vehicle is tied to; each is counted once
+  function fleetUse(depots, routes, prefix) {
+    const night = new Set(), goods = new Set();
+    for (const r of routes || []) if (r.kind !== 'passenger') for (const n of r.vehicles || []) (String(r.name || '').startsWith(prefix + ' ') ? night : goods).add(n);
+    const use = { night: 0, goods: 0, reserved: 0, workshop: 0, onJob: 0, free: 0 };
+    for (const d of depots || []) if (d.mode === 'freight') for (const v of d.vehicles || []) use[goods.has(v.number) ? 'goods' : night.has(v.number) ? 'night' : v.inService ? 'workshop' : v.reserved ? 'reserved' : v.onJob ? 'onJob' : 'free']++;
+    return use;
   }
   const mayAccept = now => now >= NIGHT.acceptFrom && now <= NIGHT.acceptTo;
   // by day: a one-off job must have its truck home before the first night departure
@@ -693,7 +708,7 @@
     everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 6, tries: 3, holdHours: 6, spareMin: 2000,
     feedShare: 0.74,                                   // a source that mostly feeds one factory gets a loop without a buyer
     loadMin: 5, perUnitSec: 20,                        // loading takes 5 min plus 20 s per unit (game text)
-    depotFirst: [4, 6], paybackDays: 5, cashReserve: 20000, buyPerPass: 4, buyPerDay: 12, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
+    depotFirst: [4, 6], paybackDays: 30, cashReserve: 20000, buyPerPass: 4, buyPerDay: 12, soonMin: 2,   // rigs the button may buy itself (user, Dec 16)
     priceSettleMs: 800,                                // v0.34.30: after the first price line, how long to wait for the lines of the other goods (one buyers request per good: Dec 19 08:55 Quarry 1 read only Limestone of four)
     calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000,   // v0.34.31: 5 answers of 429 within 5 s = burst; an editor is opened (or reopened) only after 2 s without one, waiting at most 8 s
     listBurstHoldMs: 10000, listBurstCapMs: 16000,     // v0.34.32: an unpriced 'Add a stop' list during a burst of 429 answers waits until its size held 10 s, at most 16 s (quiet game: 6 s / 8 s as before)
@@ -784,16 +799,18 @@
   }
   // a guess of one lap before the editor shows the real one: every stop loads or unloads, plus the driving
   const lapGuess = (size, ops, km) => ops * (ROUTING.loadMin + size * ROUTING.perUnitSec / 60) + 2 * km * ROUTING.minPerKm;
+  // v0.52.0: maintenance and service add half again to the running cost (Profit and loss, Dec 19); a rig also costs about EUR 65 a day upkeep
+  const WEAR = 1.5, RIG_UPKEEP = 65;
   // EUR a day one more vehicle of the rig earns: what it adds to the goods moved, times the value per unit, less driving
   function rigGain({ rate, lap, size, have, value, km, unit }) {
     const moved = n => Math.min(rate, n * size * 60 / lap) * 24, extra = moved(have + 1) - moved(have);
-    return extra * value - extra / size * 2 * km * WATCH.detour * WATCH.costPerKm[unit];
+    return extra * value - extra / size * 2 * km * WATCH.detour * WATCH.costPerKm[unit] * WEAR;
   }
   // null = the button may buy one more rig; otherwise why not
-  function mayBuy({ cash, cost, perDay, boughtToday, boughtPass }) {
+  function mayBuy({ cash, cost, perDay, boughtToday, boughtPass, loan = 0 }) {
     if (boughtPass >= ROUTING.buyPerPass) return 'at most ' + ROUTING.buyPerPass + ' rigs per check';
     if (boughtToday >= ROUTING.buyPerDay) return 'at most ' + ROUTING.buyPerDay + ' rigs a day';
-    if (!(cash - cost >= ROUTING.cashReserve)) return 'cash would fall under EUR ' + ROUTING.cashReserve.toLocaleString('en-US');
+    if (!(cash + loan - cost >= ROUTING.cashReserve)) return 'cash and loan room would leave less than EUR ' + ROUTING.cashReserve.toLocaleString('en-US');
     if (!(perDay > 0) || perDay * ROUTING.paybackDays < cost) return 'it would take ' + (perDay > 0 ? (cost / perDay).toFixed(1) : 'many') + ' days to pay back (limit ' + ROUTING.paybackDays + ')';
     return null;
   }
@@ -1520,17 +1537,27 @@
   // ---------------- v0.39.0, pure: where spare cash goes (depot slots and the vehicles for them)
   // perSlot: a cautious EUR a day one more vehicle earns (ledger Dec 18, lower end); waiting: passengers before a bus is worth buying
   // upgradeDay: a cautious extra EUR a day from level 2 (a fifth of a level-1 building's day, docs/economy.md)
-  const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 7, buildingPaybackDays: 60, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
+  // v0.52.0: loans cost their daily rate for as long as they run (1.5 % on the Bank page); borrowed money must earn that back with a margin
+  const FINANCE = { rate: 0.015, margin: 1.5, minLoan: 1000 };
+  const hurdleDays = rate => 1 / ((rate > 0 ? rate : FINANCE.rate) * FINANCE.margin);
+  const allowedBorrow = text => String(text || '').trim() === 'Borrow';
+  const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 30, buildingPaybackDays: 60, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
-  function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit }) {
+  function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit, loan = 0, rate }) {
     const actions = [], skipped = [];
-    let left = Math.min((cash || 0) - CAPITAL.reserve, Math.max(CAPITAL.perDay, dayLimit || 0) - (spent || 0));   // v0.51.0: up to a day's operating profit is reinvested
+    let own = Math.max(0, (cash || 0) - CAPITAL.reserve);
+    let left = Math.min((cash || 0) - CAPITAL.reserve + (loan || 0), Math.max(CAPITAL.perDay, dayLimit || 0) - (spent || 0));   // v0.51.0: up to a day's operating profit is reinvested
     const name = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;
     const wanted = d => d.mode === 'freight' ? (idle || 0) <= CAPITAL.idleBox : (waiting || 0) >= CAPITAL.waiting;
-    const take = (a, what) => { if (a.cost > left) skipped.push({ what, why: 'not enough cash today' }); else { left -= a.cost; actions.push(a); } };
+    const take = (a, what, days) => {
+      if (a.cost > left) return skipped.push({ what, why: 'not enough cash today' });
+      a.borrow = Math.max(0, Math.ceil(a.cost - own));
+      if (a.borrow && days > hurdleDays(rate)) return skipped.push({ what, why: 'not worth borrowing: payback ' + Math.round(days) + ' days, limit ' + Math.floor(hurdleDays(rate)) });
+      left -= a.cost; own = Math.max(0, own - a.cost); actions.push(a);
+    };
     for (const d of depots || []) {
       const k = CAPITAL[d.mode], free = d.slots - d.used;
-      for (let i = 0; k && i < free && wanted(d); i++) take({ kind: 'vehicle', depot: name(d), model: k.model, cost: k.price }, k.model + ' for ' + name(d));
+      for (let i = 0; k && i < free && wanted(d); i++) take({ kind: 'vehicle', depot: name(d), model: k.model, cost: k.price }, k.model + ' for ' + name(d), k.price / Math.max(k.perSlot, perSlot[d.mode] || 0));
     }
     for (const d of depots || []) {
       const k = CAPITAL[d.mode];
@@ -1539,7 +1566,7 @@
       const days = gain > 0 ? (d.next.costEur + gain * k.price) / (gain * Math.max(k.perSlot, perSlot[d.mode] || 0)) : Infinity;
       if (days > CAPITAL.maxPaybackDays) skipped.push({ what, why: 'payback ' + (days === Infinity ? 'never' : Math.round(days) + ' days') });
       else if (!wanted(d)) skipped.push({ what, why: d.mode === 'freight' ? 'trucks are idle' : 'few passengers waiting' });
-      else { take({ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(days) }, what); break; }   // one upgrade a pass
+      else { take({ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(days) }, what, days); break; }   // one upgrade a pass
     }
     // v0.51.0: a building is judged by what its upgrade would add here and now (upgradeGains); spare cash may take up to buildingPaybackDays. Best payback first
     const ups = (buildings || []).filter(b => b.next && !b.construction).map(b => {
@@ -1549,7 +1576,7 @@
     for (const { b, name, days, gain } of ups) {
       const what = name + ' to level ' + b.next.level;
       if (days > (gains ? CAPITAL.buildingPaybackDays : CAPITAL.maxPaybackDays)) skipped.push({ what, why: days === Infinity ? 'the extra output would have nowhere to go' : 'payback ' + Math.round(days) + ' days' });
-      else if (!actions.some(x => x.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days), perDay: Math.round(gain) }, what);
+      else if (!actions.some(x => x.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days), perDay: Math.round(gain) }, what, days);
     }
     return { actions, skipped };
   }
@@ -1913,7 +1940,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2062,7 +2089,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2789,6 +2816,7 @@
       const pool = poolFor(c, depot, fleet);
       let p = bestPlan(c.units, lap, pool, others);
       if (!p) continue;
+      const known = load('laps', {})[c.pair] || 0;
       try {
         await openEditor(null);
         await scheduleMode(); await setDepot(depot);
@@ -2796,7 +2824,7 @@
         setValue(name, routeName(c)); await nap(300);
         await addStop(c.from, 'pickup'); await addStop(c.to, 'drop-off');
         await setTicks(p.trucks); await nap(900);
-        const real = editorLap();                 // the game's own figure is exact
+        const real = Math.max(editorLap() || 0, known);   // the game's own figure is exact; v0.52.0: never below what a saved route showed
         if (real) { p = bestPlan(c.units, real, pool, others); if (!p) continue; await setTicks(p.trucks); }
         if (dry) actions.push('lap ' + c.pair + ': estimated ' + Math.round(lap) + ' min, game says ' + (real ? Math.round(real) + ' min' : 'nothing'));
         await setDepartures(p.departures);
@@ -2804,6 +2832,7 @@
         if (dry) { actions.push('would create ' + what); return true; }
         await saveForm();
         const made = (await readRoutes()).find(r => serves(r, c));
+        if (made && made.lap) save('laps', { ...load('laps', {}), [c.pair]: made.lap });
         need(made && made.vehicles >= p.trucks.length && made.departures.length === p.departures.length, 'saved route does not match the plan: ' + c.pair);
         actions.push('created ' + what); log('Night ' + what);
         return true;
@@ -2893,6 +2922,11 @@
       // dry run only: walk through the route editor once (fill, then cancel) to prove it still works
       if (dry && data.running.length && !await makeRoute(groups(data.running)[0], depotOrder(groups(data.running)[0], fleet), 45, true, fleet, others())) actions.push('editor self-test: no truck time left');
       const open = [], soft = [];                                      // soft: shown, but does not stop new accepts (v0.33.0)
+      // v0.52.0: a route that lost a truck is repaired at once, not after the 3 h repair pause
+      if (!dry) for (const x of nightLosses(load('nightAssign', {}), routes.filter(ours), fleet)) {
+        log('Recurring: route ' + x.route + ' lost ' + x.lost.map(n => '#' + n).join(' ') + ', repairing');
+        const rep = load('repaired', {}); delete rep[x.route]; save('repaired', rep);
+      }
       // contracts the night does not yet cover
       for (const c of groups(data.running)) {
         if (!dry && !runNight) break;
@@ -2902,7 +2936,9 @@
         if (extra.length) { await deleteRoute(extra[0], dry, 'duplicate'); await freshPage(); }
         const r = routes.find(x => serves(x, c));
         if (!r && !fleet.some(f => f.usable && f.cargo === c.cargo && f.unit === c.unit)) { open.push(c.pair + ': no free ' + c.cargo + ' truck'); continue; }
-        const km = load('km', {})[c.pair], lap = lapEstimate(km === undefined ? 40 : km), cap = r ? routeCap(r, fleet) : 15, clash = !!r && ours(r) && r.conflicts > 0;
+        // v0.52.0: the lap the game showed beats any estimate - guessing 60 min for a 140 min run rebuilt one route every pass
+        if (r && r.lap) save('laps', { ...load('laps', {}), [c.pair]: r.lap });
+        const km = load('km', {})[c.pair], lap = (r && r.lap) || load('laps', {})[c.pair] || lapEstimate(km === undefined ? 40 : km), cap = r ? routeCap(r, fleet) : 15, clash = !!r && ours(r) && r.conflicts > 0;
         const tried = fails.get(c.pair) || { n: 0, at: 0 };
         if (r && !r.paused && !clash && covers(r, c.units, lap, cap) && !fleet.some(t => (t.reserved || !t.usable) && t.on.includes(r.number)) && !night.missed.some(m => m.startsWith(r.number + '@'))) { fails.delete(c.pair); continue; }
         if (r && !ours(r)) { open.push(c.pair + ': your route ' + r.number + ' is paused'); continue; }
@@ -2934,6 +2970,7 @@
       if (!dry) save('hasNight', routes.some(r => !r.paused && r.departures.some(t => t < NIGHT.end)));
       // tonight as it stands: who is free when, and whether every departure has its truck
       if (!dry && actions.length) fleet = await readNightFleet(routes);
+      if (!dry) save('nightAssign', Object.fromEntries(routes.filter(ours).map(r => [r.number, fleet.filter(f => f.on.includes(r.number)).map(f => f.num)])));
       const lines = timetable(routes, fleet);
       night = simulate(lines);
       for (const x of lines.filter(y => !y.paused && y.departures.length && ours(routes.find(r => r.number === y.id)) && y.trucks.length !== routes.find(r => r.number === y.id).vehicles)) open.push('route ' + x.id + ': cannot tell which trucks drive it');
@@ -2954,7 +2991,7 @@
           return j;
         };
         let lns = timetable(routes, fleet), taken = 0;
-        const likely = data.offers.filter(o => !skipped.has(o.key)).map(o => ({ o, j: judged(o, data.running, fleet, lns) })).filter(x => x.j.ok).sort((a, b) => b.j.profit - a.j.profit).map(x => x.o);
+        const likely = data.offers.filter(o => !skipped.has(o.key)).map(o => ({ o, j: judged(o, data.running, fleet, lns) })).filter(x => x.j.ok).sort((a, b) => b.j.profit / b.j.trucks.length - a.j.profit / a.j.trucks.length).map(x => x.o);
         for (const o of likely) {
           if (!dry && !runNight) break;
           if (taken >= NIGHT.perPass || load('nightAccepts', []).filter(t => Date.now() - t < 864e5).length >= NIGHT.maxPerDay) break;
@@ -4199,10 +4236,14 @@
     const stats = load('earnings', null) || {}, buses = snap.data.depots.filter(d => d.mode !== 'freight').reduce((n, d) => n + (d.vehicles || []).length, 0);
     const day = (stats.pnl && stats.pnl.yesterday) || {}, trial = load('trial', null);
     const gains = world.buildings && world.routes ? upgradeGains({ buildings: world.buildings.data.buildings, routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), skip: trial && trial.route ? [nameKey(trial.from), nameKey(trial.to)] : [] }) : {};
+    const use = fleetUse(snap.data.depots, world.routes && world.routes.data.routes, NIGHT.prefix);
+    log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
     for (const n of surplusNotes(world.buildings && world.buildings.data.buildings)) log('Director: ' + n);
-    const plan = capitalPlan({ gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    const money = loanRoom();
+    const plan = capitalPlan({ loan: money.available, rate: money.rate, gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
     for (const a of plan.actions) {
       try {
+        if (a.borrow) await borrow(a.borrow);
         if (a.kind === 'vehicle') { await buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot); log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }
         else log('Director: ' + await upgradeDepot(a));
         save('capital', today().concat([[Date.now(), a.cost]]));
@@ -4342,6 +4383,29 @@
     return done;
   }
   let soonAgain = false;
+  // what the bank last said (read with the figures every few hours; borrow() reads it fresh before it clicks)
+  const loanRoom = () => { const l = (load('earnings', null) || {}).loans; return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
+  // v0.52.0 (user, Dec 20): take exactly what a decided purchase is short, never money to leave lying
+  async function borrow(short) {
+    const amount = Math.max(FINANCE.minLoan, Math.ceil(short));
+    const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
+    const main = () => document.querySelector('main') || document.body;
+    try {
+      need(await click(link('/play/pnl')), 'no Finances link');
+      need(await waitFor(link('/play/bank')), 'no Bank link');
+      need(await click(link('/play/bank')), 'no Bank link');
+      const before = need(await waitFor(() => PARSE.bank(main().innerText)), 'bank not readable');
+      need(amount <= before.available, 'loan limit: only EUR ' + Math.floor(before.available) + ' can be borrowed');
+      setValue(need(main().querySelector('input[inputmode=numeric]'), 'no amount field'), String(amount));
+      const button = () => [...main().querySelectorAll('button')].find(b => allowedBorrow(txt(b)) && !b.disabled);
+      need(await waitFor(button), 'the Borrow button stays grey');
+      need(await click(button), 'Borrow not pressed');
+      const after = need(await waitFor(() => { const l = PARSE.bank(main().innerText); return l && l.open >= before.open + amount - 1 ? l : null; }), 'the loan was not confirmed');
+      save('earnings', { ...(load('earnings', null) || {}), loans: after });
+      log('Director: borrowed EUR ' + amount + ' (EUR ' + Math.floor(after.available) + ' more possible)');
+      return amount;
+    } finally { await toMap(); }
+  }
   async function buyRigs(wants, notes) {
     if (!wants.length) return 0;
     const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
@@ -4350,11 +4414,13 @@
     for (const w of wants.sort((a, b) => b.perDay - a.perDay)) {
       const veto = rigVeto(w, { ledger: load('ledger', []), actions: load('actions', []), now: Date.now() });
       if (veto) { notes.push(w.name + ': no truck added, ' + veto); continue; }
-      const rig = RIGS[w.rig], why = mayBuy({ cash, cost: rig.cost, perDay: w.perDay, boughtToday: day.length, boughtPass: bought });
+      const rig = RIGS[w.rig], why = mayBuy({ cash, cost: rig.cost, perDay: w.perDay - RIG_UPKEEP, boughtToday: day.length, boughtPass: bought, loan: loanRoom().available });
       if (why) { notes.push(w.name + ': no ' + rig.tractor + ' bought, ' + why); continue; }
       depots = depots || await readDepotInfos();
       const d = pickDepot(depots, rig);
       if (!d) { notes.push(w.name + ': no depot has room for a ' + rig.tractor); continue; }
+      const short = rig.cost + ROUTING.cashReserve - cash;
+      if (short > 0) cash += await borrow(short);
       await buyRig(w.rig, d.n);
       d.free--; if (rig.trailer) d.trailers--;
       cash -= rig.cost; bought++; day.push(Date.now()); save('rigsBought', day);
