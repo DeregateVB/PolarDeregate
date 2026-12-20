@@ -23,3 +23,9 @@ test('focused pass: the named building, its partner and what shares a route', ()
   const keys = PLAN.focusKeys(['Forestry 4'], { 'sawmill 3': 'forestry 4' }, [{ stops: ['Forestry 4', 'Schwelm'] }, { stops: ['Farm 1', 'Mill 1'] }]);
   assert.deepStrictEqual([...keys].sort(), ['forestry 4', 'sawmill 3', 'schwelm']);
 });
+
+test('a woken routes pass looks at the buildings that woke it, else at everything', () => {
+  const item = id => ({ id, fix: 'routes', what: id });
+  assert.deepStrictEqual(PLAN.direct([item('stall:forestry 3')], {}, now).focus, ['forestry 3']);
+  assert.strictEqual(PLAN.direct([item('stall:forestry 3'), item('somethingelse')], {}, now).focus, null);
+});
