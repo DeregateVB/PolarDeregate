@@ -1547,6 +1547,27 @@
   const FINANCE = { rate: 0.015, margin: 1.5, minLoan: 1000 };
   const hurdleDays = rate => 1 / ((rate > 0 ? rate : FINANCE.rate) * FINANCE.margin);
   const allowedBorrow = text => String(text || '').trim() === 'Borrow';
+  // v0.54.0 (user, Dec 20): surplus cash repays loans - a certain 1.5 % a day. Surplus = cash above what is about to be needed
+  const REPAY = { operatingH: 6, horizonH: 24, min: 5000, step: 1000, afterBorrowH: 6 };
+  // pure: what may be repaid now, and the reserve it leaves, item by item. opCostPerDay unknown = nothing is repaid
+  function repayPlan({ cash, open, rate, opCostPerDay, depots, waiting, lastBorrow, now }) {
+    const parts = [], hold = why => ({ amount: 0, reserve: parts.reduce((n, p) => n + p.eur, 0), parts, why });
+    if (!(open > 0)) return hold('no loan is open');
+    if (!(opCostPerDay > 0)) return hold('running costs not measured yet');
+    parts.push({ what: REPAY.operatingH + ' h of running costs', eur: Math.round(opCostPerDay * REPAY.operatingH / 24) });
+    parts.push({ what: 'one day of interest', eur: Math.round(open * (rate || FINANCE.rate)) });
+    for (const d of depots || []) {
+      const c = d.construction, k = CAPITAL[d.mode];
+      if (!c || !d.next || !k || !(c.dueAt - now < REPAY.horizonH * 3600000)) continue;
+      const slots = d.next.slots - d.slots;
+      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * k.price });
+    }
+    for (const w of waiting || []) parts.push({ what: w.what + ' (waits for money)', eur: w.cost });
+    const reserve = parts.reduce((n, p) => n + p.eur, 0);
+    if (lastBorrow && now - lastBorrow < REPAY.afterBorrowH * 3600000) return hold('borrowed less than ' + REPAY.afterBorrowH + ' h ago');
+    const amount = Math.min(open, Math.floor(((cash || 0) - reserve) / REPAY.step) * REPAY.step);
+    return amount >= REPAY.min ? { amount, reserve, parts, why: null } : hold('cash is not above the reserve by ' + REPAY.min);
+  }
   const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 30, buildingPaybackDays: 60, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
   function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit, loan = 0, rate, debt = 0 }) {
@@ -1556,7 +1577,7 @@
     const name = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;
     const wanted = d => d.mode === 'freight' ? (idle || 0) <= CAPITAL.idleBox : (waiting || 0) >= CAPITAL.waiting;
     const take = (a, what, days) => {
-      if (a.cost > left) return skipped.push({ what, why: 'not enough cash today' });
+      if (a.cost > left) return skipped.push({ what, why: 'not enough cash today', ...(days <= hurdleDays(rate) ? { cost: a.cost } : {}) });
       a.borrow = Math.max(0, Math.ceil(a.cost - own));
       if (a.borrow && days > hurdleDays(rate)) return skipped.push({ what, why: 'not worth borrowing: payback ' + Math.round(days) + ' days, limit ' + Math.floor(hurdleDays(rate)) });
       left -= a.cost; own = Math.max(0, own - a.cost); actions.push(a);
@@ -2133,7 +2154,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
