@@ -4549,6 +4549,7 @@
       // factories first: nothing is fed before the factory's own goods have a way out
       const feeds = b => { const m = mine.find(x => x.stops[0].name === b.name); return m && m.stops.length > 2 ? 1 : 0; };
       const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length || feeds(b) - feeds(a));
+      let near = {};   // factory -> the producer meant to feed it
       const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
       const wants = [], reserve = new Map(), chained = new Set(), chainOf = new Map();
       for (const stops of byHandFeeds) {
@@ -4562,7 +4563,7 @@
         if (m.shape === 'chain') chained.add(m.stops[1].name);
       }
       // sources whose goods and product both ride the heavy rig: Forestry N -> Sawmill N (same number first) is one chain route
-      const near = world.buildings ? Object.fromEntries(Object.entries(feedPairs(world.buildings.data.buildings, (world.routes && world.routes.data.routes) || [])).map(([f, p]) => [nameKey(f), nameKey(p)])) : {};
+      near = world.buildings ? Object.fromEntries(Object.entries(feedPairs(world.buildings.data.buildings, (world.routes && world.routes.data.routes) || [])).map(([f, p]) => [nameKey(f), nameKey(p)])) : {};
       for (const b of buildings.filter(x => !x.recipe.inputs.length && rigOf(x.recipe.outputs[0].good) === 'heavy' && !mine.some(m => m.stops[0].name === x.name))) {
         const f = pairFirst(b, buildings.filter(x => chainable(x) && !chained.has(x.name) && x.recipe.inputs.some(i => i.good === b.recipe.outputs[0].good)), near)[0];
         if (f) { chainOf.set(b.name, f); chained.add(f.name); }
@@ -4587,6 +4588,8 @@
           await toRouteList(); await breathe();
           continue;
         }
+        // v0.53.0: an unfed factory gets no route just to clear its leftover stock - its heavy truck belongs to the chain that will feed it
+        if (!own && chainable(b) && !chained.has(b.name) && near[nameKey(b.name)]) { notes.push(b.name + ': waits for ' + near[nameKey(b.name)] + ' to supply it'); continue; }
         const chainF = chainOf.get(b.name), supplyF = chainF ? [chainF] : allot(fed, goods, got), supply = supplyF.map(f => f.name);
         const common = { name: b.name, names, goods, depots, taken, wants, reserve, near: b.near };
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
