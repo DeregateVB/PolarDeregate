@@ -339,11 +339,7 @@ test('reusePage: an unchanged building is not reopened, its stock is the live on
   assert.strictEqual(PLAN.reusePage(undefined, b, 2000), null);
 });
 
-test('unchanged: a looked-at route waits, a change or its time opens it again', () => {
-  const m = { sig: 'a', at: 0, served: true };
-  assert.ok(PLAN.unchanged(m, 'a', PLAN.REUSE.routeMs - 1));
-  assert.ok(!PLAN.unchanged(m, 'b', 1) && !PLAN.unchanged(m, 'a', PLAN.REUSE.routeMs) && !PLAN.unchanged(undefined, 'a', 1));
-  assert.ok(!PLAN.unchanged({ ...m, served: false }, 'a', PLAN.REUSE.retryMs), 'a building without a route is tried sooner');
+test('buildingSig: a state or stall change is a different signature', () => {
   const b = { level: 1, state: 'running', recipe: { id: 'sand' } };
   assert.notStrictEqual(PLAN.buildingSig(b), PLAN.buildingSig({ ...b, state: 'stalled', stall: { good: 'sand' } }));
 });
@@ -589,4 +585,44 @@ test('transportNeed: a route changed a moment ago is settling', () => {
   const flows = mk([{ number: 65, lapSec: 3600, vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }], [lorry(1, 35)]);
   assert.strictEqual(PLAN.transportNeed(forest, flows, { 65: 1000 }, 2000).settling, true);
   assert.strictEqual(PLAN.transportNeed(forest, flows, { 65: 1000 }, 1000 + 1.5 * 3600000 + 1).settling, false);
+});
+// memoDeps / memoValid: a remembered planning decision is reused only while what it rests on is unchanged
+const mill = { key: 'mill 5', level: 1, state: 'running', skillPoints: 0, recipe: { id: 'flour', inputs: [{ good: 'grain' }], outputs: [{ good: 'flour' }] } };
+const farm = { key: 'farm 5', level: 1, state: 'running', skillPoints: 0, recipe: { id: 'grain', inputs: [], outputs: [{ good: 'grain' }] } };
+const dep = [{ free: 0, trailerRoom: 1, idleTrailers: [], vehicles: [{ num: 7, model: 'stoltra_cityliner' }] }];
+const base = (o = {}) => PLAN.memoDeps({ buildings: [farm, mill], rates: { 'mill 5': { perHour: 24 } }, route: { number: 137, vehicles: [19], paused: false, lapSec: 1285 }, need: { known: true, haul: 28, made: 40 }, depots: dep, routes: [], kind: 'box', shape: 'sell', prices: { 'best:flour': 24.3, 'best:grain': 5.63, 'paid:Grain': 5.63 }, ...o });
+const seenAt = (d, over = {}) => ({ ...d, at: 0, served: true, ...over });
+test('memo: an unchanged building reuses its decision, the clock and old formats do not', () => {
+  assert.ok(PLAN.memoValid(seenAt(base()), base(), 1000));
+  assert.ok(!PLAN.memoValid(seenAt(base()), base(), PLAN.REUSE.routeMs), 'expiry stays the fallback');
+  assert.ok(!PLAN.memoValid({ sig: 'a', at: 0, served: true }, base(), 1), 'a memo of the old format (restored after a reload) is not current');
+  assert.ok(!PLAN.memoValid(undefined, base(), 1));
+});
+test('memo: a changed production rate, level, skill point, route lap or truck capacity invalidates it', () => {
+  for (const cur of [base({ rates: { 'mill 5': { perHour: 33.33 } } }), base({ buildings: [farm, { ...mill, level: 2 }] }), base({ buildings: [farm, { ...mill, skillPoints: 1 }] }), base({ route: { number: 137, vehicles: [19], paused: false, lapSec: 1900 } }),
+    base({ need: { known: true, haul: 54, made: 40 } }), base({ route: { number: 137, vehicles: [19, 20], paused: false, lapSec: 1285 } }), base({ shape: 'feed' })])
+    assert.ok(!PLAN.memoValid(seenAt(base()), cur, 1000));
+});
+test('memo: price changes invalidate beyond the tolerance, measured from the value the decision used', () => {
+  const at = (k, f) => base({ prices: { 'best:flour': 24.3, 'best:grain': 5.63, 'paid:Grain': 5.63, [k]: ({ 'best:flour': 24.3, 'best:grain': 5.63, 'paid:Grain': 5.63 })[k] * f } });
+  assert.ok(PLAN.memoValid(seenAt(base()), at('best:flour', 1.019), 1000), 'inside the tolerance: no needless replanning');
+  assert.ok(!PLAN.memoValid(seenAt(base()), at('best:flour', 1.021), 1000), 'output price');
+  assert.ok(!PLAN.memoValid(seenAt(base()), at('best:grain', 0.97), 1000), 'input price');
+  assert.ok(!PLAN.memoValid(seenAt(base()), at('paid:Grain', 1.05), 1000), 'what the present buyer pays');
+  // small steps add up: three 1 % steps from the decision's own price are 3 %
+  assert.ok(!PLAN.memoValid(seenAt(base()), at('best:flour', 1.01 ** 3), 1000));
+  assert.ok(!PLAN.memoValid(seenAt(base()), base({ prices: { 'best:flour': 24.3 } }), 1000), 'a price that is no longer known');
+});
+test('memo: idle rigs, trailer room and an unrelated building', () => {
+  const idle = [{ ...dep[0], vehicles: [] }];
+  assert.ok(!PLAN.memoValid(seenAt(base()), base({ depots: idle }), 1000), 'the idle truck is gone');
+  assert.ok(!PLAN.memoValid(seenAt(base()), base({ depots: [{ ...dep[0], trailerRoom: 0 }] }), 1000));
+  const other = { key: 'quarry 2', level: 3, state: 'stalled', skillPoints: 4, recipe: { id: 'gravel', inputs: [], outputs: [{ good: 'gravel' }] } };
+  const unrelated = base({ prices: { 'best:flour': 24.3, 'best:grain': 5.63, 'paid:Grain': 5.63 } });
+  assert.ok(PLAN.memoValid(seenAt(base()), unrelated, 1000), 'a change at another building is not in this decision\'s key');
+  assert.notStrictEqual(PLAN.memoDeps({ buildings: [other], rates: {}, route: null, need: null, depots: dep, routes: [], kind: 'tipper', shape: 'sell', prices: {} }).k, base().k);
+});
+test('idleHaulers: only unbound, free trucks of the rig kind', () => {
+  const d = [{ vehicles: [{ num: 1, model: 'stoltra_cityliner' }, { num: 2, model: 'stoltra_cityliner', onJob: true }, { num: 3, model: 'stoltra_cityliner' }, { num: 4, model: 'stoltra_kiesel' }] }];
+  assert.strictEqual(PLAN.idleHaulers(d, [{ vehicles: [3] }], 'box'), 1);
 });

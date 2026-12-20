@@ -1521,7 +1521,30 @@
     return { info: { ...entry.info, stock }, buyers: entry.near || [] };
   }
   // true = this building's route was looked at, nothing it depends on has changed, and it is not yet time to look again
-  const unchanged = (seen, sig, now) => !!seen && seen.sig === sig && now - seen.at < (seen.served ? REUSE.routeMs : REUSE.retryMs);
+  // v0.54.2: a remembered planning decision stays valid only while what it was decided from is unchanged.
+  //   k: exact facts (levels, recipes, skill points, states, the measured production rate, the route and its trucks' capacity, idle rigs and trailer room per depot);
+  //   p: prices (outputs, inputs, what the present buyer pays), valid within MEMO.tol of the value the decision was made with (not of the last look, so small steps add up);
+  //   a memo of an older format, or older than the expiry, is never valid (the expiry stays as the fallback for what cannot be watched: buyer capacity, prices between buyer lookups).
+  const MEMO = { v: 2, tol: 0.02 };
+  const idleHaulers = (depots, routes, kind) => {
+    const onRoute = new Set((routes || []).flatMap(r => r.vehicles || []));
+    return (depots || []).flatMap(d => d.vehicles || []).filter(v => !v.onJob && !onRoute.has(v.num) && rigSig(v) && rigSig(v).kind === kind).length;
+  };
+  function memoDeps({ buildings, rates, route, need, depots, routes, kind, shape, prices }) {
+    const k = JSON.stringify([(buildings || []).map(buildingSig), (buildings || []).map(b => { const r = (rates || {})[b.key]; return r && r.perHour ? +r.perHour.toFixed(2) : null; }),
+      route ? [route.number, (route.vehicles || []).slice().sort((a, b) => a - b), !!route.paused, route.lapSec || null] : null, need ? [need.known, need.haul, need.made] : null, shape || null,
+      (depots || []).map(d => [d.free, d.trailerRoom, (d.idleTrailers || []).length]), idleHaulers(depots, routes, kind)]);
+    return { v: MEMO.v, k, p: prices || {} };
+  }
+  function memoValid(seen, cur, now) {
+    if (!seen || !cur || seen.v !== MEMO.v || seen.k !== cur.k || now - seen.at >= (seen.served ? REUSE.routeMs : REUSE.retryMs)) return false;
+    const a = seen.p || {}, b = cur.p || {};
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const x = a[key], y = b[key];
+      if (!(x > 0 && y > 0)) { if (x !== y) return false; } else if (Math.abs(y / x - 1) > MEMO.tol) return false;
+    }
+    return true;
+  }
   // which skill pages to open: owned = [{name, kind}], buildings = snapshot (or null = unknown), points = snapshot skills (or null),
   // kept = name -> points left there the last time because nothing in the plan could take them
   function skillTargets(owned, buildings, points, kept) {
@@ -2271,7 +2294,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4331,6 +4354,17 @@
     const tn = transportNeed(b, routeFlows(world.routes.data.routes, world.buildings.data.buildings, world.depots.data.depots.flatMap(d => d.vehicles || [])));
     return tn.known ? have + tn.extra : null;
   }
+  // everything a look at one building depended on, read from the snapshot and the price books (null when a part is missing: then nothing is reused)
+  function memoFor(b, own, supply, sh, goods, best) {
+    const live = n => liveBuilding(n), names = [b.name].concat((own && own.stops.map(x => x.name)) || supply), bs = names.map(live);
+    const dep = fresh_('depots'), rts = fresh_('routes');
+    if (bs.some(x => !x) || !dep || !rts) return null;
+    const flows = routeFlows(rts.routes, fresh_('buildings').buildings, dep.depots.flatMap(d => d.vehicles || [])), lb = live(b.name);
+    const route = own && rts.routes.find(r => r.number === own.r.number), seen = load('seenPrices', {}), prices = {};
+    for (const x of bs) for (const g of [...x.recipe.outputs, ...x.recipe.inputs].map(y => y.good)) { const k = Object.keys(best || {}).find(q => q.toLowerCase() === g.toLowerCase()); if (k) prices['best:' + g] = best[k]; }
+    if (own) { const last = own.stops[own.stops.length - 1], e = seen[own.r.number + '|' + last.name]; if (e) for (const g in e.prices) prices['paid:' + g] = e.prices[g]; }
+    return memoDeps({ buildings: bs, rates: load('rates', {}), route: route || (own && { number: own.r.number, vehicles: [own.r.vehicles], paused: own.r.paused }), need: transportNeed(lb, flows), depots: dep.depots, routes: rts.routes, kind: rigOf(goods[0].good), shape: sh.shape, prices });
+  }
   async function topUp(job, dry) {
     const { route, goods } = job, rig = rigOf(goods[0].good), size = RIGS[rig].size, label = 'Route ' + route.number;
     try {
@@ -4844,8 +4878,8 @@
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
         // v0.38.2: nothing changed since the last look = no editor is opened; what that look claimed (buyer, reserved trucks) is kept
         const memo = load('routeSeen', {}), served0 = m => m && m.served;
-        const sig = dry || fresh || focus || !liveBuilding(b.name) ? null : JSON.stringify([[b.name].concat((own && own.stops.map(x => x.name)) || supply).map(n => buildingSig(liveBuilding(n))), own && [own.r.number, own.r.vehicles, own.r.paused], sh.shape, ((fresh_('depots') || {}).depots || []).map(d => d.free)]);
-        if (sig && unchanged(memo[b.name], sig, Date.now())) {
+        const sig = dry || fresh || focus || !liveBuilding(b.name) ? null : memoFor(b, own, supply, sh, goods, best);
+        if (sig && memoValid(memo[b.name], sig, Date.now())) {
           const m = memo[b.name];
           taken.push(...m.taken); for (const [n, v] of m.reserve) reserve.set(n, v);
           if (served0(m) && sh.shape === 'sell' && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
@@ -4863,7 +4897,7 @@
         if (!served) { for (const k in got) delete got[k]; Object.assign(got, before); }   // nothing drives: nothing was brought
         if (served && sh.shape === 'sell' && plan.some(c => c.name === b.name && c.feed)) fed.push(b);
         // remembered only if this look changed nothing and asked for no new rig
-        if (sig && (served || ((load('probes', {})[b.name] || {}).list || []).length) && wants.length === wants0 && !/^(would )?set /.test(note)) save('routeSeen', { ...load('routeSeen', {}), [b.name]: { sig, at: Date.now(), served, taken: taken.slice(taken0), reserve: [...reserve].filter(([n]) => !reserve0.has(n)) } });
+        if (sig && (served || ((load('probes', {})[b.name] || {}).list || []).length) && wants.length === wants0 && !/^(would )?set /.test(note)) save('routeSeen', { ...load('routeSeen', {}), [b.name]: { ...sig, at: Date.now(), served, taken: taken.slice(taken0), reserve: [...reserve].filter(([n]) => !reserve0.has(n)) } });
         await toRouteList();
         if (!dry) await breathe();
       }
