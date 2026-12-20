@@ -1530,9 +1530,9 @@
     const onRoute = new Set((routes || []).flatMap(r => r.vehicles || []));
     return (depots || []).flatMap(d => d.vehicles || []).filter(v => !v.onJob && !onRoute.has(v.num) && rigSig(v) && rigSig(v).kind === kind).length;
   };
-  function memoDeps({ buildings, rates, route, need, depots, routes, kind, shape, prices }) {
+  function memoDeps({ buildings, rates, route, need, depots, routes, kind, shape, prices, supply, taken }) {
     const k = JSON.stringify([(buildings || []).map(buildingSig), (buildings || []).map(b => { const r = (rates || {})[b.key]; return r && r.perHour ? +r.perHour.toFixed(2) : null; }),
-      route ? [route.number, (route.vehicles || []).slice().sort((a, b) => a - b), !!route.paused, route.lapSec || null] : null, need ? [need.known, need.haul, need.made] : null, shape || null,
+      route ? [route.number, (route.vehicles || []).slice().sort((a, b) => a - b), !!route.paused, route.lapSec || null] : null, need ? [need.known, need.haul, need.made] : null, shape || null, (supply || []).slice(), (taken || []).map(String).sort(),
       (depots || []).map(d => [d.free, d.trailerRoom, (d.idleTrailers || []).length]), idleHaulers(depots, routes, kind)]);
     return { v: MEMO.v, k, p: prices || {} };
   }
@@ -4355,7 +4355,7 @@
     return tn.known ? have + tn.extra : null;
   }
   // everything a look at one building depended on, read from the snapshot and the price books (null when a part is missing: then nothing is reused)
-  function memoFor(b, own, supply, sh, goods, best) {
+  function memoFor(b, own, supply, sh, goods, best, taken) {
     const live = n => liveBuilding(n), names = [b.name].concat((own && own.stops.map(x => x.name)) || supply), bs = names.map(live);
     const dep = fresh_('depots'), rts = fresh_('routes');
     if (bs.some(x => !x) || !dep || !rts) return null;
@@ -4363,7 +4363,7 @@
     const route = own && rts.routes.find(r => r.number === own.r.number), seen = load('seenPrices', {}), prices = {};
     for (const x of bs) for (const g of [...x.recipe.outputs, ...x.recipe.inputs].map(y => y.good)) { const k = Object.keys(best || {}).find(q => q.toLowerCase() === g.toLowerCase()); if (k) prices['best:' + g] = best[k]; }
     if (own) { const last = own.stops[own.stops.length - 1], e = seen[own.r.number + '|' + last.name]; if (e) for (const g in e.prices) prices['paid:' + g] = e.prices[g]; }
-    return memoDeps({ buildings: bs, rates: load('rates', {}), route: route || (own && { number: own.r.number, vehicles: [own.r.vehicles], paused: own.r.paused }), need: transportNeed(lb, flows), depots: dep.depots, routes: rts.routes, kind: rigOf(goods[0].good), shape: sh.shape, prices });
+    return memoDeps({ buildings: bs, rates: load('rates', {}), route: route || (own && { number: own.r.number, vehicles: [own.r.vehicles], paused: own.r.paused }), need: transportNeed(lb, flows), depots: dep.depots, routes: rts.routes, kind: rigOf(goods[0].good), shape: sh.shape, prices, supply, taken: (taken || []).map(t => (t && t.name) || t) });
   }
   async function topUp(job, dry) {
     const { route, goods } = job, rig = rigOf(goods[0].good), size = RIGS[rig].size, label = 'Route ' + route.number;
@@ -4878,7 +4878,7 @@
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
         // v0.38.2: nothing changed since the last look = no editor is opened; what that look claimed (buyer, reserved trucks) is kept
         const memo = load('routeSeen', {}), served0 = m => m && m.served;
-        const sig = dry || fresh || focus || !liveBuilding(b.name) ? null : memoFor(b, own, supply, sh, goods, best);
+        const sig = dry || fresh || focus || !liveBuilding(b.name) ? null : memoFor(b, own, supply, sh, goods, best, taken);
         if (sig && memoValid(memo[b.name], sig, Date.now())) {
           const m = memo[b.name];
           taken.push(...m.taken); for (const [n, v] of m.reserve) reserve.set(n, v);

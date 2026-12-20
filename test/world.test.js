@@ -633,3 +633,10 @@ test('first-truck purchases and the live capacity agree on what a rig carries', 
   assert.strictEqual(PLAN.RIGS.tipper.size, PLAN.sizeOf({ model: 'norrig_zugpferd' }));
   assert.deepStrictEqual(PLAN.transportNeed({ key: 'x 1', recipe: { cycleSec: 600, outputs: [{ good: 'logs', units: 12 }] } }, []), { routes: [], made: 0, haul: 0, rigs: 0, known: false, short: false, extra: 0, settling: false });
 });
+test('memo: a factory that newly needs this producer, or a buyer another route now uses, invalidates the decision', () => {
+  // Farm 5 sold raw and its memo said so; once Mill 5 is to be supplied, the planned supply differs and the old look must not be replayed
+  assert.ok(PLAN.memoValid(seenAt(base({ supply: [] })), base({ supply: [] }), 1000));
+  assert.ok(!PLAN.memoValid(seenAt(base({ supply: [] })), base({ supply: ['mill 5'] }), 1000));
+  assert.ok(!PLAN.memoValid(seenAt(base({ taken: [] })), base({ taken: [{ name: 'Rewe, Erkrath' }] }), 1000));
+  assert.ok(PLAN.memoValid(seenAt(base({ taken: ['b', 'a'] })), base({ taken: ['a', 'b'] }), 1000), 'the order of the taken buyers does not matter');
+});
