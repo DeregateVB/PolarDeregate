@@ -51,3 +51,10 @@ test('skills: a producer whose output is not taken keeps its points', () => {
   assert.ok(!PLAN.skillHold('forestry', 'Forestry 3', full));
   assert.ok(!PLAN.skillHold('mill', 'Mill 1', full));
 });
+test('dueToKeep: a stopped copy keeps the due time of the pass it finished, never over a later one', () => {
+  const now = 1000, mine = { bus: 5, goods: 4000, capital: 7 };
+  assert.deepStrictEqual(PLAN.dueToKeep({ bus: 1, goods: 0, capital: 2 }, mine, now, false), mine);
+  assert.deepStrictEqual(PLAN.dueToKeep({ bus: 1, goods: 0, capital: 2 }, mine, now, true), { bus: 1, goods: 4000, capital: 2 });
+  assert.strictEqual(PLAN.dueToKeep({ goods: 9000 }, mine, now, true), null, 'a newer copy has set a later time');
+  assert.strictEqual(PLAN.dueToKeep({ goods: 0 }, { ...mine, goods: 500 }, now, true), null, 'a time already past is not kept');
+});
