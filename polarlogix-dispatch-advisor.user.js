@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.49.0
+// @version      0.50.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.49.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.50.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -712,6 +712,12 @@
       const share = Math.min(1, ...inputs.map(i => made[i.good] / i.perHour)), gain = 24 * share * (value(outputs) - cost - value(inputs));
       return { name: b.name, feed: gain >= ROUTING.minGain, gain, why: gain >= ROUTING.minGain ? 'processing earns about EUR ' + gain.toFixed(0) + '/day more than selling the inputs' : 'selling the inputs directly is as good or better' };
     });
+  }
+  // the best price seen for each good: what this pass read replaces the saved figure, goods not read keep it
+  function priceBook(saved, lists) {
+    const seen = {};
+    for (const list of lists) for (const buyer of list) for (const g in buyer.prices) seen[g] = Math.max(seen[g] || 0, buyer.prices[g]);
+    return { ...saved, ...seen };
   }
   // share one source's hourly goods among the factories that still lack them; returns the ones it supplies
   function allot(factories, goods, got) {
@@ -1860,7 +1866,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices'] };
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -1886,6 +1892,8 @@
       else if (k === 'usage') out[k] = later(x => x.min);
       else if (k === 'earnings' || k === 'totals') out[k] = later(x => x.error ? 0 : x.at);
       else if (k === 'routeCount') out[k] = Math.max(+a || 0, +b || 0);
+      else if (k === 'probes') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, (b[n] && b[n].at) > ((a[n] && a[n].at) || 0) ? b[n] : a[n]]));
+      else if (k === 'prices') out[k] = { ...b, ...a };
       else out[k] = a;
     }
     return out;
@@ -2007,7 +2015,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4334,10 +4342,16 @@
       }
       // factories: is processing worth more than selling what goes in?
       let plan = [];
-      const best = {};
+      let best = {};
       if (buildings.some(b => b.recipe.inputs.length)) {
         await toRouteList();
-        for (const b of buildings) for (const buyer of await probeBuyers(b.name)) for (const g in buyer.prices) best[g] = Math.max(best[g] || 0, buyer.prices[g]);
+        // v0.50.0: only a few lookups a pass. A building still waiting for its turn no longer ends the pass: saved prices stand in, and the pass repeats soon
+        const lists = []; let waiting = 0;
+        for (const b of buildings) {
+          try { lists.push(await probeBuyers(b.name)); } catch (e) { if (!(e instanceof Abort)) throw e; waiting++; }
+        }
+        best = priceBook(load('prices', {}), lists); save('prices', best);
+        if (waiting) { notes.push(waiting + ' buyer lookups still to do, planning with the prices known'); soonAgain = true; await toRouteList(); }
         plan = chains(buildings, g => best[g]);
         for (const c of plan) notes.push(c.name + ': ' + c.why);
       }

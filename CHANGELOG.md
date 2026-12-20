@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.50.0
+- Goods planner: reaching the buyer-lookup limit no longer throws away the whole pass (after a wipe it planned nothing for hours). Prices and lookups are remembered and backed up.
+
 ## 0.49.0
 - The ledger now steers purchases: no extra truck for a building that stood full under 5 % of the last 8 to 48 hours, or whose last bought truck added nothing.
 - Purchases are judged from 12 hours of ledger instead of after 7 days. The ledger also records cash.

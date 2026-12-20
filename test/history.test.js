@@ -80,3 +80,10 @@ test('the server hands out the script and the harness for a one-step resume', as
   assert.doesNotThrow(() => new Function(text));
   s.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('v0.50.0: a pass keeps the prices it has not read again, and buyer lookups survive a wipe', () => {
+  assert.deepStrictEqual(PLAN.priceBook({ Flour: 20, Timber: 26 }, [[{ prices: { Flour: 22 } }, { prices: { Flour: 24 } }], []]), { Flour: 24, Timber: 26 });
+  const probes = { 'Mill 1': { at: 5, list: [1] } };
+  assert.deepStrictEqual(PLAN.mergeHistory({}, { probes }, 9).probes, probes);
+  assert.strictEqual(PLAN.mergeHistory({ probes: { 'Mill 1': { at: 9, list: [] } } }, { probes }, 9).probes['Mill 1'].at, 9);
+});
