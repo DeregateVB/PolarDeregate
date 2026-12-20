@@ -645,3 +645,20 @@ test('memoBuildings: the buyer at the end of a route is no building and must not
   assert.deepStrictEqual(PLAN.memoBuildings(['Farm 5', 'Mill 5', 'Hardenberghafen, Dortmund'], n => by[n] || null).map(b => b.key), ['farm 5', 'mill 5']);
   assert.strictEqual(PLAN.memoBuildings(['Unknown 1', 'Mill 5'], n => by[n] || null), null);
 });
+
+test('memoInputs: a route that ends at a buyer gets a key (the live code once threw "live is not defined" here and lost the whole full pass)', () => {
+  const farmB = { key: 'farm 5', level: 1, state: 'running', skillPoints: 0, recipe: { id: 'grain', cycleSec: 1800, inputs: [], outputs: [{ good: 'grain', units: 20 }] } };
+  const millB = { key: 'mill 5', level: 1, state: 'stalled', skillPoints: 0, recipe: { id: 'flour', cycleSec: 1200, inputs: [{ good: 'grain', units: 10 }], outputs: [{ good: 'flour', units: 8 }] } };
+  const veh = { num: 19, model: 'stoltra_kiesel', onJob: false };
+  const routes = [{ number: 137, kind: 'freight', goods: ['grain'], lapSec: 1285, vehicles: [19], paused: false, stops: [{ label: 'farm 5', actions: ['collect'] }, { label: 'mill 5', actions: ['supply'] }, { label: 'Dortmund', actions: ['sell'] }] }];
+  const by = { 'Farm 5': farmB, 'Mill 5': millB };
+  const ctx = { b: { name: 'Farm 5' }, own: { r: { number: 137, vehicles: 1, paused: false }, stops: [{ name: 'Farm 5' }, { name: 'Mill 5' }, { name: 'Hardenberghafen, Dortmund' }] }, supply: ['Mill 5'], shape: 'sell', kind: 'tipper', best: { Grain: 5.63, flour: 24.3 }, taken: [], live: n => by[n] || null, depots: [{ free: 0, vehicles: [veh] }], routes, buildings: [farmB, millB], rates: {}, seen: { '137|Hardenberghafen, Dortmund': { prices: { Grain: 5.63 } } } };
+  const d = PLAN.memoInputs(ctx);
+  assert.strictEqual(d.v, PLAN.MEMO.v);
+  assert.deepStrictEqual(Object.keys(d.p).sort(), ['best:flour', 'best:grain', 'paid:Grain'].sort());
+  assert.ok(PLAN.memoValid({ ...d, at: 0, served: true }, PLAN.memoInputs(ctx), 1000));
+  assert.strictEqual(PLAN.memoInputs({ ...ctx, depots: null }), null, 'a missing snapshot is no memo');
+  assert.strictEqual(PLAN.memoInputs({ ...ctx, live: () => null }), null);
+  const unserved = PLAN.memoInputs({ ...ctx, own: null, supply: [], shape: 'sell' });
+  assert.ok(unserved && unserved.k !== d.k);
+});
