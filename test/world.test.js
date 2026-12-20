@@ -442,11 +442,6 @@ test('supplyCheck: a crowded pickup is repairable, the finding names the plan', 
   assert.deepStrictEqual([r.state, r.fix, r.repair.route, r.repair.at], ['crowded', 'supply', 67, 0]);
 });
 
-test('chainFlag: logs made faster than the route carries them', () => {
-  const b = { recipe: { outputs: [{ good: 'logs', units: 12 }], cycleSec: 600 } };
-  assert.deepStrictEqual(PLAN.chainFlag(b, { lapSec: 3780, vehicles: [1] }), { perH: 72, capPerH: 33, have: 1, need: 3 });
-});
-
 test('repairSupply: stop order and the lap guard (nothing saved when the lap bloats)', async () => {
   const fs = require('fs'), vm = require('vm'), path = require('path');
   const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -557,11 +552,41 @@ test('supplyCheck: a route changed a moment ago is not overdue, however long the
   assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: now - 60000 }).state, 'waiting');
   assert.strictEqual(PLAN.supplyCheck('concrete_plant 3', 'sand', [sq], r, 1, now, { [r[0].number]: 1 }).state, 'overdue');
 });
-test('chainFlag: the load is that of the trucks on the route, and a route changed a moment ago is not judged', () => {
-  const mill = { key: 'mill 5', recipe: { cycleSec: 1200, outputs: [{ good: 'flour', units: 8 }] } }, route = { number: 9, lapSec: 3600, vehicles: [1] };
-  assert.strictEqual(PLAN.chainFlag(mill, route, [{ num: 1, model: 'stoltra_cityliner' }]).capPerH, 15);
-  assert.strictEqual(PLAN.chainFlag(mill, route, [{ num: 1, model: 'norrig_zugpferd', trailer: { cap: 27 } }]).capPerH, 27);
-  assert.strictEqual(PLAN.chainFlag(mill, route).capPerH, 27);
-  assert.strictEqual(PLAN.chainFlag(mill, route, [], { 9: 1000 }, 2000).settling, true);
-  assert.strictEqual(PLAN.chainFlag(mill, route, [], { 9: 1000 }, 1000 + 1.5 * 3600 * 1000 + 1).settling, undefined);
+// transportNeed: one calculation for the stall advice, the planner's top-up, the full-output cause and the upgrade cap
+const forest = { key: 'forestry 1', recipe: { cycleSec: 600, outputs: [{ good: 'logs', units: 12 }], inputs: [] } };   // 72 logs an hour
+const stops = (...labels) => labels.map((l, i) => ({ label: l, actions: [i === 0 ? 'collect' : 'supply'], takes: [] }));
+const lorry = (num, trailerCap) => ({ num, model: 'grubner_schwerzug', tractor: true, trailer: { cap: trailerCap } });
+const mk = (routes, vehicles, b = forest) => PLAN.routeFlows(routes.map(r => ({ kind: 'freight', goods: ['logs'], paused: false, ...r })), [b, { key: 'sawmill 1', recipe: { cycleSec: 600, inputs: [{ good: 'logs', units: 10 }], outputs: [{ good: 'timber', units: 8 }] } }], vehicles);
+test('transportNeed: one route that is too slow wants more trucks, one that is fast enough does not', () => {
+  const slow = PLAN.transportNeed(forest, mk([{ number: 65, lapSec: 3780, vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }], [lorry(1, 35)]));
+  assert.deepStrictEqual([slow.short, slow.haul, slow.made, slow.extra], [true, 33, 72, 2]);
+  const fast = PLAN.transportNeed(forest, mk([{ number: 65, lapSec: 1800, vehicles: [1, 2], stops: stops('forestry 1', 'sawmill 1') }], [lorry(1, 35), lorry(2, 35)]));
+  assert.strictEqual(fast.short, false);
+});
+test('transportNeed: Forestry 1 - two collecting routes together carry it, the first alone did not', () => {
+  const flows = mk([{ number: 65, lapSec: 3783, vehicles: [50], stops: stops('forestry 1', 'sawmill 1') }, { number: 121, lapSec: 1218, vehicles: [126], stops: stops('forestry 1', 'sawmill 1') }], [lorry(50, 35), lorry(126, 27)]);
+  const both = PLAN.transportNeed(forest, flows), first = PLAN.transportNeed(forest, flows.slice(0, 1));
+  assert.deepStrictEqual([both.routes, both.short, both.rigs], [[65, 121], false, 2]);
+  assert.strictEqual(first.short, true);
+  assert.ok(both.haul > 72 && both.haul === 33 + 80);
+});
+test('transportNeed: a truck listed on two routes counts once; a route that only passes through does not count', () => {
+  const flows = mk([{ number: 65, lapSec: 3600, vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }, { number: 66, lapSec: 1800, vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }, { number: 67, lapSec: 600, vehicles: [2], stops: [{ label: 'quarry 1', actions: ['collect'], takes: [] }, { label: 'forestry 1', actions: ['supply'], takes: [] }] }], [lorry(1, 35), lorry(2, 35)]);
+  const t = PLAN.transportNeed(forest, flows);
+  assert.deepStrictEqual([t.routes, t.rigs, t.haul], [[65, 66], 1, 70]);
+});
+test('transportNeed: capacity follows the trucks (incompatible rig, different loads) and the goods the route carries', () => {
+  const box = { num: 3, model: 'stoltra_cityliner' };
+  const wrong = PLAN.transportNeed(forest, mk([{ number: 70, lapSec: 1800, vehicles: [3], stops: stops('forestry 1', 'sawmill 1') }], [box]));
+  assert.deepStrictEqual([wrong.known, wrong.haul], [false, 0]);
+  const other = PLAN.transportNeed(forest, mk([{ number: 71, lapSec: 1800, goods: ['timber'], vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }], [lorry(1, 35)]));
+  assert.deepStrictEqual([other.routes, other.known], [[], false]);
+  const two = { key: 'dairy 1', recipe: { cycleSec: 3600, inputs: [], outputs: [{ good: 'logs', units: 20 }, { good: 'timber', units: 20 }] } };
+  const both = PLAN.transportNeed(two, mk([{ number: 72, lapSec: 3600, vehicles: [1], stops: stops('dairy 1', 'sawmill 1') }], [lorry(1, 35)], two));
+  assert.strictEqual(both.made, 20);
+});
+test('transportNeed: a route changed a moment ago is settling', () => {
+  const flows = mk([{ number: 65, lapSec: 3600, vehicles: [1], stops: stops('forestry 1', 'sawmill 1') }], [lorry(1, 35)]);
+  assert.strictEqual(PLAN.transportNeed(forest, flows, { 65: 1000 }, 2000).settling, true);
+  assert.strictEqual(PLAN.transportNeed(forest, flows, { 65: 1000 }, 1000 + 1.5 * 3600000 + 1).settling, false);
 });

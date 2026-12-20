@@ -1717,7 +1717,7 @@
       let value = 0;
       const fromHere = flows.filter(f => f.sources.includes(b.key) && f.goods.includes(out(b)));
       // v0.54.0: extra output is worth nothing if the trucks on its routes cannot carry it (unknown capacity = not limited here)
-      const haul = fromHere.length && fromHere.every(f => f.capPerRig) ? Math.max(0, fromHere.reduce((n, f) => n + f.capPerRig * f.suitable.length, 0) - made(b)) : Infinity;
+      const tn = transportNeed(b, flows), haul = fromHere.length && tn.known ? Math.max(0, tn.haul - made(b)) : Infinity;
       if (inp(b)) {
         const feeds = flows.filter(f => f.takers.includes(b.key));
         const sources = feeds.flatMap(f => f.sources).filter(k => byKey.has(k) && out(byKey.get(k)) === inp(b));
@@ -1979,9 +1979,22 @@
       const made = sources.length === 1 ? (r.goods || []).reduce((n, g) => n + perHour(sources[0], 'outputs', g), 0) : 0;
       const taken = sources.length === 1 && takers.length === 1 ? (r.goods || []).reduce((n, g) => n + perHour(takers[0], 'inputs', g), 0) : 0;
       const flow = taken ? Math.min(made, taken) : made;
-      return { number: r.number, sources: sources.map(b => b.key), takers: takers.map(b => b.key), goods: r.goods || [], paused: !!r.paused, vehicles: r.vehicles, suitable, unsuitable: r.vehicles.filter(n => !suitable.includes(n)),
+      return { number: r.number, lapSec: r.lapSec || null, sources: sources.map(b => b.key), takers: takers.map(b => b.key), goods: r.goods || [], paused: !!r.paused, vehicles: r.vehicles, suitable, unsuitable: r.vehicles.filter(n => !suitable.includes(n)),
         operational: !r.paused && suitable.length > 0, made, taken, capPerRig: capPerRig && +capPerRig.toFixed(1), needed: flow && capPerRig ? Math.max(1, Math.ceil(flow / capPerRig)) : null };
     }).filter(Boolean);
+  }
+  // v0.54.1, pure: can the routes that collect from a building carry what it makes? ONE answer for the stall advice, the planner's top-up, the full-output cause and the upgrade cap.
+  // Only routes with a Collect stop at the building count, only for goods they carry, only their suitable trucks, each truck once (at its best lap), so nothing is added twice.
+  const TRANSPORT = { slack: 0.95 };
+  function transportNeed(b, flows, changed, now) {
+    const outs = (b.recipe && b.recipe.outputs) || [];
+    const mine = (flows || []).filter(f => f.operational && f.sources.includes(b.key) && outs.some(o => f.goods.includes(o.good)));
+    const carried = outs.filter(o => mine.some(f => f.goods.includes(o.good))), made = carried.reduce((n, o) => n + perHour(b, 'outputs', o.good), 0), rigs = new Map();
+    for (const f of mine) for (const n of f.suitable) rigs.set(n, Math.max(rigs.get(n) || 0, f.capPerRig || 0));
+    const known = mine.length > 0 && mine.every(f => f.capPerRig), haul = [...rigs.values()].reduce((n, x) => n + x, 0), best = Math.max(0, ...mine.map(f => f.capPerRig || 0));
+    const short = known && haul < made * TRANSPORT.slack;
+    const settling = mine.some(f => (changed || {})[f.number] && now - changed[f.number] < SUPPLY.laps * (f.lapSec || 3600) * 1000);
+    return { routes: mine.map(f => f.number), made: Math.round(made), haul: Math.round(haul), rigs: rigs.size, known, short, extra: short && best ? Math.ceil((made * TRANSPORT.slack - haul) / best) : 0, settling };
   }
   // why a building stands (or stood) full: no route, too few trucks, or the next building cannot take more
   function fullOutput(report, buildings, flows) {
@@ -1991,11 +2004,11 @@
       if (!now && past < ECON.blockedH) continue;
       const mine = flows.filter(f => f.sources.includes(b.key) && f.operational), goods = (b.recipe.outputs || []).map(o => o.good), made = perHour(b, 'outputs');
       const full = goods.map(g => stockShare(b, g)).filter(x => x !== null), stock = full.length ? Math.max(...full) : null;
-      const haul = mine.reduce((n, f) => n + (f.capPerRig || 0) * f.suitable.length, 0);
+      const haul = transportNeed(b, flows).haul;
       const takers = (buildings || []).filter(t => mine.some(f => f.takers.includes(t.key))), sells = mine.some(f => !f.takers.length);
       const intake = takers.reduce((n, t) => n + goods.reduce((m, g) => m + perHour(t, 'inputs', g), 0), 0);
       const takersFull = takers.length > 0 && takers.every(t => goods.some(g => (stockShare(t, g) || 0) >= 0.9));
-      const cause = !mine.length ? 'no working route' : haul < made * 0.95 ? 'too few trucks' : !sells && (takersFull || intake < made) ? 'next building cannot take more' : stock !== null && stock < 0.8 && !now ? 'cleared' : 'unclear';
+      const cause = !mine.length ? 'no working route' : haul < made * TRANSPORT.slack ? 'too few trucks' : !sells && (takersFull || intake < made) ? 'next building cannot take more' : stock !== null && stock < 0.8 && !now ? 'cleared' : 'unclear';
       out.push({ building: b.key, cause, blockedHours: Math.round(past), stalledNow: now, stockShare: stock === null ? null : +stock.toFixed(2), madePerHour: made, haulPerHour: Math.round(haul), intakePerHour: sells ? null : intake });
     }
     return out;
@@ -2159,17 +2172,6 @@
     return source === key || (at > 0 && stops[at - 1].label === source) ? null : { at, source, good };
   }
   const lapOk = (before, after) => after <= before * REPAIR.lapFactor && after <= REPAIR.lapMaxMin;
-  // a full output store: does the route carry away what the building makes? null = cannot tell
-  // v0.54.0: the load comes from the trucks really on the route (a Cityliner carries 15, not the 27 this once assumed for everything but logs); without them the old table stands
-  function chainFlag(building, route, vehicles, changed, now) {
-    const out = building.recipe && building.recipe.outputs[0];
-    if (!out || !building.recipe.cycleSec || !route.lapSec) return null;
-    const byNum = new Map((vehicles || []).map(v => [v.num, v])), real = (route.vehicles || []).map(n => byNum.get(n)).map(v => v && sizeOf(v));
-    const load = real.length && real.every(Boolean) ? real.reduce((n, x) => n + x, 0) / real.length : out.good === 'logs' ? 35 : 27, perH = out.units * 3600 / building.recipe.cycleSec, each = load * 3600 / route.lapSec, have = (route.vehicles || []).length;
-    const since = (changed || {})[route.number], settling = !!since && now - since < SUPPLY.laps * route.lapSec * 1000;
-    return { perH: Math.round(perH), capPerH: Math.round(have * each), have, need: Math.ceil(perH / each), ...(settling ? { settling: true } : {}) };
-  }
-
   // ---------------- v0.38.5, pure: why a building gets no supply, and whether a delivery ever arrived (reads the snapshot only)
   const SUPPLY = { load: 27, laps: 1.5 };   // a semi's load; a route that has not delivered after this many laps has failed
   // first time each building was seen stalled: { key: ms }; a building that runs again drops out
@@ -2213,9 +2215,9 @@
       const good = gid(b.stall.good), on = list => 'Route ' + list.join(', ');
       if (b.stall.reason === 'output_full') {
         const r = routesAt(b.key, 'collect');
-        const c = r.length ? chainFlag(b, R.find(x => x.number === r[0]), D && D.depots.flatMap(d => d.vehicles || []), changed, now) : null;
-        if (c && c.settling) { add('stall:' + b.key, false, b.key + ' stands still: its ' + good + ' stock is full', on(r) + ' was changed a moment ago: judged after its laps'); continue; }
-        add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : !r.length ? 'no route collects it: add one' : !c ? on(r) + ' is too slow: add a vehicle or a second buyer' : c.need > c.have ? on(r) + ' is a slow chain: makes ' + c.perH + '/h, carries ' + c.capPerH + '/h, needs ' + c.need + ' vehicles (has ' + c.have + ')' : on(r) + ' can carry it (' + c.capPerH + '/h for ' + c.perH + '/h): check the buyers');
+        const c = r.length && D ? transportNeed(b, routeFlows(R, B, D.depots.flatMap(d => d.vehicles || [])), changed, now) : null;
+        if (c && c.settling) { add('stall:' + b.key, false, b.key + ' stands still: its ' + good + ' stock is full', on(c.routes) + ' was changed a moment ago: judged after its laps'); continue; }
+        add('stall:' + b.key, 'routes', b.key + ' stands still: its ' + good + ' stock is full', !R ? 'haul it away (routes not seen)' : !r.length ? 'no route collects it: add one' : !c || !c.known ? on(r) + ' cannot be judged (no lap time or no suitable truck): check it by hand' : c.short ? on(c.routes) + ' carry ' + c.haul + '/h of the ' + c.made + '/h made with ' + c.rigs + ' truck(s): add ' + c.extra + ' like the ones on it' : on(c.routes) + ' can carry it (' + c.haul + '/h for ' + c.made + '/h): check the buyers');
       } else if (b.stall.reason === 'missing_inputs') {
         const short = swap.switches.some(s => s.good === good), why = swap.blocked[good];
         // old buildings data proves nothing about a delivery: no time limit is applied to it
@@ -2269,7 +2271,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4322,6 +4324,13 @@
     return name + ': no free ' + RIGS[rig].tractor + ' for a ' + shape + ' route';
   }
   // a loop route that exists: give it the rigs its goods need (a rig that is missing goes to the shopping list)
+  // the planner asks the same question as the stall advice: do the routes that collect from this building already carry what it makes? null = cannot tell
+  function plannedRigs(name, have) {
+    const b = world.buildings && world.routes && world.depots && world.buildings.data.buildings.find(x => x.key === buildingKey(name));
+    if (!b) return null;
+    const tn = transportNeed(b, routeFlows(world.routes.data.routes, world.buildings.data.buildings, world.depots.data.depots.flatMap(d => d.vehicles || [])));
+    return tn.known ? have + tn.extra : null;
+  }
   async function topUp(job, dry) {
     const { route, goods } = job, rig = rigOf(goods[0].good), size = RIGS[rig].size, label = 'Route ' + route.number;
     try {
@@ -4329,7 +4338,7 @@
       const lap = route.lap || editorLap();
       if (!lap) return label + ': lap not readable, left alone';
       (await editorTrucks()).filter(t => t.checked).forEach(t => job.reserve.set(t.num, { id: t.id, depot: route.depot }));
-      const free = await haulers(rig), have = job.have, wanted = vehiclesFor(goods, lap, size), add = free.slice(0, Math.max(0, wanted - have));
+      const free = await haulers(rig), have = job.have, wanted = plannedRigs(job.name, have) ?? vehiclesFor(goods, lap, size), add = free.slice(0, Math.max(0, wanted - have));
       if (wanted > have + add.length && !dry && job.value > 0) job.wants.push({ name: job.name, rig, have: have + add.length, perDay: rigGain({ rate: rateOf(goods), lap, size, have: have + add.length, value: job.value, km: 3, unit: goods[0].unit }) });
       if (!add.length) return label + ': ' + have + ' of ' + wanted + ' rigs, nothing to add';
       await tick(add.map(t => t.id));

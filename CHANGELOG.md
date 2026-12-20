@@ -9,6 +9,7 @@
 - Processing gains now subtract the input value when only our own route is paid for it (Mill 5 showed EUR 12,900 a day with grain valued at nothing).
 - A supply route changed a moment ago is no longer judged overdue (it added a needless second pickup, lap 21 to 33 min).
 - Stall advice for a full output uses the real load of the trucks on the route and waits for a changed route to run its laps.
+- One transport calculation (transportNeed) for the stall advice, the planner top-up, the full-output cause and the upgrade cap: every collecting route, each truck once, only suitable trucks and carried goods (Forestry 1: advice said needs 3 trucks, its two routes carry 113 of 72 an hour).
 - Free skill points of farms, mills, concrete plants and forestries follow the paths in docs/skills.md.
 
 ## 0.53.0
