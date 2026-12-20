@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.47.1
+// @version      0.47.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.47.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.47.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -3366,13 +3366,20 @@
       await click(named(/^7 days$/i)); await nap(2000);
       const vehicles = need(await waitFor(() => PARSE.fleetStats(main()), 15000), 'vehicle table not readable');
       // v0.45.0: routes and buildings, same period; each page waits for room in the request budget
+      // the game's statistics request sometimes answers with a server error (seen live Dec 20): the page is then opened afresh, up to 3 times
       const table = async (tabPath, parse) => {
-        await room('plan');
-        need(await click(link('/play/fleet/' + tabPath)), 'no ' + tabPath + ' statistics link');
-        need(await waitFor(() => location.pathname === '/play/fleet/' + tabPath && named(/^7 days$/i)()), tabPath + ' statistics did not load');
-        await click(named(/^7 days$/i), false); await nap(2000);
-        if (!await waitFor(() => parse(main()), 8000)) { await click(named(/^7 days$/i), false); await nap(3000); }   // seen live: 'Could not load the statistics', the next try worked
-        return need(await waitFor(() => parse(main()), 15000), tabPath + ' table not readable');
+        for (let attempt = 1; ; attempt++) {
+          await room('plan');
+          need(await click(link('/play/fleet')), 'no Fleet statistics link');
+          need(await waitFor(() => location.pathname === '/play/fleet' && link('/play/fleet/' + tabPath)()), 'no ' + tabPath + ' statistics link');
+          need(await click(link('/play/fleet/' + tabPath)), 'cannot open ' + tabPath + ' statistics');
+          need(await waitFor(() => location.pathname === '/play/fleet/' + tabPath && named(/^7 days$/i)()), tabPath + ' statistics did not load');
+          await click(named(/^7 days$/i), false); await nap(1000);
+          const got = await waitFor(() => parse(main()) || (/Could not load the statistics/.test(main()) && 'failed'), 15000);
+          if (got && got !== 'failed') return parse(main());
+          need(attempt < 3, tabPath + ' table not readable');
+          await toMap(); await nap(3000);
+        }
       };
       const routes = await table('routes', PARSE.routeStats), buildings = await table('production', PARSE.productionStats);
       const keys = buildings.map(b => nameKey(b.name)).concat(routes.filter(x => x.number && !x.bus).map(x => 'route ' + x.number));

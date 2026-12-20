@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.2
+- The statistics page is opened afresh, up to 3 times, when the game's statistics request fails.
+
 ## 0.47.1
 - A statistics page that fails to load is tried again, and a failed measurement repeats after 10 minutes instead of 3 hours.
 
