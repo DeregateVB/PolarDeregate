@@ -92,3 +92,9 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Loan terms (Bank page): 1.5 % a day, fixed per loan, repayable any time; limit EUR 5,000 + 50 % of company value; the excess over a shrunk limit also costs 1.5 % a day.
 - A loan is taken only for a purchase already decided, only its shortfall, and only when the payback is at most 44 days (1 / (rate x 1.5)). Own cash may wait up to 60 days (buildings), 30 (depots, trucks). This replaces "always take the maximum" (newer user order).
 - Night contracts: at least EUR 2,500 a night per reserved truck, best per truck first. Running contracts stay. The real lap of a saved route is kept in `laps`. A truck that is sold or reserved triggers an immediate repair (`nightAssign`).
+
+## Chains, debt cost and measured results (v0.53.0, Dec 20)
+- Producer and factory are paired by distance (`feedPairs`). An unfed factory is moved beside its producer and gets no leftover-stock route. A raw route within 2 km of an unfed factory becomes a chain once the product price is known.
+- Sawmill 4 moved beside Forestry 3 (EUR 3,865). Open: route Forestry 3 -> Sawmill 4 -> timber buyer with truck #110 (next goods pass), then route 99 -> chain through Sawmill 3.
+- Mills are at 5 of 5 until company level 25.
+- Debt: 1.5 % a day. A 44-day purchase payback pays off its loan only after about 72 days. While loans run, own cash must clear the same bar.
