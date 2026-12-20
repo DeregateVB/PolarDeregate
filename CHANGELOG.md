@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.53.0
+- Producers and factories are paired by distance; an unfed factory moves beside its producer; a raw route next to an empty factory becomes a chain.
+- One buyer without a lap time no longer ends a building's route; building limits are read.
+- While loans run, own cash must beat the loan rate too; upgrade estimates are scaled by measured results, counted from completion.
+
 ## 0.52.0
 - Financing: a purchase may use loan room; only the shortfall is borrowed, and only when it pays back within 44 days (1.5 % a day with a 1.5 margin).
 - Trucks: payback limit 30 days (was 5); wear and upkeep count against the gain.

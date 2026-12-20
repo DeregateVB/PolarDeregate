@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.52.0
+// @version      0.53.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.52.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.53.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -568,6 +568,8 @@
     return Math.min(o.maxMs, Math.max(0, o.quietMs - (now - Math.max.apply(null, recent))));
   };
   // what the route editor says around its lap line when the lap cannot be read (v0.34.23)
+  // v0.53.0: how many of each building there are and may be: "Mill\nGrain → Flour\n5/5"
+  PARSE.caps = text => Object.fromEntries([...String(text || '').matchAll(/^(Quarry|Farm|Forestry|Mill|Sawmill|Concrete plant|Dairy|Cement works)\n[^\n]*\n(\d+)\/(\d+)$/gm)].map(m => [m[1].toLowerCase().replace(' ', '_'), [+m[2], +m[3]]]));
   PARSE.lapDiag = function (text) {
     const t = String(text || '').replace(/\s+/g, ' ').trim(), i = t.indexOf('End:');
     return ' [form ' + (i >= 0 ? JSON.stringify(t.slice(Math.max(0, i - 60), i + 200)) : 'has no End line, last ' + JSON.stringify(t.slice(-200))) + ']';
@@ -779,7 +781,11 @@
   }
   const numberOf = name => { const m = String(name).match(/(\d+)$/); return m ? +m[1] : 0; };
   // factories with the source's own number first: the player builds them in pairs (Forestry 2 + Sawmill 2)
-  const pairFirst = (source, list) => list.slice().sort((a, b) => (numberOf(b.name) === numberOf(source.name) ? 1 : 0) - (numberOf(a.name) === numberOf(source.name) ? 1 : 0));
+  // v0.53.0: the factory paired with this source (feedPairs: nearest) first; without positions, the same number first
+  const pairFirst = (source, list, pairs) => {
+    const rank = f => pairs && pairs[nameKey(f.name)] === nameKey(source.name) ? 2 : numberOf(f.name) === numberOf(source.name) ? 1 : 0;
+    return list.slice().sort((a, b) => rank(b) - rank(a));
+  };
   // a factory whose goods and product ride the same heavy rig is served by its source's chain route
   const chainable = f => f.recipe.inputs.length > 0 && f.recipe.inputs.every(i => rigOf(i.good) === 'heavy') && f.recipe.outputs.length === 1 && rigOf(f.recipe.outputs[0].good) === 'heavy';
   // which shape a source's route should have, given the factories the source feeds
@@ -1543,7 +1549,7 @@
   const allowedBorrow = text => String(text || '').trim() === 'Borrow';
   const CAPITAL = { upgradeDay: { quarry: 2000, farm: 1200, mill: 1200, concrete_plant: 1600, forestry: 1900, sawmill: 1900 }, maxPaybackDays: 30, buildingPaybackDays: 60, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
-  function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit, loan = 0, rate }) {
+  function capitalPlan({ cash, depots, waiting, idle, spent, buildings, gains, perSlot = {}, dayLimit, loan = 0, rate, debt = 0 }) {
     const actions = [], skipped = [];
     let own = Math.max(0, (cash || 0) - CAPITAL.reserve);
     let left = Math.min((cash || 0) - CAPITAL.reserve + (loan || 0), Math.max(CAPITAL.perDay, dayLimit || 0) - (spent || 0));   // v0.51.0: up to a day's operating profit is reinvested
@@ -1575,7 +1581,8 @@
     }).sort((x, y) => x.days - y.days);
     for (const { b, name, days, gain } of ups) {
       const what = name + ' to level ' + b.next.level;
-      if (days > (gains ? CAPITAL.buildingPaybackDays : CAPITAL.maxPaybackDays)) skipped.push({ what, why: days === Infinity ? 'the extra output would have nowhere to go' : 'payback ' + Math.round(days) + ' days' });
+      // v0.53.0: while loans run, a euro put into a building is a euro not repaid: own cash has to beat the loan too
+      if (days > (gains ? Math.min(CAPITAL.buildingPaybackDays, debt > 0 ? hurdleDays(rate) : Infinity) : CAPITAL.maxPaybackDays)) skipped.push({ what, why: days === Infinity ? 'the extra output would have nowhere to go' : 'payback ' + Math.round(days) + ' days' });
       else if (!actions.some(x => x.kind === 'upgrade')) take({ kind: 'upgrade', depot: name, level: b.next.level, cost: b.next.costEur, days: Math.round(days), perDay: Math.round(gain) }, what, days);
     }
     return { actions, skipped };
@@ -1613,13 +1620,14 @@
     return gains;
   }
   // goods that stand unused: what the producers of a good make beyond what all its factories take. A line for each good that would fill one more factory
-  function surplusNotes(buildings) {
+  function surplusNotes(buildings, caps = {}) {
     const out = [], all = buildings || [], goods = new Set(all.flatMap(b => ((b.recipe || {}).inputs || []).map(i => i.good)));
     for (const g of goods) {
       const takers = all.filter(b => perHour(b, 'inputs', g)), makers = all.filter(b => perHour(b, 'outputs', g));
       if (!makers.length || !takers.length) continue;
       const spare = makers.reduce((n, b) => n + perHour(b, 'outputs', g), 0) - takers.reduce((n, b) => n + perHour(b, 'inputs', g), 0), one = perHour(takers[0], 'inputs', g);
-      if (spare >= one) out.push(Math.round(spare) + ' ' + g + ' an hour more than the factories take: another ' + takers[0].type.replace('_', ' ') + ' would use it, if one is allowed');
+      const type = takers[0].type, cap = caps[type], full = cap && cap[0] >= cap[1];
+      if (spare >= one) out.push(Math.round(spare) + ' ' + g + ' an hour more than the factories take: ' + (full ? type.replace('_', ' ') + 's are at their limit (' + cap[0] + '/' + cap[1] + ')' : 'another ' + type.replace('_', ' ') + ' would use it, if one is allowed'));
     }
     return out;
   }
@@ -1650,14 +1658,42 @@
     }
     return p;
   }
+  // v0.53.0, pure: which raw producer should feed which unfed factory, nearest pairs first. A producer that already supplies a factory is taken
+  function feedPairs(buildings, routes) {
+    const all = (buildings || []).filter(b => b.pos && b.recipe), out = b => (b.recipe.outputs || []).map(g => g.good), inp = b => (b.recipe.inputs || []).map(g => g.good);
+    const feeds = (p, f) => (routes || []).some(r => r.stops.some(x => x.label === p.key) && r.stops.some(x => x.label === f.key));
+    const raws = all.filter(p => !inp(p).length), factories = all.filter(f => inp(f).length);
+    const free = raws.filter(p => !factories.some(f => inp(f).some(g => out(p).includes(g)) && feeds(p, f)));
+    const open = factories.filter(f => !raws.some(p => out(p).some(g => inp(f).includes(g)) && feeds(p, f)));
+    const pairs = {}, used = new Set();
+    for (const c of open.flatMap(f => free.filter(p => out(p).some(g => inp(f).includes(g))).map(p => ({ f: f.key, p: p.key, km: kmBetween(f.pos, p.pos) }))).sort((a, b) => a.km - b.km))
+      if (!pairs[c.f] && !used.has(c.p)) { pairs[c.f] = c.p; used.add(c.p); }
+    return pairs;
+  }
+  // v0.53.0, pure: producers that sell raw although an empty factory stands next door and processing pays clearly more
+  const CONVERT = { maxKm: 2, gain: 1.3 };
+  function rawToChain(buildings, routes, prices, skip = []) {
+    const by = new Map((buildings || []).map(b => [b.key, b])), price = good => { const k = Object.keys(prices || {}).find(x => x.toLowerCase() === String(good).toLowerCase()); return k ? prices[k] : 0; };
+    const out = [];
+    for (const [f, p] of Object.entries(feedPairs(buildings, routes))) {
+      const fac = by.get(f), src = by.get(p), i = fac.recipe.inputs[0], o = fac.recipe.outputs[0];
+      if (skip.includes(f) || skip.includes(p) || kmBetween(fac.pos, src.pos) > CONVERT.maxKm || !price(i.good) || !price(o.good)) continue;
+      const value = (price(o.good) * o.units - (fac.recipe.costEur || 0)) / i.units;
+      const raw = (routes || []).find(r => r.stops.filter(x => by.has(x.label)).length === 1 && r.stops.some(x => x.label === p));
+      if (raw && value > price(i.good) * CONVERT.gain) out.push({ route: raw.number, source: p, factory: f, value: Math.round(value * 100) / 100, raw: price(i.good) });
+    }
+    return out;
+  }
   function placement(b, routes, buildings, now) {
     if (!b.pos || !b.placedAt) return null;
     const movable = now < movableUntil(b);
     let routed = false;
     let pts = (routes || []).filter(r => r.stops.some(s => s.label === b.key)).flatMap(r => { routed = true; return r.stops.filter(s => s.label !== b.key && s.pos).map(s => s.pos); });
     if (!pts.length && b.recipe) {
+      // v0.53.0: a factory without a route belongs beside the producer that will feed it, not in the middle of everyone
+      const mate = (buildings || []).find(o => o.key === feedPairs(buildings, routes)[b.key]);
       const ins = b.recipe.inputs.map(g => g.good), outs = b.recipe.outputs.map(g => g.good);
-      pts = (buildings || []).filter(o => o.key !== b.key && o.pos && o.recipe && (o.recipe.outputs.some(g => ins.includes(g.good)) || o.recipe.inputs.some(g => outs.includes(g.good)))).map(o => o.pos);
+      pts = mate ? [mate.pos] : (buildings || []).filter(o => o.key !== b.key && o.pos && o.recipe && (o.recipe.outputs.some(g => ins.includes(g.good)) || o.recipe.inputs.some(g => outs.includes(g.good)))).map(o => o.pos);
     }
     if (!pts.length) return { key: b.key, movable, routed, partners: 0, move: false };
     const mean = p => pts.reduce((n, q) => n + kmBetween(p, q), 0) / pts.length, best = middle(pts), km = mean(b.pos), bestKm = mean(best);
@@ -1751,12 +1787,20 @@
     if (d(1) < 0 || d(2) < 0 || d(3) < 0 || d(4) < 0) return null;   // totals that fell: the building was replaced
     return { hours: +hours.toFixed(1), netPerDay: Math.round((d(1) - d(2) - d(3) + d(4)) / hours * 24), starvedShare: +(d(5) / hours).toFixed(2), blockedShare: +(d(6) / hours).toFixed(2) };
   }
+  // v0.53.0: a building work only counts from when it was finished
+  const WORKS_H = { upgrade: 36, build: 10 };
+  // v0.53.0, pure: how much of the promised gain earlier building works delivered (middle value); 1 until one is judged
+  function calibration(judged) {
+    const r = (judged || []).filter(j => (j.kind === 'upgrade' || j.kind === 'build') && j.predictedPerDay > 0 && j.beforePerDay !== null && j.nowPerDay !== undefined)
+      .map(j => Math.max(0.25, Math.min(1.25, (j.nowPerDay - j.beforePerDay) / j.predictedPerDay))).sort((a, b) => a - b);
+    return r.length ? r[Math.floor(r.length / 2)] : 1;
+  }
   // what an earlier action led to: from the ledger as soon as 12 hours of it lie after the action, else from the 7-day report once the whole period does
   function judgeActions(actions, report, now, ledger) {
     return (actions || []).map(a => {
       const out = { what: a.what, kind: a.kind, predictedPerDay: a.predicted || null, beforePerDay: a.before === undefined ? null : a.before };
       const age = (now - a.t) / 864e5, hit = a.target && report && report.buildings.find(b => nameKey(b.name) === nameKey(a.target));
-      const since = a.target && a.before !== undefined ? ledgerRates(ledger, a.target, { now, from: a.t, minHours: LEDGER.judgeHours }) : null;
+      const since = a.target && a.before !== undefined ? ledgerRates(ledger, a.target, { now, from: a.t + (WORKS_H[a.kind] || 0) * 3600000, minHours: LEDGER.judgeHours }) : null;
       if (since) return { ...out, verdict: since.netPerDay > a.before + Math.abs(a.before) * (LEDGER.gain - 1) ? 'paid' : 'no gain', nowPerDay: since.netPerDay, hours: since.hours, basis: 'ledger' };
       if (age < ECON.days) return { ...out, verdict: 'too early', daysLeft: Math.ceil(ECON.days - age) };
       if (!hit || report.stale) return { ...out, verdict: 'no measurement' };
@@ -2089,7 +2133,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4077,14 +4121,16 @@
           const seen = [];
           for (const b of tries) {
             await cutStops(2); await pickStop(offered(b), b.name, b); await setActions(2, ['Sell']);
-            const l = need(await freshLap(), name + ': lap not readable');
+            const l = await freshLap();
+            if (!l) { log('Routes: ' + name + ': skipped ' + b.name + ', lap not shown' + PARSE.lapDiag(form() ? form().innerText : '')); continue; }
             seen.push({ b, l, eur: valueOf(b, out, l, vehiclesFor(goods, l, size), size) });
           }
-          const best = seen.slice().sort((a, b) => b.eur - a.eur)[0];
+          const best = need(seen.slice().sort((a, b) => b.eur - a.eur)[0], name + ': no buyer shows a lap time');
           await cutStops(2); await pickStop(offered(best.b), best.b.name, best.b); await setActions(2, ['Sell']);
           buyer = best.b; expected.push(buyer.name);
+          save('prices', { ...load('prices', {}), ...buyer.prices });
         }
-        lap = need(await freshLap(), name + ': lap not readable');
+        lap = need(await freshLap(), name + ': lap not readable' + PARSE.lapDiag(form() ? form().innerText : ''));
         const n = Math.max(1, Math.min(vehiclesFor(goods, lap, size), free.length));
         await tick(free.slice(0, n).map(t => t.id));
         const what = 'new ' + shape + ' route ' + expected.join(' → ') + ' (lap ' + Math.round(lap) + ' min, ' + n + ' ' + RIGS[rig].tractor + ')';
@@ -4238,11 +4284,14 @@
     const gains = world.buildings && world.routes ? upgradeGains({ buildings: world.buildings.data.buildings, routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), skip: trial && trial.route ? [nameKey(trial.from), nameKey(trial.to)] : [] }) : {};
     const use = fleetUse(snap.data.depots, world.routes && world.routes.data.routes, NIGHT.prefix);
     if (world.routes) log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
-    for (const n of surplusNotes(world.buildings && world.buildings.data.buildings)) log('Director: ' + n);
+    for (const n of surplusNotes(world.buildings && world.buildings.data.buildings, load('caps', {}))) log('Director: ' + n);
     const bank = load('bank', null);
     if (!bank || Date.now() - bank.at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: bank not read, ' + e.message); } }
     const money = loanRoom();
-    const plan = capitalPlan({ loan: money.available, rate: money.rate, gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    const judged = judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])), learned = calibration(judged);
+    for (const k of Object.keys(gains)) gains[k] *= learned;
+    for (const j of judged.filter(x => x.kind === 'upgrade' || x.kind === 'build')) log('Director: investment ' + j.what + ': ' + j.verdict + (j.daysLeft ? ', ' + j.daysLeft + ' days of figures to go' : '') + (j.nowPerDay !== undefined ? ', now EUR ' + j.nowPerDay + '/day against ' + j.beforePerDay + ' before (expected +' + j.predictedPerDay + ')' : ''));
+    const plan = capitalPlan({ debt: (load('bank', null) || {}).open || 0, loan: money.available, rate: money.rate, gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
     if (plan.skipped.length) log('Director: not bought - ' + plan.skipped.slice(0, 6).map(x => x.what + ': ' + x.why).join('; ') + ' (cash EUR ' + Math.round(head.cash) + ', loan room EUR ' + Math.round(money.available) + ')');
     for (const a of plan.actions) {
       try {
@@ -4446,9 +4495,22 @@
   async function routesPass(dry, fresh) {
     const notes = [];
     try {
-      const routes = (await readRoutes()).filter(r => r && !ours(r));
+      let routes = (await readRoutes()).filter(r => r && !ours(r));
+      // v0.53.0: a raw route beside an empty factory is removed, and this pass builds the chain in its place
+      if (!dry && world.buildings && world.routes) {
+        const trial = load('trial', null), skip = trial && trial.route ? [trial.from, trial.to].map(n => String(n).toLowerCase().replace(/ (?=[a-z])/g, '_')) : [];
+        for (const x of rawToChain(world.buildings.data.buildings, world.routes.data.routes, load('prices', {}), skip)) {
+          const r = routes.find(y => y.number === x.route);
+          if (!r) continue;
+          await deleteRoute(r, false, 'processing pays more');
+          routes = routes.filter(y => y !== r);
+          notes.push('Route ' + x.route + ' removed: ' + x.factory + ' stands beside ' + x.source + ' and processing is worth EUR ' + x.value + ' a unit against EUR ' + x.raw + ' raw');
+        }
+        await toRouteList();
+      }
       await buildingsList();
       const text = panel().innerText, made = PARSE.production(text), names = made.map(b => b.name);
+      save('caps', PARSE.caps(text));
       const snap = world.depots, depots = rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000 ? snap.data : null, [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), goodsDepots);   // v0.35.3: the snapshot orders the depots when it is fresh, else the old fixed order
       const buildings = [];
       for (const b of made) {
@@ -4500,8 +4562,9 @@
         if (m.shape === 'chain') chained.add(m.stops[1].name);
       }
       // sources whose goods and product both ride the heavy rig: Forestry N -> Sawmill N (same number first) is one chain route
+      const near = world.buildings ? Object.fromEntries(Object.entries(feedPairs(world.buildings.data.buildings, (world.routes && world.routes.data.routes) || [])).map(([f, p]) => [nameKey(f), nameKey(p)])) : {};
       for (const b of buildings.filter(x => !x.recipe.inputs.length && rigOf(x.recipe.outputs[0].good) === 'heavy' && !mine.some(m => m.stops[0].name === x.name))) {
-        const f = pairFirst(b, buildings.filter(x => chainable(x) && !chained.has(x.name) && x.recipe.inputs.some(i => i.good === b.recipe.outputs[0].good)))[0];
+        const f = pairFirst(b, buildings.filter(x => chainable(x) && !chained.has(x.name) && x.recipe.inputs.some(i => i.good === b.recipe.outputs[0].good)), near)[0];
         if (f) { chainOf.set(b.name, f); chained.add(f.name); }
       }
       for (const b of ordered) {
