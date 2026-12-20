@@ -64,7 +64,14 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - Vehicle time is sampled from the loaded depot snapshot while the Director runs; 'ok' needs 72 h watched and a chain measured for 7 days.
 - Limits: the share counts a truck as working all day; at stake for a supply truck assumes no stock buffer; a truck that leaves a route does not automatically find contract work.
 
-## Trial: truck #126, Forestry 1 -> Sawmill 1 (started Dec 20 08:50 as route 121 "Trial Forestry 1", Depot 4, lap 20 min; judge from Dec 27 08:50)
+## Trial: truck #126, Forestry 1 -> Sawmill 1 (started Dec 20 08:50 as route 121 "Trial Forestry 1", Depot 4, lap 20 min; first evidence reading Dec 20 09:24)
 - Baseline per day: chain 11,246; truck #126 396; logs received by Sawmill 1 9,124 (base-price worth). Hours of 168: Forestry 1 output full 45, Sawmill 1 waiting for inputs 60. Yesterday's 7-day figure for #126 was 179 a day.
-- Verdict 7 days after the start: keep only if the chain gained more than the truck gave up and at least 5 % more arrived; else remove the route and release the truck. 'confounded' (either building or the route's trucks changed) is reported, not removed.
+- Verdict (v0.48.0): from the difference between the 09:24 "All time" reading and a later one, once 8 laps of the slowest chain route have passed (about 8.4 h). Remove if nothing more arrives or the chain fell behind by more than the margin (the larger of the truck's contract figure and 10 % of the baseline chain); keep if it is ahead by that much; else keep collecting up to 48 h, then the sign decides. 'keep' stays preliminary until 48 h.
 - `__plaAdvisor.trial()` shows state, samples and result.
+
+## History (v0.48.0)
+- Cause of the Dec 20 loss: everything lived in the game site's localStorage, which was emptied together with the sign-in (built-in browser).
+- Now: mirrored every 60 s to `history/history.json` on this PC by `tools/history-server.js` (127.0.0.1:8765, only the game's origin, daily backups, 30 kept, gitignored). Start: `node tools/history-server.js` (Claude: preview_start "history"). The Director plans only after the first restore attempt.
+- Backed up: trial, actions, journal, first-seen dates, usage, latest 7-day and "All time" figures, a per-measurement ledger, given-up moves, kept points, removed routes. Not backed up: on/off switches (a fresh browser never starts by itself), timers, offers, the script itself.
+- Tested Dec 20: all script keys wiped and restored (15 parts); server stopped (one journal line, work goes on) and restarted. Not tested: a real sign-out or PC restart, Tampermonkey/Chrome (Chrome asks once for local network access).
+- Still time-based: action results (7 days), report confidence for assets younger than 7 days. The ledger is collected but no planner reads it yet.

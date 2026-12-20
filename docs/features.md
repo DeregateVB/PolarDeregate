@@ -130,3 +130,6 @@ Both show under "Done by this check". Only on "check now".
 - The fetch hook keeps what the page itself loads from `/api/company`, `/depots`, `/routes`, `/production-buildings`, `/skill-points` and `/stops`, normalised (`PARSE.world`), with the time of each load. It never requests anything.
 - `await __plaAdvisor.world()` lists the age of each kind (`stale`, `passive`, `everySec`); `world(true)` adds the data. `passive: false` (depots, routes) means the page loads it on a visit or after a change, so a fresh copy needs the UI. Nothing in jobs, recurring, bus or routes reads the snapshot yet (v0.35.x slices will).
 - Details and measurements: `docs/director.md`.
+
+## History backup and trial
+The Director keeps its memory in a file on the PC as well as in the browser, and judges a trial truck from two "All time" readings as soon as the result is clear.

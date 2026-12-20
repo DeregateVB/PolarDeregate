@@ -396,3 +396,4 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - /api/stats/production sometimes answers 500 after about 5 s ("Could not load the statistics"); opening the page again works.
 - A truck out on a job is not offered in the route editor.
 - Signing out of the built-in browser also clears the script's saved history (journal, seen dates, action record, given-up moves).
+- Fleet statistics "All time" totals are counted by the server: two readings give exact flows for the time between, browser closed or not. Buildings younger than 7 days show the same figures under 7 days.
