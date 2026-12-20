@@ -4237,10 +4237,11 @@
     const day = (stats.pnl && stats.pnl.yesterday) || {}, trial = load('trial', null);
     const gains = world.buildings && world.routes ? upgradeGains({ buildings: world.buildings.data.buildings, routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), skip: trial && trial.route ? [nameKey(trial.from), nameKey(trial.to)] : [] }) : {};
     const use = fleetUse(snap.data.depots, world.routes && world.routes.data.routes, NIGHT.prefix);
-    log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
+    if (world.routes) log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
     for (const n of surplusNotes(world.buildings && world.buildings.data.buildings)) log('Director: ' + n);
     const money = loanRoom();
     const plan = capitalPlan({ loan: money.available, rate: money.rate, gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
+    if (plan.skipped.length) log('Director: not bought - ' + plan.skipped.slice(0, 6).map(x => x.what + ': ' + x.why).join('; ') + ' (cash EUR ' + Math.round(head.cash) + ', loan room EUR ' + Math.round(money.available) + ')');
     for (const a of plan.actions) {
       try {
         if (a.borrow) await borrow(a.borrow);
