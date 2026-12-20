@@ -40,3 +40,8 @@ test('a raw route is never removed for a chain no single truck can run', () => {
   const routes = [{ number: 137, stops: [{ label: 'farm 5' }, { label: 'Dortmund' }] }];
   assert.deepStrictEqual(PLAN.rawToChain([farm, mill], routes, { grain: 5, flour: 24 }), []);
 });
+test('an empty mill is paired with the farm next door that only sells its grain', () => {
+  const farm = { key: 'farm 5', pos: [7.431, 51.539], recipe: { inputs: [], outputs: [{ good: 'grain', units: 20 }] } };
+  const mill = { key: 'mill 5', pos: [7.4357, 51.5392], recipe: { inputs: [{ good: 'grain', units: 10 }], outputs: [{ good: 'flour', units: 8 }] } };
+  assert.deepStrictEqual(PLAN.feedPairs([farm, mill], [route(137, 'farm 5', 'Dortmund')]), { 'mill 5': 'farm 5' });
+});

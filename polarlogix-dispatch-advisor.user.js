@@ -4771,7 +4771,7 @@
       const ordered = buildings.slice().sort((a, b) => b.recipe.inputs.length - a.recipe.inputs.length || feeds(b) - feeds(a));
       let near = {};   // factory -> the producer meant to feed it
       const fed = [], taken = [], got = {};   // got: per factory and good, what earlier routes already bring
-      const wants = [], reserve = new Map(), chained = new Set(), chainOf = new Map();
+      const wants = [], reserve = new Map(), chained = new Set(), chainOf = new Map(), hungry = {};
       for (const stops of byHandFeeds) {
         const src = buildings.find(b => b.name === stops[0]);
         if (src) allot(buildings.filter(b => b !== src && stops.includes(b.name)), src.recipe.outputs, got);
@@ -4793,7 +4793,12 @@
         const goods = outputs.filter(o => o.unit === outputs[0].unit);
         if (!own && foreign.has(b.name)) continue;
         if (chained.has(b.name) && !own) continue;   // its source's chain route collects what it makes
-        if (!own && makesNothing(liveBuilding(b.name))) { notes.push(b.name + ': makes nothing without inputs, no route yet'); continue; }
+        if (!own && makesNothing(liveBuilding(b.name))) {
+          // v0.54.0: an empty factory gets no route of its own, but the producer next door must still learn to supply it
+          const p = near[nameKey(b.name)];
+          if (p && plan.some(c => c.name === b.name && c.feed)) hungry[p] = b;
+          notes.push(b.name + ': makes nothing without inputs, no route yet'); continue;
+        }
         if (own && own.r.paused) {
           if (!b.stock.some(x => x.have >= CARGO[goods[0].unit].size)) { notes.push('Route ' + own.r.number + ': paused, nothing to carry yet'); continue; }
           await resumeRoute(own.r, dry);
@@ -4810,7 +4815,7 @@
         }
         // v0.53.0: an unfed factory gets no route just to clear its leftover stock - its heavy truck belongs to the chain that will feed it
         if (!own && chainable(b) && !chained.has(b.name) && near[nameKey(b.name)]) { notes.push(b.name + ': waits for ' + near[nameKey(b.name)] + ' to supply it'); continue; }
-        const chainF = chainOf.get(b.name), supplyF = chainF ? [chainF] : allot(fed, goods, got), supply = supplyF.map(f => f.name);
+        const starved = hungry[nameKey(b.name)], chainF = chainOf.get(b.name), supplyF = chainF ? [chainF] : allot(starved ? fed.concat(starved) : fed, goods, got), supply = supplyF.map(f => f.name);
         const common = { name: b.name, names, goods, depots, taken, wants, reserve, near: b.near };
         const sh = own ? { shape: 'sell' } : chainF ? { shape: 'chain', factory: chainF } : shapeFor(goods, supplyF);
         // v0.38.2: nothing changed since the last look = no editor is opened; what that look claimed (buyer, reserved trucks) is kept
