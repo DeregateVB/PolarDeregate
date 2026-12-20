@@ -20,6 +20,8 @@ Pages: `/play/depots/<id>/skills`, `/play/production/<id>/skills`, HQ: `/play/co
 - **HQ**: Customer desk (2, +1 offer every depot) -> Franchise network (3, +1 slot every depot, +8 % km) -> Treasury (2) -> Shift planning (1) -> Cost discipline only if load is far past the cap.
 - **Quarry**: output (41.7 t/h) already exceeds what one tipper carries (~36 t/h), so more speed/yield adds nothing yet. Next: Site office (2, upkeep -6 %, gate to Loader fleet), stock skills. High output (Loader fleet -> Heavy stockpile -> Second loader) once hauling keeps up. Mixed face (1) only for a concrete chain.
 
+- The script's `SKILL_ORDER` holds these paths for farm, mill, concrete_plant and forestry too (v0.54.0).
+
 ## Facts that drive this
 - Load/unload reduction is capped at -40 %. Depot shared loading skills + HQ reach it without Express.
 - Shared nodes + one branch = the point cap on depot, bus depot and HQ, so only branch choice is permanent; order is what matters.

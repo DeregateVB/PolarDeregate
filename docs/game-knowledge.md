@@ -403,3 +403,6 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - "Repay" opens the next row: "Amount to repay on loan N", a prefilled amount field, "Repay €X" and Cancel. Any part may be repaid; no fee shown.
 - 73 loans open on Dec 20, all at 1.5 % a day. Credit limit = EUR 5,000 + 50 % of company value, so repaying frees the same room to borrow again.
 - Operating profit (profit and loss) does not include interest; "Interest" is listed under Financing.
+
+## Vehicle answer time (measured Dec 20 19:26)
+- `GET /api/contracts/<id>/vehicles` (made by the page when an offer opens) took 9.6 s with 43 vehicles listed. Wait for it; never fall back to the screen on a short timeout.

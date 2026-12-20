@@ -103,3 +103,5 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - `repayPlan` runs after every investment pass (hourly, or when cash rises EUR 60,000): repays cash above the reserve, biggest loan first, at most 15 loans a pass, not within 6 h of borrowing.
 - "no free <truck> for a chain route" becomes a saved wait. When such a truck is home and unbound, `goods(false,false,focus)` routes only those buildings. A wait ends after 24 h or 3 tries.
 - A focused pass keeps the full pass's due time.
+- A stalled building wakes a focused pass (`direct().focus`); the queued focus is saved and survives the night planner's reload. `stop()` retires the script so its closing `pagehide` cannot overwrite pass times.
+- Skill trees marked "kept" are reopened when `SKILL_ORDER` changes.
