@@ -1786,6 +1786,8 @@
     const out = [];
     for (const [f, p] of Object.entries(feedPairs(buildings, routes))) {
       const fac = by.get(f), src = by.get(p), i = fac.recipe.inputs[0], o = fac.recipe.outputs[0];
+      // only where one truck can run the chain (both goods on the heavy rig): else the raw route is all there is
+      if (![i.good, o.good].every(g => RIGS.heavy.goods.some(x => x.toLowerCase() === String(g).toLowerCase()))) continue;
       if (skip.includes(f) || skip.includes(p) || kmBetween(fac.pos, src.pos) > CONVERT.maxKm || !price(i.good) || !price(o.good)) continue;
       const value = (price(o.good) * o.units - (fac.recipe.costEur || 0)) / i.units;
       const raw = (routes || []).find(r => r.stops.filter(x => by.has(x.label)).length === 1 && r.stops.some(x => x.label === p));
@@ -2535,6 +2537,7 @@
     return parsed.sort((a, b) => b.score - a.score);
   }
   // open only the front-runner until the front-runner has fresh numbers
+  let jobsInPass = 0;   // ms of dispatch turns inside the running pass
   let planning = false;   // a planner is waiting for its turn back
   async function pickBest(free) {
     for (let reads = 0; ; reads++) {
@@ -4685,6 +4688,7 @@
   async function routesPass(dry, fresh, focus) {
     const notes = [], phases = [];
     let mark = Date.now();
+    jobsInPass = 0;
     const lap = name => { phases.push(name + ' ' + Math.round((Date.now() - mark) / 1000) + ' s'); mark = Date.now(); };
     try {
       let routes = (await readRoutes()).filter(r => r && !ours(r));
@@ -4831,7 +4835,7 @@
       }
       if (!dry && wants.length) { await toMap(); await buyRigs(wants, notes); }
       lap('trucks');
-      log('Routes: time - ' + phases.join(', '));
+      log('Routes: time - ' + phases.join(', ') + '; of it dispatch turns ' + Math.round(jobsInPass / 1000) + ' s');
       return notes;
     } finally {
       await closeEditor();
@@ -4857,7 +4861,8 @@
       if (e instanceof Unsafe) setGoods(false);
       try { await toContracts(); } catch (e2) {}
     }
-    goodsAt = focus && !soonAgain ? fullDue : Date.now() + (soonAgain ? ROUTING.soonMin : ROUTING.everyMin) * 60000;   // new rigs: look again soon to give them their routes
+    // a focused pass never calls for a full one: lookups it left are done by the next due pass
+    goodsAt = focus ? fullDue : Date.now() + (soonAgain ? ROUTING.soonMin : ROUTING.everyMin) * 60000;   // new rigs: look again soon to give them their routes
     soonAgain = false;
     render();
     return { notes, warn: goodsWarn };
@@ -4976,7 +4981,7 @@
     }
     if (r.wake.includes('bus') && runBus) busAt = 0;
     if (r.wake.includes('routes') && runGoods) { if (r.focus) focusOn(r.focus); else goodsAt = 0; }
-    if (r.wake.includes('advisor')) skillsAsked = true;   // v0.38.2: the skill step only, not the whole Advisor check
+    if (r.wake.includes('advisor') || JSON.stringify(load('keptPlan', null)) !== JSON.stringify(planPrints(SKILL_ORDER))) skillsAsked = true;   // v0.54.0: a new plan is applied at once   // v0.38.2: the skill step only, not the whole Advisor check
     if (r.wake.includes('recipe')) recipeAsked = true;
     if (r.wake.includes('supply') && runGoods) repairAsked = true;
     if (Date.now() - capitalAt >= CAPITAL.everyMin * 60000) capitalAsked = true;
@@ -5068,11 +5073,12 @@
       left = true;
       // v0.54.0: the turn is short and the pause counts from its end, so the planner gets at least as long as the jobs
       planning = true;
+      const turn = Date.now();
       try {
         await toContracts();
         if (onContracts()) await jobsStep();
         if (!atHome()) await goHome();
-      } finally { planning = false; breathedAt = Date.now(); }
+      } finally { planning = false; breathedAt = Date.now(); jobsInPass += breathedAt - turn; }
     };
     await jobsTurn();
     await room(cls, jobsTurn);

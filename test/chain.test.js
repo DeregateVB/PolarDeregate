@@ -32,3 +32,11 @@ test('own cash must beat the loan while loans are open', () => {
   assert.strictEqual(p(0), 1);
   assert.strictEqual(p(1000000), 0);
 });
+
+test('a raw route is never removed for a chain no single truck can run', () => {
+  const at = [7, 51];
+  const farm = { key: 'farm 5', type: 'farm', pos: at, recipe: { inputs: [], outputs: [{ good: 'grain', units: 20 }] } };
+  const mill = { key: 'mill 5', type: 'mill', pos: at, recipe: { inputs: [{ good: 'grain', units: 10 }], outputs: [{ good: 'flour', units: 8 }] } };
+  const routes = [{ number: 137, stops: [{ label: 'farm 5' }, { label: 'Dortmund' }] }];
+  assert.deepStrictEqual(PLAN.rawToChain([farm, mill], routes, { grain: 5, flour: 24 }), []);
+});
