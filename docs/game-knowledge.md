@@ -406,3 +406,7 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 
 ## Vehicle answer time (measured Dec 20 19:26)
 - `GET /api/contracts/<id>/vehicles` (made by the page when an offer opens) took 9.6 s with 43 vehicles listed. Wait for it; never fall back to the screen on a short timeout.
+- Sample of 28 answers (Dec 20 19:50-19:56): median 4.3 s, 95th percentile 10.1 s, longest 10.1 s; 19 over 3 s, 8 over 9.4 s.
+- The Bank's Borrow button reads "Borrow €6,616.00" once an amount is typed.
+- The game data's recipe time is the base time. A building's page shows the real one (Mill 1: every 14 min 24 s, not 20).
+- Mill 1 already has its speed skills (Milling rhythm ... Round-the-clock milling); left: Motor upgrade, Bran separation, Great silo, Hopper bank.

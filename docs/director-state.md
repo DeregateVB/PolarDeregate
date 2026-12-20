@@ -1,13 +1,10 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (Dec 20 19:52, v0.54.0 live)
-- Director on. Start it as below; starting no longer repeats passes that just ran.
-- Route 140 Forestry 3 -> Sawmill 4 -> Wuppertal (#110) built 19:41. Route 99 (Forestry 4 raw) deleted 19:42; its replacement through Sawmill 3 is queued (focused pass, waits for #139).
-- Repaid EUR 226,000 today (open 1,259,528). Loan 2 interest paid stayed 756.37 from 19:15 to 19:48: not accrued continuously.
-- Borrow button fixed (never worked before 17c3997); not yet exercised live.
-- Baseline full goods pass: 18.4 min (19:22:55-19:41:21), with job dispatch interleaved.
-- To check: focused pass duration and "Routes: time - ..." lines; "answered in N s" lines and localStorage plaAdvisor.answerMs; "learned" skill lines for farms/mills/concrete plants.
-- Open: judge bus depot 3, Mill 5, Forestry 2 upgrades (7 days of figures); Mill 5 needs grain input and a flour truck.
+## RESUME HERE (Dec 20 20:02, v0.54.0 live)
+- Director on. Route 140 (Forestry 3 -> Sawmill 4 -> Wuppertal, #110) verified running. Route 99 deleted; Forestry 4 chain queued (#139 free since ~20:00).
+- Repaid EUR 226,000 today (open 1,259,528). Borrowing fixed, not yet exercised live.
+- Full pass 18.4 min (baseline), focused pass 3.2 min (8 buildings, mostly dispatch turns).
+- Open: phase times with dispatch share ("Routes: time - ..."), mills 5/5 need grain and a flour truck, judge bus depot 3, Mill 5, Forestry 2 upgrades (7 days).
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
 

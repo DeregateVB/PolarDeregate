@@ -105,3 +105,5 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 - A focused pass keeps the full pass's due time.
 - A stalled building wakes a focused pass (`direct().focus`); the queued focus is saved and survives the night planner's reload. `stop()` retires the script so its closing `pagehide` cannot overwrite pass times.
 - Skill trees marked "kept" are reopened when `SKILL_ORDER` changes.
+- Real production rates read from building pages are saved ('rates') and applied to the game data (`skilledBuildings`).
+- Upgrade gains are capped by the capacity of the trucks on the route. A raw route is replaced only for a chain one truck can run, and its buildings are queued first.
