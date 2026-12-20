@@ -4239,6 +4239,8 @@
     const use = fleetUse(snap.data.depots, world.routes && world.routes.data.routes, NIGHT.prefix);
     if (world.routes) log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
     for (const n of surplusNotes(world.buildings && world.buildings.data.buildings)) log('Director: ' + n);
+    const bank = load('bank', null);
+    if (!bank || Date.now() - bank.at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: bank not read, ' + e.message); } }
     const money = loanRoom();
     const plan = capitalPlan({ loan: money.available, rate: money.rate, gains, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: day['Operating profit'] || 0, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: (load('idle', []).slice(-1)[0] || [])[1] || 0, spent: today().reduce((n, x) => n + x[1], 0) });
     if (plan.skipped.length) log('Director: not bought - ' + plan.skipped.slice(0, 6).map(x => x.what + ': ' + x.why).join('; ') + ' (cash EUR ' + Math.round(head.cash) + ', loan room EUR ' + Math.round(money.available) + ')');
@@ -4385,7 +4387,7 @@
   }
   let soonAgain = false;
   // what the bank last said (read with the figures every few hours; borrow() reads it fresh before it clicks)
-  const loanRoom = () => { const l = (load('earnings', null) || {}).loans; return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
+  const loanRoom = () => { const l = load('bank', null); return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
   // v0.52.0 (user, Dec 20): take exactly what a decided purchase is short, never money to leave lying
   async function borrow(short) {
     const amount = Math.max(FINANCE.minLoan, Math.ceil(short));
@@ -4402,7 +4404,7 @@
       need(await waitFor(button), 'the Borrow button stays grey');
       need(await click(button), 'Borrow not pressed');
       const after = need(await waitFor(() => { const l = PARSE.bank(main().innerText); return l && l.open >= before.open + amount - 1 ? l : null; }), 'the loan was not confirmed');
-      save('earnings', { ...(load('earnings', null) || {}), loans: after });
+      save('bank', { ...after, at: Date.now() });
       log('Director: borrowed EUR ' + amount + ' (EUR ' + Math.floor(after.available) + ' more possible)');
       return amount;
     } finally { await toMap(); }
@@ -4755,8 +4757,8 @@
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
-    if (runBus && Date.now() >= busAt && onContracts() && spare()) await bus(false);
-    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) await goods(false);
+    if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
+    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { await goods(false); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
   }
