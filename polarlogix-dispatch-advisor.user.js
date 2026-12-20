@@ -325,7 +325,7 @@
     const night = new Set(), goods = new Set();
     for (const r of routes || []) if (r.kind !== 'passenger') for (const n of r.vehicles || []) (String(r.name || '').startsWith(prefix + ' ') ? night : goods).add(n);
     const use = { night: 0, goods: 0, reserved: 0, workshop: 0, onJob: 0, free: 0 };
-    for (const d of depots || []) if (d.mode === 'freight') for (const v of d.vehicles || []) use[goods.has(v.number) ? 'goods' : night.has(v.number) ? 'night' : v.inService ? 'workshop' : v.reserved ? 'reserved' : v.onJob ? 'onJob' : 'free']++;
+    for (const d of depots || []) if (d.mode === 'freight') for (const v of d.vehicles || []) use[goods.has(v.number || v.num) ? 'goods' : night.has(v.number || v.num) ? 'night' : v.inService ? 'workshop' : v.reserved ? 'reserved' : v.onJob ? 'onJob' : 'free']++;
     return use;
   }
   const mayAccept = now => now >= NIGHT.acceptFrom && now <= NIGHT.acceptTo;

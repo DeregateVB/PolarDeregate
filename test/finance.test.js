@@ -28,7 +28,7 @@ test('night contracts: a lost truck is noticed', () => {
   assert.deepStrictEqual(lost, [{ route: 5, lost: [2] }, { route: 6, lost: [3] }]);
 });
 test('fleet use: every freight vehicle counted once', () => {
-  const v = (number, more) => ({ number, ...more });
+  const v = (num, more) => ({ num, ...more });
   const depots = [{ mode: 'freight', vehicles: [v(1), v(2, { reserved: true }), v(3, { reserved: true }), v(4, { onJob: true }), v(5)] }, { mode: 'passenger', vehicles: [v(9)] }];
   const use = PLAN.fleetUse(depots, [{ name: 'PLA x', vehicles: [1] }, { name: '', vehicles: [2] }], 'PLA');
   assert.deepStrictEqual(use, { night: 1, goods: 1, reserved: 1, workshop: 0, onJob: 1, free: 1 });
