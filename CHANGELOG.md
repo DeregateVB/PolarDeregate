@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.47.0
+- Controlled trial: `__plaAdvisor.startTrial(from, to, truck)` checks trailer, intake and storage, records a baseline, creates the route; after 7 days the Director keeps it only if the chain gained more than the truck gave up and more goods arrived, else removes it.
+
 ## 0.46.0
 - Allocation report (`__plaAdvisor.allocation()`): what each truck is doing (sampled from the loaded snapshot), its share of the chain, what would be lost if it left, what contracts would pay, whether it can carry the goods, and why buildings stand full. Report only.
 - Night and bus passes pause for the request budget and let jobs run.

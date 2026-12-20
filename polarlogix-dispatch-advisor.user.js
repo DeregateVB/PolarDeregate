@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.46.0
+// @version      0.47.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.46.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.47.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1767,6 +1767,49 @@
   }
   const modelName = id => String(id).split('_').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ').replace(/^Stoltra Kiesel$/, 'Kiesel');
 
+  // ---------------- v0.47.0, pure: a controlled trial of one truck on one supply route. Checked before, measured after, undone if it does not pay.
+  const TRIAL = { days: 7, takerFull: 0.8, outputFull: 0.9, prefix: 'Trial' };
+  // reasons not to start (empty list = go): the truck must carry the good and be on no route, the taker must have room for more and somewhere to put what it makes
+  function trialChecks({ buildings, routes, vehicles, from, to, num }) {
+    const why = [], src = (buildings || []).find(b => nameKey(b.key) === nameKey(from)), dst = (buildings || []).find(b => nameKey(b.key) === nameKey(to)), v = (vehicles || []).find(x => x.num === num);
+    if (!src || !dst) return ['building not found'];
+    const good = ((src.recipe.outputs || [])[0] || {}).good, need = good && rigOf(good.charAt(0).toUpperCase() + good.slice(1));
+    if (!v) why.push('truck #' + num + ' not found');
+    else {
+      if (!need || rigSig(v).kind !== need) why.push('truck #' + num + ' cannot carry ' + good);
+      if ((routes || []).some(r => (r.vehicles || []).includes(num))) why.push('truck #' + num + ' is already on a route');
+    }
+    const flows = routeFlows(routes, buildings, vehicles).filter(f => f.operational && f.takers.includes(dst.key) && f.goods.includes(good));
+    const haul = flows.reduce((n, f) => n + (f.capPerRig || 0) * f.suitable.length, 0), intake = perHour(dst, 'inputs', good);
+    if (!intake) why.push(to + ' does not take ' + good);
+    else if (haul >= intake) why.push(to + ' is already supplied (' + Math.round(haul) + ' of ' + Math.round(intake) + ' an hour)');
+    if ((stockShare(dst, good) || 0) >= TRIAL.takerFull) why.push(to + ' already holds enough ' + good);
+    for (const o of dst.recipe.outputs || []) if ((stockShare(dst, o.good) || 0) >= TRIAL.outputFull) why.push(to + ' cannot get rid of its ' + o.good);
+    return why;
+  }
+  // the figures a later result is held against. Per day, over the days the building has really existed within the period
+  function trialBaseline({ report, buildings, stats, from, to, num, now }) {
+    const days = key => { const b = (buildings || []).find(x => nameKey(x.key) === nameKey(key)); return b && b.placedAt ? Math.min(ECON.days, Math.max(1, (now - b.placedAt) / 864e5)) : ECON.days; };
+    const stat = k => (stats || []).find(x => nameKey(x.name) === nameKey(k)) || {};
+    const chain = report.chains.find(c => c.buildings.some(n => nameKey(n) === nameKey(to))), truck = report.vehicles.find(v => v.num === num);
+    const src = stat(from), dst = stat(to);
+    return { at: now, chainPerDay: chain ? chain.netPerDay : null, truckPerDay: truck ? Math.round(truck.profit / ECON.days) : null,
+      sourcePassedPerDay: Math.round((src.passed || 0) / days(from)), sourceBlockedH: src.blockedH, takerReceivedPerDay: Math.round((dst.received || 0) / days(to)), takerStarvedH: dst.starvedH, takerSalesPerDay: Math.round((dst.sales || 0) / days(to)) };
+  }
+  // what the trial shows. Only after a whole period; a change to either building or the route's trucks spoils the comparison
+  function trialVerdict(trial, { now, after, routes, actions }) {
+    const age = (now - trial.start) / 864e5, route = (routes || []).find(r => r.number === trial.route);
+    if (!route) return { verdict: 'route gone' };
+    if ((route.vehicles || []).join() !== String(trial.num)) return { verdict: 'confounded', why: 'the trucks on the route were changed' };
+    if (age < TRIAL.days) return { verdict: 'running', daysLeft: Math.ceil(TRIAL.days - age) };
+    if (!after || after.chainPerDay === null || after.at - trial.start < TRIAL.days * 864e5) return { verdict: 'waiting for figures' };
+    const touched = (actions || []).filter(a => a.t > trial.start && a.kind !== 'trial' && a.target && [trial.from, trial.to].some(k => nameKey(k) === nameKey(a.target)));
+    if (touched.length) return { verdict: 'confounded', why: touched.map(a => a.what).join('; ') };
+    const b = trial.baseline, gain = after.chainPerDay - b.chainPerDay, cost = Math.max(0, b.truckPerDay || 0), net = gain - cost;
+    const moved = after.takerReceivedPerDay > b.takerReceivedPerDay * 1.05;   // goods really arriving, not only a better week
+    return { verdict: net > 0 && moved ? 'keep' : 'remove', gainPerDay: gain, costPerDay: cost, netPerDay: net, moreDelivered: moved };
+  }
+
   // ---------------- v0.38.6, pure: give a starved good its own pickup, and measure whether a route keeps up
   const REPAIR = { lapFactor: 1.7, lapMaxMin: 180 };
   // where to put "collect only the good, then supply it": right before the mixed pickup. null = nothing to improve
@@ -1880,7 +1923,7 @@
     }
     return { wake: [...wake], stuck, solved, memory: next };
   }
-  const PLAN = { USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, chainFlag, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, unchanged, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3259,6 +3302,54 @@
     const e = load('earnings', null);
     return e && e.buildings ? econReport({ ...e, world: world.routes ? world.routes.data.routes : [], seen: load('econSeen', {}), actions: load('actions', []), now: Date.now() }) : null;
   }
+  const trialInput = () => ({ buildings: world.buildings ? world.buildings.data.buildings : [], routes: world.routes ? world.routes.data.routes : [], vehicles: fleetNow() });
+  const trialFigures = (from, to, num) => { const e = load('earnings', null), report = economy(); return report && !report.stale ? trialBaseline({ report, buildings: trialInput().buildings, stats: e.buildings, from, to, num, now: e.at }) : null; };
+  // Creates a loop 'Trial <from>': collect at from, supply to, with exactly this truck. Nothing is bought.
+  async function startTrial(from, to, num) {
+    const why = trialChecks({ ...trialInput(), from, to, num });
+    if (why.length) return 'not started: ' + why.join('; ');
+    if ((load('trial', null) || {}).route) return 'not started: a trial is already running';
+    const baseline = trialFigures(from, to, num);
+    if (!baseline || baseline.chainPerDay === null || baseline.truckPerDay === null) return 'not started: no fresh figures to compare against';
+    const depot = world.depots.data.depots.find(d => d.vehicles.some(v => v.num === num));
+    await toRouteList();
+    const before = new Set((await readRoutes()).map(r => r.number));
+    try {
+      await openEditor(null);
+      need(radio(/^Loop/).checked || (radio(/^Loop/).click(), await nap(900), radio(/^Loop/).checked), 'could not choose loop');
+      await setDepot(depot.number);
+      const truck = (await editorTrucks()).find(t => t.num === num);
+      need(truck && !truck.others, 'truck #' + num + ' is not offered for a route now');
+      await tick([truck.id]);
+      const input = need([...form().querySelectorAll('input')].find(i => i.type === 'text'), 'no name field');
+      setValue(input, (TRIAL.prefix + ' ' + from).slice(0, 32)); await nap(300);
+      await noReturn();
+      await pickStop(t => t === from, from); await setActions(0, ['Collect']);
+      await pickStop(t => t === to, to); await setActions(1, ['Supply']);
+      await saveForm();
+    } finally { await closeEditor(); }
+    const made = (await readRoutes()).find(r => !before.has(r.number));
+    if (!made) throw new Unsafe('check the trial route by hand: it is not in the list');
+    save('trial', { route: made.number, from, to, num, start: Date.now(), baseline, samples: [] });
+    recordAct('trial', 'route ' + made.number + ': truck #' + num + ' ' + from + ' to ' + to, 0, to);
+    log('Director: trial started, route ' + made.number + ' with #' + num + ' (' + from + ' to ' + to + '), judged after ' + TRIAL.days + ' days');
+    await toContracts();
+    return 'started route ' + made.number;
+  }
+  async function judgeTrial() {
+    const t = load('trial', null); if (!t || !t.route) return;
+    const after = trialFigures(t.from, t.to, t.num), stat = ((load('earnings', null) || {}).routes || []).find(r => r.number === t.route);
+    if (after) t.samples = (t.samples || []).concat([{ ...after, route: stat ? { sales: stat.sales, costs: stat.costs, fill: stat.fill } : null }]).slice(-80);
+    const v = trialVerdict(t, { now: Date.now(), after, routes: trialInput().routes, actions: load('actions', []) });
+    if (v.verdict !== t.verdict) log('Director: trial route ' + t.route + ': ' + v.verdict + (v.netPerDay === undefined ? '' : ' (chain ' + v.gainPerDay + ' a day, truck gave up ' + v.costPerDay + ')') + (v.why ? ' - ' + v.why : ''));
+    t.verdict = v.verdict; t.result = v;
+    if (v.verdict === 'remove') {
+      try { await toRouteList(); const row = (await readRoutes()).find(r => r.number === t.route); if (row) await deleteRoute(row, false, 'trial did not pay'); t.route = null; recordAct('trial', 'removed trial route: #' + t.num + ' back to contracts', 0, t.to); }
+      catch (e) { if (!(e instanceof Abort)) throw e; log('Director: trial route not removed: ' + e.message); }
+      finally { await toContracts(); }
+    }
+    save('trial', t);
+  }
   async function measure() {
     const last = load('earnings', null);
     if (last && Date.now() - last.at < MEASURE.everyMin * 60000) return;
@@ -3915,6 +4006,7 @@
   }
   async function investCapital() {
     await measure();
+    await judgeTrial();
     placementReport();
     await movePass();
     await assignSpareBuses();
@@ -4610,6 +4702,8 @@
     // what happened in the last hours: totals, problems and the saved log (read only)
     journal: hours => ({ summary: journal(hours), log: load('journal', []) }),
     actions: () => load('actions', []),
+    startTrial: (from, to, num) => startTrial(from, to, num),
+    trial: () => load('trial', null),
     economy: () => economy(),
     allocation: () => allocation(),
     outcomes: () => judgeActions(load('actions', []), economy(), Date.now()),
