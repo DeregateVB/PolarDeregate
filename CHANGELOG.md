@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.4
+- Request budget: planner 210 -> 300 a minute, night routes 280 -> 340 (the script's own pacing, not a server limit). Live Dec 21 12:31-12:34: jobs bursts and the game's own calls reached 260-330 a minute with median answer 59 ms and no 429; the old limit held the planner 38-39 s twice and the starvation guard then idled the jobs for 50 s. A 429 still holds the planner 20 s and the Gate still holds page changes.
+
 ## 0.54.3
 - Dispatch during a planner pass: a jobs turn between two buildings now keeps sending while each step sends a job (at most 60 s), instead of one job per 30 s. Measured Dec 21: one job takes 4-12 s from accept to sent, so a 4-minute pass sent 6-12 jobs where 30+ were possible. Request load is unchanged per job; the planner still gets its turn back after the burst.
 

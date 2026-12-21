@@ -528,10 +528,11 @@ test('fleetStats and earningsReport on the captured vehicle table', () => {
 
 test('v0.44.0 request budget: jobs never wait, planning waits above its ceiling and after a refusal', () => {
   const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-  const now = 1e6, reqs = Array.from({ length: 250 }, (_, i) => now - 50000 + i * 100);
+  const now = 1e6, reqs = Array.from({ length: 330 }, (_, i) => now - 50000 + i * 100);
   assert.strictEqual(PLAN.budgetWait(reqs, [now - 1000], now, 'job'), 0);
   assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'run'), 0);
-  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'plan'), reqs[40] + 60000 - now);
+  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'plan'), reqs[30] + 60000 - now);
+  assert.strictEqual(PLAN.budgetWait(reqs.slice(0, 299), [], now, 'plan'), 0);
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'plan'), 15000);
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'run'), 0);
 });

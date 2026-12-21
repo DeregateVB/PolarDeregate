@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.54.3
+// @version      0.54.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.54.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.54.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1406,7 +1406,8 @@
   // ---------------- v0.44.0: one request budget for every own function (pure)
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
-  const BUDGET = { windowMs: 60000, job: Infinity, run: 280, plan: 210, quietMs: 20000, maxWaitMs: 90000 };
+  // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
+  const BUDGET = { windowMs: 60000, job: Infinity, run: 340, plan: 300, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
     const recent = (reqs || []).filter(t => now - t >= 0 && now - t < o.windowMs);
