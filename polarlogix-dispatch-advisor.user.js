@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.56.0
+// @version      0.56.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.56.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.56.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -195,10 +195,24 @@
   // outcomes: completed | incomplete | ambiguous | missing | invalid. Each says what it rests on
   const low = v => String(v || '').toLowerCase().replace(/_/g, ' ').trim();
   const modelOf = id => low(id).replace(/^stoltra kiesel$/, 'kiesel');
-  // the page's own data names a contract site by its place only ("Warehouse near X" -> "X")
-  const samePlace = (name, label) => !!label && (low(name) === low(label) || low(name).endsWith('near ' + low(label)));
-  const labels = r => { const l = (r.stops || []).map(x => x.label); return l.length > 1 && low(l[l.length - 1]) === low(l[0]) ? l.slice(0, -1) : l; };
-  const sameChain = (names, r) => { const l = labels(r); return l.length === names.length && names.every((n, i) => samePlace(n, l[i])); };
+  // A contract or editor name is "Business, Town" or "Type near Town"; a route stop's label is only the town (production: "mill 1").
+  // 'yes' = the same label or the same business name; 'maybe' = the town agrees but nothing says which site; 'no' = something differs
+  // the game's words for an unnamed site, seen live Dec 21; a type not listed here rejects nothing
+  const SITE_WORDS = { warehouse: 'warehouse', industrial: 'industrial site', farm: 'farm', tank_farm: 'tank farm', retail: 'retailer' };
+  function placeGrade(name, stop) {
+    if (!stop || !stop.label) return 'no';
+    if (low(name) === low(stop.label)) return 'yes';
+    const named = String(name).match(/^(.*), ([^,]+)$/), near = !named && String(name).match(/^(.*) near (.+)$/i);
+    if (!(named || near) || low((named || near)[2]) !== low(stop.label)) return 'no';
+    if (!stop.site) return near && SITE_WORDS[stop.siteType] && SITE_WORDS[stop.siteType] !== low(near[1]) ? 'no' : 'maybe';
+    return named && low(stop.site) === low(named[1]) ? 'yes' : 'no';
+  }
+  const bare = r => { const l = r.stops || []; return l.length > 1 && low(l[l.length - 1].label) === low(l[0].label) ? l.slice(0, -1) : l; };
+  const chainGrade = (names, r) => {
+    const l = bare(r), g = l.length === names.length ? names.map((n, i) => placeGrade(n, l[i])) : ['no'];
+    return g.includes('no') ? 'no' : g.includes('maybe') ? 'maybe' : 'yes';
+  };
+  const depotLabel = d => (d.mode === 'freight' ? 'Depot ' : 'Bus depot ') + d.number;   // freight and bus depots share numbers
   function classify(op, ev) {
     const is = (outcome, why) => ({ outcome, why });
     const bad = opProblem(op);
@@ -216,7 +230,7 @@
       if (p.upgrade) {
         const depot = /depot/i.test(p.upgrade.depot), data = fresh(depot ? 'depots' : 'buildings');
         if (!data) return unseen(depot ? 'depot' : 'building');
-        const it = depot ? data.depots.find(x => low((x.mode === 'freight' ? 'Depot ' : 'Bus depot ') + x.number) === low(p.upgrade.depot)) : data.buildings.find(x => low(x.key) === low(p.upgrade.depot));
+        const it = depot ? data.depots.find(x => low(depotLabel(x)) === low(p.upgrade.depot)) : data.buildings.find(x => low(x.key) === low(p.upgrade.depot));
         if (!it) return is('missing', p.upgrade.depot + ' is not in the game data');
         if (it.level >= p.upgrade.level) return is('completed', p.upgrade.depot + ' is level ' + it.level);
         if (it.construction && it.construction.toLevel === p.upgrade.level) return is('completed', 'works to level ' + p.upgrade.level + ' are under way');
@@ -225,14 +239,15 @@
       const data = fresh('depots');
       if (!data) return unseen('depot');
       const n = p.depot || +(String(op.target).match(/^(?:Bus d|D)epot (\d+)$/) || [])[1];
-      const depot = data.depots.find(x => x.number === n);
-      if (!depot) return is('missing', 'depot ' + n + ' is not in the game data');
+      const want = (/^Bus depot/i.test(op.target) ? 'Bus depot ' : 'Depot ') + n, at = want.toLowerCase();
+      const depot = data.depots.find(x => low(depotLabel(x)) === at);
+      if (!depot) return is('missing', want + ' is not in the game data');
       if (!(p.before && p.before.length)) return is('ambiguous', 'the record does not say which vehicles existed before');
       const made = depot.vehicles.filter(v => modelOf(v.model) === modelOf(p.tractor.model) && !p.before.includes(v.num));
-      if (!made.length) return is('ambiguous', 'no new ' + p.tractor.model + ' at depot ' + n + ' (not bought, or since sold or moved)');
-      if (made.length > 1) return is('ambiguous', made.length + ' new ' + p.tractor.model + ' at depot ' + n + ': which one belongs to the record is unknown');
+      if (!made.length) return is('ambiguous', 'no new ' + p.tractor.model + ' at ' + at + ' (not bought, or since sold or moved)');
+      if (made.length > 1) return is('ambiguous', made.length + ' new ' + p.tractor.model + ' at ' + at + ': which one belongs to the record is unknown');
       if (p.trailer && !made[0].trailer) return is('incomplete', p.tractor.model + ' #' + made[0].num + ' is there without a trailer');
-      return is('completed', 'one new ' + p.tractor.model + ' #' + made[0].num + (p.trailer ? ' with a trailer' : '') + ' at depot ' + n);
+      return is('completed', 'one new ' + p.tractor.model + ' #' + made[0].num + (p.trailer ? ' with a trailer' : '') + ' at ' + at);
     }
     if (op.kind === 'move') {
       const data = fresh('buildings');
@@ -248,7 +263,7 @@
     if (!data) return unseen('route');
     const routes = data.routes;
     if (op.kind === 'trial') {
-      const made = routes.filter(r => !(p.before || []).includes(r.number) && sameChain([p.from, p.to], r));
+      const made = routes.filter(r => !(p.before || []).includes(r.number) && chainGrade([p.from, p.to], r) === 'yes');
       if (!p.before) return is('ambiguous', 'the record does not say which routes existed before');
       if (made.length > 1) return is('ambiguous', made.length + ' new routes from ' + p.from + ' to ' + p.to);
       if (!made.length) return is('incomplete', 'no new route from ' + p.from + ' to ' + p.to + ' exists');
@@ -259,15 +274,19 @@
       r = routes.find(x => x.number === p.route);
       if (!r) return is('missing', 'route ' + p.route + ' is not in the game data');
     } else {
-      const fromHere = routes.filter(x => !(p.known || []).includes(x.number) && x.stops.length && samePlace(op.target, x.stops[0].label));
+      const fromHere = routes.filter(x => !(p.known || []).includes(x.number) && x.stops.length && placeGrade(op.target, x.stops[0]) === 'yes');
       if (!p.known || !p.known.length) return is('ambiguous', 'the record does not say which routes existed before');
       if (!fromHere.length) return is('incomplete', 'no new route starts at ' + op.target);
-      r = fromHere.find(x => sameChain(p.expected, x));
-      if (!r) return is('ambiguous', 'a new route from ' + op.target + ' exists but its stops differ from the plan');
+      r = fromHere.find(x => chainGrade(p.expected, x) === 'yes');
+      if (!r) return is('ambiguous', 'a new route from ' + op.target + ' exists but its stops cannot be matched to the plan');
     }
-    const count = labels(r).length, trucks = (r.vehicles || []).length;
+    const count = bare(r).length, trucks = (r.vehicles || []).length;
     if (p.expected) {
-      if (!sameChain(p.expected, r)) return p.before && sameChain(p.before, r) && trucks === p.vehiclesBefore ? is('incomplete', 'route ' + r.number + ' is as before the change') : is('ambiguous', 'route ' + r.number + ' is neither as before nor as planned');
+      const planned = chainGrade(p.expected, r), old = p.before ? chainGrade(p.before, r) : 'no';
+      if (planned !== 'yes') {
+        if (trucks === p.vehiclesBefore && (old === 'yes' || (old === 'maybe' && planned === 'no'))) return is('incomplete', 'route ' + r.number + ' is as before the change');
+        return is('ambiguous', planned === 'maybe' ? 'route ' + r.number + ' goes to the planned towns, but not to a site that can be identified' : 'route ' + r.number + ' is neither as before nor as planned');
+      }
       if (p.vehicles && trucks < p.vehicles) return is('ambiguous', 'route ' + r.number + ' has the planned stops but ' + trucks + ' of ' + p.vehicles + ' vehicles');
       if (p.price !== undefined) return is('ambiguous', 'route ' + r.number + ' has the planned places, but which buyer it sells to cannot be read without opening it');
       return is('completed', 'route ' + r.number + ' has the planned stops');
@@ -276,19 +295,23 @@
     if (p.vehicles) return trucks >= p.vehicles ? is('completed', 'route ' + r.number + ' has ' + trucks + ' vehicles') : trucks === p.vehiclesBefore ? is('incomplete', 'route ' + r.number + ' still has ' + trucks + ' vehicles') : is('ambiguous', 'route ' + r.number + ' has ' + trucks + ' vehicles');
     return is('ambiguous', 'the record does not say what the change was');
   }
-  // contracts against the PLA routes, by places. Departure times are not in this data, so "covered" means a route exists
+  // contracts against the PLA routes. Departure times are not in this data, so "matched" means a route with a vehicle exists
   function nightCheck(contracts, routes) {
     if (!contracts || !routes) return { checked: false, why: !contracts ? 'the contract list is not on screen' : 'no route data yet' };
-    const pla = routes.filter(r => /^PLA /.test(r.name || ''));
-    const without = contracts.filter(c => !pla.some(r => !r.paused && (r.vehicles || []).length && sameChain([c.from, c.to], r))).map(c => c.pair + (c.ends ? ' (ends in ' + c.ends + ')' : ''));
-    return { checked: true, contracts: contracts.length, without };
+    const pla = routes.filter(r => /^PLA /.test(r.name || '') && !r.paused && (r.vehicles || []).length);
+    const matched = [], unsure = [], without = [];
+    for (const c of contracts) {
+      const grades = pla.map(r => chainGrade([c.from, c.to], r));
+      (grades.includes('yes') ? matched : grades.includes('maybe') ? unsure : without).push(c.pair + (c.ends ? ' (ends in ' + c.ends + ')' : ''));
+    }
+    return { checked: true, contracts: contracts.length, matched, unsure, without };
   }
   function reconSummary(results, night, health, blocked) {
     const n = k => results.filter(r => k.includes(r.outcome)).length, hhmm = t => t ? new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'none since load';
     return 'Records: ' + results.length + ' open (' + n(['completed']) + ' completed, ' + n(['incomplete']) + ' incomplete, ' + n(['ambiguous', 'missing', 'invalid']) + ' unclear) · backup: '
       + (health.error ? 'PROBLEM, ' + health.error : health.readAt ? 'read ' + hhmm(health.readAt) + ', last write ' + hhmm(health.writeAt) : 'not read yet')
       + (health.unconfirmed ? ', ' + health.unconfirmed + ' record(s) not confirmed' : '')
-      + ' · night: ' + (night.checked ? night.contracts + ' contract(s)' + (night.stale ? ' (as last seen)' : '') + ', ' + night.without.length + ' without a route' : 'not checked, ' + night.why)
+      + ' · night: ' + (night.checked ? night.contracts + ' contract(s)' + (night.stale ? ' (as last seen)' : '') + ': ' + night.matched.length + ' matched, ' + night.unsure.length + ' by town only, ' + night.without.length + ' without a route' : 'not checked, ' + night.why)
       + ' · buying/rewiring ' + (blocked.length ? 'blocked for: ' + blocked.join(', ') : 'not blocked by a record');
   }
   // the loan table only shows days: the latest moment a loan of that day can have been taken (an upper bound, not the real time)
@@ -1579,7 +1602,7 @@
         const served = (s, kind) => [...new Set((s.actions || []).filter(a => a.kind === kind).flatMap(a => (a.goodsServed || []).map(g => g.id)))];
         return { routes: j.routes.map(r => ({ number: r.number, name: r.name, kind: r.kind, mode: r.mode, every: r.every || null, depot: r.depotNumber, paused: !!r.paused, lapSec: r.lapSeconds, conflicts: (r.conflicts || []).length,
           goods: [...new Set((r.stops || []).flatMap(s => (s.actions || []).filter(a => a.kind === 'collect').flatMap(a => (a.goodsServed || []).map(g => g.id))))], vehicles: (r.vehicles || []).map(v => v.number), held: (r.vehicles || []).filter(v => v.held).map(v => v.number),
-          stops: (r.stops || []).map(s => ({ seq: s.seq, pos: s.position || null, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, actions: (s.actions || []).map(a => a.kind), takes: served(s, 'collect'), gives: served(s, 'supply') })) })) };
+          stops: (r.stops || []).map(s => ({ seq: s.seq, pos: s.position || null, label: s.productionBuildingId ? s.productionType + ' ' + s.productionNumber : s.busStopName || (s.site && (s.site.nearestPlace || s.siteId)) || s.siteId || null, site: (s.site && s.site.name) || null, siteType: (s.site && s.site.siteType && s.site.siteType.id) || null, actions: (s.actions || []).map(a => a.kind), takes: served(s, 'collect'), gives: served(s, 'supply') })) })) };
       }
       case 'skills':
         return j.depots && j.production ? { hq: j.hq || 0, depots: Object.values(j.depots).reduce((n, x) => n + x, 0), production: Object.values(j.production).reduce((n, x) => n + x, 0) } : null;
@@ -5371,8 +5394,12 @@
     // a finding is journalled once, and again only when it changes
     const seen = load("recon", {}), next = {};
     for (const r of results) { next[r.id] = r.outcome + ": " + r.why; if (seen[r.id] !== next[r.id]) log("Startup check: " + r.kind + " " + r.target + " - " + r.outcome + ", " + r.why); }
-    next.night = night.checked ? night.without.join("; ") : seen.night || "";
-    if (next.night && next.night !== seen.night) log("!! Startup check: no PLA route for " + next.night);
+    const found = night.checked ? [night.without.length ? 'no PLA route for ' + night.without.join('; ') : '', night.unsure.length ? 'matched by town only: ' + night.unsure.join('; ') : ''].filter(Boolean).join(' | ') : null;
+    next.night = found === null ? seen.night || '' : found;
+    // the hours left are not part of the finding, or it would be journalled again every hour
+    const bare = t => String(t || '').replace(/ \(ends in [^)]*\)/g, '');
+    if (found !== null && bare(found) !== bare(seen.night)) log((night.without.length ? '!! ' : '') + 'Startup check' + (seen.night ? ' (replaces the earlier route-coverage warning)' : '') + ': '
+      + night.matched.length + ' of ' + night.contracts + ' contract(s) matched, ' + night.unsure.length + ' by town only, ' + night.without.length + ' without a route' + (found ? '. ' + found : ''));
     if (JSON.stringify(next) !== JSON.stringify(seen)) save("recon", next);
     return recon;
   }

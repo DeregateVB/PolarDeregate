@@ -66,7 +66,7 @@ for (const wipe of [false, true]) for (const at of POINTS) {
     for (const c of ['borrow', 'tractor', 'trailer']) assert.ok(g.clicks.filter(x => x === c).length <= 1, c + ' clicked twice: ' + g.clicks);
     assert.strictEqual(after.open('buy').length, 1, 'stays visible');
     await assert.rejects(after.begin('buy', 'another', {}), /unresolved buy/);
-    const depots = { at: w.now + HOUR, data: { depots: [{ number: 1, vehicles: g.vehicles }] } };
+    const depots = { at: w.now + HOUR, data: { depots: [{ number: 1, mode: 'freight', vehicles: g.vehicles }] } };
     const want = { 'before-first-click': 'incomplete', 'before-borrow': 'ambiguous', 'after-borrow': 'ambiguous', 'before-buy': 'incomplete', 'before-tractor': 'ambiguous', 'after-tractor': 'incomplete', 'after-tractor-verified': 'incomplete', 'before-trailer': 'incomplete', 'after-trailer': 'completed' };
     assert.strictEqual(PLAN.classify(after.open('buy')[0], { reliable: true, depots }).outcome, want[at]);
   });

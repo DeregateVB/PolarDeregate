@@ -147,7 +147,7 @@ test('night coverage is only reported: a contract without a route is named, noth
   await b.api.history(); await b.game({ routes: [route(3, ['Aa', 'Bb'], [4], 'PLA · x')] });
   const r = await b.check();
   assert.deepStrictEqual([...r.night.without], ['Warehouse near Wekeln → Industrial site near Holz (ends in 7 hours)']);
-  assert.match(r.line, /night: 2 contract\(s\), 1 without a route/);
+  assert.match(r.line, /night: 2 contract\(s\): 0 matched, 1 by town only, 1 without a route/);
   assert.deepStrictEqual(b.touched, []);
 });
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.56.1
+Startup check, two matching errors found in the live test.
+- Places: route data names a stop by town, contracts say "Business, Town" (17 of 20 were reported without a route). The business name and site type in the route data are now kept; a match needs the business, a town-only agreement is reported as such, not as covered.
+- Depots: a vehicle purchase is checked against the depot of the right kind; freight and bus depots share numbers.
+- An unnamed site of another type in the same town is rejected.
+- A changed coverage finding is journalled as replacing the earlier one; the hours left no longer make it a new finding.
+
 ## 0.56.0
 Startup check, observe only (no click, no change to any record).
 - When the script loads, with or without a switch on: read the backup, then judge every open operation record against the data the game page loaded by itself: completed, incomplete, ambiguous, missing or invalid, each with its reason. Shown in the panel and `__plaAdvisor.reconcile()`; journalled once per change.

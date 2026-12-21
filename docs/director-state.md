@@ -69,3 +69,6 @@ Next (phase 2): reconcile open records at startup before any action (night cover
 ## v0.56.0 (Dec 21): phase 2, read-only startup reconciliation (not deployed, Director stopped)
 See docs/features.md "Interruption safety". No live run yet. To verify live: what the panel line says after a load, whether the contract list is on screen at load, and that stop names in the page data match contract places.
 Open decision for later: which `completed` / `intent` records may close by themselves.
+
+## v0.56.1 (Dec 21): matching fixes, live checked read-only (Director stopped)
+20 night contracts: 5 matched by business name, 14 by town only (unnamed sites), 1 without a route (Maple Ranch, Rodau → Lidl, Herne; the planner had logged "no truck time left"). 0 operation records, so the record classifications are still unproven live.

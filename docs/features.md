@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.56.0.
+Keep it up to date with every change. Current version: 0.56.1.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
@@ -139,7 +139,7 @@ The Director keeps its memory in a file on the PC as well as in the browser, and
 Purpose: a closed browser or PC must never lead to a repeated purchase, a second loan or a lost commitment.
 - Operation record (`plaAdvisor.ops`, backed up): kinds `buy` (borrow + rig, vehicle or upgrade), `route` (goods route create/change/repair), `trial`, `move`. It is saved and confirmed by the history server before each consequential click. Stages: `intent`, `borrow-click`, `borrowed`, `buy-click`, `tractor`, `trailer-click`, `save-click`, `delete-click`, `route-deleted`, `move-click`. States: `open`, `done`, `dropped`, `resolved` (by hand).
 - Nothing is replayed and nothing closes by itself after a restart: an open `buy` blocks all borrowing, buying, upgrading and repaying; an open `route` leaves that building and route alone. A damaged record blocks every kind.
-- **Startup check (v0.56.0), observe only:** after the backup is read, each open record is judged against the page data as `completed`, `incomplete`, `ambiguous`, `missing` or `invalid` (`classify`), night contracts on screen are compared with PLA routes (`nightCheck`), and one line is shown in the panel. It repeats every 10 s, with or without switches. Not readable without clicking: bank loans, a buyer's price, departure times. `completed` still blocks until `resolveOp`.
+- **Startup check (v0.56.0), observe only:** after the backup is read, each open record is judged against the page data as `completed`, `incomplete`, `ambiguous`, `missing` or `invalid` (`classify`), night contracts on screen are compared with PLA routes (`nightCheck`: matched = business name agrees, by town only = the stop is an unnamed site, else without a route), and one line is shown in the panel. It repeats every 10 s, with or without switches. Not readable without clicking: bank loans, a buyer's price, departure times. `completed` still blocks until `resolveOp`.
 - Because a record must be confirmed by the backup, **without the history server nothing is bought, borrowed or rewired**. Jobs and night contracts continue.
 - Look: `__plaAdvisor.ops()` or the red `Safety:` lines in the panel. After checking the game yourself: `__plaAdvisor.resolveOp(id, "what you saw")`.
 - Automatic relocation is off (`PLACE.auto`).

@@ -1,0 +1,314 @@
+{
+ "note": "Read from the live game on Dec 21 2026 (v0.56.1 load, read only): the 20 running night contracts and, per contract, the two stops of the PLA route between those towns as [town, site name, site type]. Route numbers and depots as seen.",
+ "rows": [
+  {
+   "from": "toom Baumarkt & Gartencenter, Herten",
+   "to": "Tankport Bottrop, Bottrop",
+   "stops": [
+    [
+     "Herten",
+     "toom Baumarkt & Gartencenter",
+     "warehouse"
+    ],
+    [
+     "Bottrop",
+     "Tankport Bottrop",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Tank farm near Wekeln",
+   "to": "ARAL, Essen",
+   "stops": [
+    [
+     "Wekeln",
+     null,
+     "tank_farm"
+    ],
+    [
+     "Essen",
+     "ARAL",
+     "fuel_station"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Wuppertal",
+   "to": "ehem. Betriebshof Hagen-Eckesey der Hagener Straßenbahn, Hagen",
+   "stops": [
+    [
+     "Wuppertal",
+     null,
+     "warehouse"
+    ],
+    [
+     "Hagen",
+     "ehem. Betriebshof Hagen-Eckesey der Hagener Straßenbahn",
+     "warehouse"
+    ]
+   ]
+  },
+  {
+   "from": "Mercedes-Benz-Werk, Düsseldorf",
+   "to": "Reformaus Wulkow, Geesthacht",
+   "stops": [
+    [
+     "Düsseldorf",
+     "Mercedes-Benz-Werk",
+     "industrial"
+    ],
+    [
+     "Geesthacht",
+     "Reformaus Wulkow",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Industrial site near Bergerhof",
+   "to": "Warehouse near Stürzelberg",
+   "stops": [
+    [
+     "Bergerhof",
+     null,
+     "industrial"
+    ],
+    [
+     "Stürzelberg",
+     null,
+     "warehouse"
+    ]
+   ]
+  },
+  {
+   "from": "Farm near Seppenrade",
+   "to": "Netto Marken-Discount, Düsseldorf",
+   "stops": [
+    [
+     "Seppenrade",
+     null,
+     "farm"
+    ],
+    [
+     "Düsseldorf",
+     "Netto Marken-Discount",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Steinkirchen",
+   "to": "Greiwing (Halle 1), Ehingen",
+   "stops": [
+    [
+     "Steinkirchen",
+     null,
+     "warehouse"
+    ],
+    [
+     "Ehingen",
+     "Greiwing (Halle 1)",
+     "warehouse"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Velbert",
+   "to": "Lidl, Rodt",
+   "stops": [
+    [
+     "Velbert",
+     null,
+     "warehouse"
+    ],
+    [
+     "Rodt",
+     "Lidl",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Langschoß, Raffelsbrand",
+   "to": "Retailer near Krefeld",
+   "stops": [
+    [
+     "Raffelsbrand",
+     "Langschoß",
+     "industrial"
+    ],
+    [
+     "Krefeld",
+     null,
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Endorfer Mühle, Endorf (Sauerland)",
+   "to": "MERKUR Stahlwaren GmbH & Co. KG, Haan",
+   "stops": [
+    [
+     "Endorf (Sauerland)",
+     "Endorfer Mühle",
+     "industrial"
+    ],
+    [
+     "Haan",
+     "MERKUR Stahlwaren GmbH & Co. KG",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Maple Ranch, Rodau",
+   "to": "Lidl, Herne",
+   "stops": null
+  },
+  {
+   "from": "Abzweigstation Ruhröl, Bruckhausen",
+   "to": "€-Land, Schwelm",
+   "stops": [
+    [
+     "Bruckhausen",
+     "Abzweigstation Ruhröl",
+     "tank_farm"
+    ],
+    [
+     "Schwelm",
+     "€-Land",
+     "fuel_station"
+    ]
+   ]
+  },
+  {
+   "from": "Industrial site near Rüsselsheim am Main",
+   "to": "Schlesier, Hilden",
+   "stops": [
+    [
+     "Rüsselsheim am Main",
+     null,
+     "industrial"
+    ],
+    [
+     "Hilden",
+     "Schlesier",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Farm near Wimmersberg",
+   "to": "Kärchershop Hüpen, Nettekoven",
+   "stops": [
+    [
+     "Wimmersberg",
+     null,
+     "farm"
+    ],
+    [
+     "Nettekoven",
+     "Kärchershop Hüpen",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Groß Steinbeck, Homberg",
+   "to": "Asia Supermarkt, Wiesbaden",
+   "stops": [
+    [
+     "Homberg",
+     "Groß Steinbeck",
+     "farm"
+    ],
+    [
+     "Wiesbaden",
+     "Asia Supermarkt",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Rohrdorf",
+   "to": "Mibi'S Afroshop, Wuppertal",
+   "stops": [
+    [
+     "Rohrdorf",
+     null,
+     "warehouse"
+    ],
+    [
+     "Wuppertal",
+     "Mibi'S Afroshop",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Monheim am Rhein",
+   "to": "Rewe Koehne, Marl",
+   "stops": [
+    [
+     "Monheim am Rhein",
+     null,
+     "warehouse"
+    ],
+    [
+     "Marl",
+     "Rewe Koehne",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Industrial site near Stürzelberg",
+   "to": "Industrial site near Biesenbach",
+   "stops": [
+    [
+     "Stürzelberg",
+     null,
+     "industrial"
+    ],
+    [
+     "Biesenbach",
+     null,
+     "industrial"
+    ]
+   ]
+  },
+  {
+   "from": "Warehouse near Bochum",
+   "to": "Netto Marken-Discount, Mülheim an der Ruhr",
+   "stops": [
+    [
+     "Bochum",
+     null,
+     "warehouse"
+    ],
+    [
+     "Mülheim an der Ruhr",
+     "Netto Marken-Discount",
+     "retail"
+    ]
+   ]
+  },
+  {
+   "from": "Industrial site near Schwelm",
+   "to": "Industrial site near Wuppertal",
+   "stops": [
+    [
+     "Schwelm",
+     null,
+     "industrial"
+    ],
+    [
+     "Wuppertal",
+     null,
+     "industrial"
+    ]
+   ]
+  }
+ ]
+}

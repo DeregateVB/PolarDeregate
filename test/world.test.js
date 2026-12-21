@@ -66,7 +66,7 @@ test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
 test('world routes: goods routes and bus lines come from the same answer', () => {
   const w = PARSE.world('routes', api('routes')), [a, b, line] = w.routes;
   assert.deepStrictEqual([a.number, a.kind, a.depot, a.vehicles, a.held, a.paused, a.lapSec], [59, 'freight', 1, [16], [], false, 1051]);
-  assert.deepStrictEqual(a.stops, [{ seq: 1, pos: [6.96, 51.24], label: 'concrete_plant 1', actions: ['collect'], takes: ['concrete'], gives: [] }, { seq: 2, pos: require('../fixtures/api-routes.json').routes.flatMap(r => r.stops).find(x => x.busStopName === 'Erkrath' || (x.site && x.site.nearestPlace === 'Erkrath')).position, label: 'Erkrath', actions: ['sell'], takes: [], gives: [] }]);
+  assert.deepStrictEqual(a.stops, [{ seq: 1, pos: [6.96, 51.24], label: 'concrete_plant 1', site: null, siteType: null, actions: ['collect'], takes: ['concrete'], gives: [] }, { seq: 2, pos: require('../fixtures/api-routes.json').routes.flatMap(r => r.stops).find(x => x.busStopName === 'Erkrath' || (x.site && x.site.nearestPlace === 'Erkrath')).position, label: 'Erkrath', site: null, siteType: 'construction', actions: ['sell'], takes: [], gives: [] }]);
   assert.deepStrictEqual([b.vehicles, b.held], [[18], [18]]);   // a truck waiting for cargo is "held"
   assert.deepStrictEqual([line.number, line.kind, line.mode, line.vehicles], [7, 'passenger', 'interval', [17, 27, 32]]);
   assert.deepStrictEqual(line.stops.map(s => s.label), ['Heinrichstraße', 'Spichernstraße']);
