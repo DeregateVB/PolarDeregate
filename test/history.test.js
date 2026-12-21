@@ -100,3 +100,21 @@ test('the hold on changed routes, own prices, the daily rig cap and skipped serv
   assert.deepStrictEqual(m.svcSkip, { 38: 7, 39: 4 });
   assert.deepStrictEqual(PLAN.mergeHistory(m, saved, now), m, 'a second merge adds nothing');
 });
+
+test('a damaged backup entry keeps the browser value and does not stop the other keys; restoring twice changes nothing', () => {
+  const bad = { switched: 'x', seenPrices: 5, rigsBought: { a: 1 }, svcSkip: [1], repaired: null, reservedOk: 'no', journal: 7, moveGaveUp: 3, usage: { min: 300 } };
+  const local = { switched: { 137: 8 }, seenPrices: { k: { t: 1, prices: {} } }, rigsBought: [4], svcSkip: { 38: 3 }, repaired: { 94: 5 }, reservedOk: [7], journal: [{ t: 1, msg: 'm' }], moveGaveUp: ['a'] };
+  const m = PLAN.mergeHistory(local, bad, now);
+  assert.deepStrictEqual([m.switched, m.rigsBought, m.svcSkip, m.repaired, m.reservedOk, m.moveGaveUp], [local.switched, local.rigsBought, local.svcSkip, local.repaired, local.reservedOk, local.moveGaveUp]);
+  assert.strictEqual(m.usage.min, 300, 'a good entry next to damaged ones is still restored (missing locally)');
+  assert.deepStrictEqual(PLAN.mergeHistory(m, bad, now), m);
+  assert.deepStrictEqual(PLAN.mergeHistory(local, undefined, now), local, 'no backup at all');
+  assert.deepStrictEqual(PLAN.mergeHistory(local, {}, now), local, 'an empty backup');
+});
+test('every key the Director reads on its first step is part of the backup (so it is restored before planning)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const keys = /HISTORY = \{[\s\S]*?keys: \[([^\]]+)\]/.exec(src)[1];
+  for (const k of ['switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk']) assert.ok(keys.includes("'" + k + "'"), k);
+  // the restore runs before the first step does anything: step() awaits syncHistory while histReady is false
+  assert.ok(/if \(!histReady\) await syncHistory\(\);\s*\n\s*if \(runDirector\) directorTick\(\)/.test(src));
+});

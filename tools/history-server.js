@@ -26,6 +26,11 @@ function makeServer(dir) {
       res.writeHead(200, { 'Access-Control-Allow-Origin': ORIGIN, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
       return res.end('localStorage.setItem("plaAdvisor.src", ' + JSON.stringify(src) + ');\n' + harness);
     }
+    // /deploy: the safe deployment routine (tools/deploy.js); it stores its answer in window.deployResult
+    if (req.url === '/deploy' && req.method === 'GET') {
+      res.writeHead(200, { 'Access-Control-Allow-Origin': ORIGIN, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'deploy.js'), 'utf8') + "\nwindow.deployResult = 'running'; plaDeploy().then(r => { window.deployResult = r; }, e => { window.deployResult = 'ERROR ' + e.message; });\n");
+    }
     if (req.url !== '/history') return send(404);
     if (req.method === 'GET') return send(200, read());
     if (req.method !== 'POST') return send(405);

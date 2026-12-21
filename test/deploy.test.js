@@ -1,0 +1,35 @@
+const test = require('node:test'), assert = require('node:assert');
+const { plaDeploy } = require('../tools/deploy.js');
+const SRC = "(function(){ const VERSION = '9.9.9'; })();";
+const served = src => 'localStorage.setItem("plaAdvisor.src", ' + JSON.stringify(src) + ');\nHARNESS';
+// a fake page: the running copy, the frame, and what loading the new copy does
+function fake(o = {}) {
+  const calls = [], t = { v: 0 };
+  let adv = o.noOld ? null : { busyFor: o.busyFor ?? 0, stopped: false, state() { return { busy: this.stopped && this.busyFor > t.v, status: 'Running' }; }, stop() { this.stopped = true; calls.push('stop'); }, history: async () => calls.push('history'), world: () => ({ data: {} }) };
+  const frame = { remove: () => calls.push('remove') };
+  const env = { now: () => t.v, sleep: async ms => { t.v += ms; }, fetchText: o.fetchText || (async () => served(o.src || SRC)), document: { body: {}, getElementById: () => frame },
+    G: () => adv, runCode: () => { calls.push('load'); if (o.loadFails) { adv = null; return; } adv = { version: o.version || '9.9.9', state: () => ({ busy: false, status: o.startsStopped ? 'Stopped' : 'Running' }), startDirector: () => calls.push('start'), queue: () => [], world: () => ({ data: { depots: [1], routes: [1], buildings: [1] } }) }; }, passMs: 5000, readyMs: 3000 };
+  return { env, calls };
+}
+test('deploy: nothing is stopped when the script cannot be fetched, has no copy, does not parse or names no version', async () => {
+  for (const [name, o] of [['fetch', { fetchText: async () => { throw new Error('refused'); } }], ['copy', { fetchText: async () => 'nothing' }], ['parse', { src: 'function (' }], ['version', { src: '(function(){})();' }]]) {
+    const f = fake(o); const r = await plaDeploy(f.env);
+    assert.match(r, /^ABORT before stopping/, name); assert.deepStrictEqual(f.calls, [], name + ': the Director was not touched');
+  }
+});
+test('deploy: a pass that does not end in time leaves everything in place and says so', async () => {
+  const f = fake({ busyFor: 10 ** 9 }); assert.match(await plaDeploy(f.env), /^WAITING/);
+  assert.deepStrictEqual(f.calls, ['stop']);
+});
+test('deploy: happy path stops, waits, reloads, starts and verifies the version', async () => {
+  const f = fake({ busyFor: 3000 }); assert.match(await plaDeploy(f.env), /^OK: version 9.9.9 running/);
+  assert.deepStrictEqual(f.calls, ['stop', 'history', 'remove', 'load', 'start']);
+});
+test('deploy: failed loads and failed starts are reported, never silent', async () => {
+  assert.match(await plaDeploy(fake({ loadFails: true }).env), /^FAILED: the new copy did not load after two tries; the Director is STOPPED/);
+  assert.match(await plaDeploy(fake({ version: '1.0.0' }).env), /^FAILED: running version 1.0.0, expected 9.9.9/);
+  assert.match(await plaDeploy(fake({ startsStopped: true }).env), /^FAILED: version 9.9.9 loaded but the Director did not start/);
+});
+test('deploy: with no copy running there is nothing to stop', async () => {
+  const f = fake({ noOld: true }); assert.match(await plaDeploy(f.env), /^OK/); assert.ok(!f.calls.includes('stop'));
+});

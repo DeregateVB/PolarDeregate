@@ -2181,13 +2181,17 @@
     return [...day.values()].concat(recent).sort((a, b) => a.t - b.t).slice(-max);
   }
   // local = this browser, saved = the backup. Lists are joined without doubles; of two states the later or fuller one wins; the browser's copy wins a tie
+  // v0.54.2: which keys hold a list and which a table; a value of the other kind (a damaged backup, or a damaged browser value) counts as missing
+  const HIST_LISTS = ['journal', 'actions', 'ledger', 'moveGaveUp', 'rigsBought', 'reservedOk'], HIST_TABLES = ['econSeen', 'goneRoutes', 'probes', 'prices', 'switched', 'seenPrices', 'svcSkip', 'repaired', 'nightAssign'];
+  const histKind = (k, v) => v === undefined || v === null ? v : HIST_LISTS.includes(k) ? (Array.isArray(v) ? v : undefined) : HIST_TABLES.includes(k) ? (typeof v === 'object' && !Array.isArray(v) ? v : undefined) : v;
   function mergeHistory(local, saved, now) {
     const out = {};
     for (const k of HISTORY.keys) {
-      const a = local[k], b = (saved || {})[k];
+      const a = histKind(k, local[k]), b = histKind(k, (saved || {})[k]);
       if (a === undefined || a === null) { if (b !== undefined && b !== null) out[k] = b; continue; }
       if (b === undefined || b === null) { out[k] = a; continue; }
       const later = f => (f(b) || 0) > (f(a) || 0) ? b : a;
+      try {   // v0.54.2: a damaged entry of the backup must not stop the others (or the sync): the browser's own value stays
       if (k === 'journal') out[k] = unionBy(b, a, x => x.t + ' ' + x.msg, 500);
       else if (k === 'actions') out[k] = unionBy(b, a, x => x.t + ' ' + x.what, 400);
       else if (k === 'ledger') out[k] = thinLedger(unionBy(b, a, x => x.t, 1e4), now);
@@ -2205,6 +2209,7 @@
       else if (k === 'reservedOk') out[k] = [...new Set(b.concat(a))].sort((x, y) => x - y);
       else if (k === 'rigsBought') out[k] = [...new Set(b.concat(a))].sort((x, y) => x - y);
       else out[k] = a;
+      } catch (e) { out[k] = a; }
     }
     return out;
   }
@@ -5155,7 +5160,7 @@
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
     // what was queued while a pass ran stays queued; a pass that failed leaves its buildings for another try
-    { const why = plannerHold({ runGoods, queued: queue.length > 0, due: Date.now() >= goodsAt, onContracts: onContracts(), budgetMs: budgetWait(reqs, hits429, Date.now(), 'plan') }); if (why && Date.now() - lastHold > 3e5) { lastHold = Date.now(); log('Routes: planner waits: ' + why + (queue.length ? ', ' + queue.length + ' building(s) queued' : '')); } }
+    { const why = plannerHold({ runGoods, queued: queue.length > 0, due: Date.now() >= goodsAt, onContracts: onContracts(), budgetMs: budgetWait(reqs, hits429, Date.now(), 'plan') }); if (why && Date.now() - lastHold > 3e5) { lastHold = Date.now(); log('Routes: planner waits: ' + why + ' [' + reqs.filter(t => Date.now() - t < BUDGET.windowMs).length + ' requests in the last minute, limit ' + BUDGET.plan + ']' + (queue.length ? ', ' + queue.length + ' building(s) queued' : '')); } }
     if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     // v0.54.2: after the focused pass: a stalled building waits for nothing, the bus check (about a minute) is not urgent
     if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
