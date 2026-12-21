@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.5
+- Planner memo: the idle-rig count in the key is capped at 6 (`ROUTING.maxVehicles`, the most trucks one route takes). It changed with every job the Director sent, so memos were dropped ('idle rigs' was the reason for 5 of 13, 1 of 13 and 7 of 13 re-looks in three passes on Dec 21) although no plan can depend on the 7th idle rig.
+
 ## 0.54.4
 - Request budget: planner 210 -> 300 a minute, night routes 280 -> 340 (the script's own pacing, not a server limit). Live Dec 21 12:31-12:34: jobs bursts and the game's own calls reached 260-330 a minute with median answer 59 ms and no 429; the old limit held the planner 38-39 s twice and the starvation guard then idled the jobs for 50 s. A 429 still holds the planner 20 s and the Gate still holds page changes.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.54.4
+// @version      0.54.5
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.54.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.54.5'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1529,7 +1529,8 @@
   const MEMO = { v: 2, tol: 0.02 };
   const idleHaulers = (depots, routes, kind) => {
     const onRoute = new Set((routes || []).flatMap(r => r.vehicles || []));
-    return (depots || []).flatMap(d => d.vehicles || []).filter(v => !v.onJob && !onRoute.has(v.num) && rigSig(v) && rigSig(v).kind === kind).length;
+    // v0.54.4: counted only up to the most trucks one route can take (ROUTING.maxVehicles): a plan cannot depend on the 7th idle rig, and every job the Director sends changes this number (7 of 13 re-looks of one pass were 'idle rigs')
+    return Math.min(ROUTING.maxVehicles, (depots || []).flatMap(d => d.vehicles || []).filter(v => !v.onJob && !onRoute.has(v.num) && rigSig(v) && rigSig(v).kind === kind).length);
   };
   // the buildings among a decision's stops (the first, the one being planned, must exist); null = nothing can be remembered
   const memoBuildings = (names, live) => { const all = (names || []).map(live); return all[0] ? all.filter(Boolean) : null; };

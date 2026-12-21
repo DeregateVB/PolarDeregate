@@ -93,3 +93,11 @@ test('burstMore: a jobs turn goes on only while steps send jobs and for at most 
   assert.strictEqual(PLAN.burstMore(0, 60000, true), false);
   assert.strictEqual(PLAN.burstMore(0, 59999, true), true);
 });
+
+test('idleHaulers: counted only up to the most trucks one route takes, so a job sent while many rigs idle does not change the memo key', () => {
+  const v = n => Array.from({ length: n }, (_, i) => ({ num: i + 1, model: 'stoltra_cityliner', onJob: false }));
+  assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(9) }], [], 'box'), 6);
+  assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(8) }], [], 'box'), 6);
+  assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(3) }], [], 'box'), 3);
+  assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(0) }], [], 'box'), 0);
+});
