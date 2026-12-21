@@ -18,7 +18,7 @@ function routeDelta(ledger, numbers, fromMs, o = {}) {
     const x = get(a, n), y = get(b, n);
     if (!y) return { route: n, note: 'not in the latest sample (deleted or not yet existing)' };
     const profit = y[2] - (x ? x[2] : 0), costs = y[3] - (x ? x[3] : 0), out = { route: n, profitBooked: Math.round(profit), costsBooked: Math.round(costs) };
-    if (x && (y[2] < x[2] || y[3] < x[3])) return { route: n, note: 'totals fell: the route was replaced, nothing to compare' };
+    if (x && y[3] < x[3]) return { route: n, note: 'costs fell: the route number was reused or the route replaced, nothing to compare' };   // profit is net and may fall (a route that only supplies a factory books costs and no sales); costs only grow
     const start = x ? a.t : created[n], h = start !== undefined ? (b.t - start) / 36e5 : null;
     out.observedHours = h === null ? null : +Math.max(0, h).toFixed(2);
     out.basis = x ? 'both samples' : start !== undefined ? 'created at the given time (all totals since then)' : 'route is new in the latest sample and its creation time was not given: no per-hour figure';

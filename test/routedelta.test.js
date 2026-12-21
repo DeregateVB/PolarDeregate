@@ -26,4 +26,7 @@ test('routeDelta: a change inside the window is flagged; fallen totals (replaced
   assert.match(routeDelta(L, [137], 0, { changed: { 137: 4 * H } }).routes[0].warning, /old and the new form/);
   assert.strictEqual(routeDelta(L, [137], 0, { changed: { 137: -1 } }).routes[0].warning, undefined);
   assert.match(routeDelta([{ t: 0, r: [[1, 0, 500, 9]] }, { t: 9 * H, r: [[1, 0, 20, 1]] }], [1], 0).routes[0].note, /replaced/);
+  // net profit may fall while costs grow: a supply route books costs and no sales (live Route 137, Dec 21: 1526.95 -> 1454.82)
+  const fall = routeDelta([{ t: 0, r: [[137, 0, 1526.95, 161.75]] }, { t: 12 * H, r: [[137, 0, 1454.82, 515.33]] }], [137], 0).routes[0];
+  assert.deepStrictEqual([fall.profitBooked, fall.costsBooked, fall.note], [-72, 354, undefined]);
 });
