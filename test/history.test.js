@@ -89,8 +89,10 @@ test('v0.50.0: a pass keeps the prices it has not read again, and buyer lookups 
 });
 
 test('the hold on changed routes, own prices, the daily rig cap and skipped services come back after a wiped browser (live Dec 21: lost)', () => {
-  const saved = { switched: { 137: 5, 142: 9 }, seenPrices: { '137|Dortmund': { t: 10, prices: { Grain: 5.6 } } }, rigsBought: [3, 4], svcSkip: { 38: 7 } };
+  const saved = { switched: { 137: 5, 142: 9 }, seenPrices: { '137|Dortmund': { t: 10, prices: { Grain: 5.6 } } }, rigsBought: [3, 4], svcSkip: { 38: 7 }, repaired: { 94: 100 }, reservedOk: [7, 9] };
   assert.deepStrictEqual(PLAN.mergeHistory({}, saved, now), saved);
+  assert.deepStrictEqual(PLAN.mergeHistory({ repaired: { 94: 50, 107: 60 }, reservedOk: [9, 11] }, saved, now).repaired, { 94: 100, 107: 60 });
+  assert.deepStrictEqual(PLAN.mergeHistory({ reservedOk: [9, 11] }, saved, now).reservedOk, [7, 9, 11]);
   const m = PLAN.mergeHistory({ switched: { 137: 8 }, seenPrices: { '137|Dortmund': { t: 20, prices: { Grain: 6 } } }, rigsBought: [4, 5], svcSkip: { 38: 3, 39: 4 } }, saved, now);
   assert.deepStrictEqual(m.switched, { 137: 8, 142: 9 });
   assert.strictEqual(m.seenPrices['137|Dortmund'].prices.Grain, 6, 'the newer reading wins');
