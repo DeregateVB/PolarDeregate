@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.54.6
+// @version      0.54.7
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.54.6'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.54.7'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -2180,7 +2180,8 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, holdMs: 10 * 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk'] };   // v0.54.2: the last six were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services, and the 3 h pause between repairs of a night route (without it every night route was repaired again, each followed by a game reload that filled the request budget: live Dec 21 07:22)
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk', 'routeSeen'] };   // v0.54.7: routeSeen = the planner memo; a browser restart lost it and the next full pass ran cold (live Dec 21 12:38: 0 of 12 reused, 7.5 min)
+  //   // v0.54.2: the last six were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services, and the 3 h pause between repairs of a night route (without it every night route was repaired again, each followed by a game reload that filled the request budget: live Dec 21 07:22)
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2190,7 +2191,7 @@
   }
   // local = this browser, saved = the backup. Lists are joined without doubles; of two states the later or fuller one wins; the browser's copy wins a tie
   // v0.54.2: which keys hold a list and which a table; a value of the other kind (a damaged backup, or a damaged browser value) counts as missing
-  const HIST_LISTS = ['journal', 'actions', 'ledger', 'moveGaveUp', 'rigsBought', 'reservedOk'], HIST_TABLES = ['econSeen', 'goneRoutes', 'probes', 'prices', 'switched', 'seenPrices', 'svcSkip', 'repaired', 'nightAssign'];
+  const HIST_LISTS = ['journal', 'actions', 'ledger', 'moveGaveUp', 'rigsBought', 'reservedOk'], HIST_TABLES = ['econSeen', 'goneRoutes', 'probes', 'prices', 'switched', 'seenPrices', 'svcSkip', 'repaired', 'nightAssign', 'routeSeen'];
   const histKind = (k, v) => v === undefined || v === null ? v : HIST_LISTS.includes(k) ? (Array.isArray(v) ? v : undefined) : HIST_TABLES.includes(k) ? (typeof v === 'object' && !Array.isArray(v) ? v : undefined) : v;
   function mergeHistory(local, saved, now) {
     const out = {};
@@ -2214,6 +2215,7 @@
       else if (k === 'prices') out[k] = { ...b, ...a };
       else if (k === 'switched' || k === 'svcSkip' || k === 'repaired') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, Math.max(a[n] || 0, b[n] || 0)]));
       else if (k === 'seenPrices') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, ((b[n] && b[n].t) || 0) > ((a[n] && a[n].t) || 0) ? b[n] : a[n]]));
+      else if (k === 'routeSeen') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, ((b[n] && b[n].at) || 0) > ((a[n] && a[n].at) || 0) ? b[n] : a[n]]));
       else if (k === 'reservedOk') out[k] = [...new Set(b.concat(a))].sort((x, y) => x - y);
       else if (k === 'rigsBought') out[k] = [...new Set(b.concat(a))].sort((x, y) => x - y);
       else out[k] = a;

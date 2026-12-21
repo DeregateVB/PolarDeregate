@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.7
+- History: the planner memo (`routeSeen`) is backed up and restored like the other history keys, per building the newer entry wins. After a browser restart the first full pass ran cold (Dec 21 12:38: 0 of 12 memos, 7.5 min, 375 s of planning). The restored memos are checked by the same dependency key, expiry and price tolerance as any other.
+
 ## 0.54.6
 - Scheduling: a full goods pass that has waited two minutes (planner starved) now runs before the bus check. Live Dec 21 12:36-12:38: after the starvation idle the bus check ran first, refilled the request window, and the pass with 4 queued buildings (waiting 7 min) was held again.
 

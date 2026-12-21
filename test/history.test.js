@@ -118,3 +118,10 @@ test('every key the Director reads on its first step is part of the backup (so i
   // the restore runs before the first step does anything: step() awaits syncHistory while histReady is false
   assert.ok(/if \(!histReady\) await syncHistory\(\);\s*\n\s*if \(runDirector\) directorTick\(\)/.test(src));
 });
+
+test('routeSeen (the planner memo) is restored per building, the newer entry wins', () => {
+  const saved = { routeSeen: { 'mill 1': { at: 5, k: 'x' }, 'mill 2': { at: 9, k: 'y' } } };
+  const m = PLAN.mergeHistory({ routeSeen: { 'mill 1': { at: 7, k: 'z' } } }, saved, now);
+  assert.deepStrictEqual(m.routeSeen, { 'mill 1': { at: 7, k: 'z' }, 'mill 2': { at: 9, k: 'y' } });
+  assert.deepStrictEqual(PLAN.mergeHistory({}, saved, now).routeSeen, saved.routeSeen);
+});
