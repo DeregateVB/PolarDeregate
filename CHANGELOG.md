@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.55.0
+Interruption safety, phase 1 (nothing new is bought or decided; automatic relocation is now off).
+- Operation records (`ops`): borrow+purchase, goods-route changes, trial routes and relocation are written and confirmed by the backup before the first click, and stay until the game shows what happened. An unfinished purchase blocks borrowing, buying, upgrading and repaying.
+- Backed up as well: `borrowedAt`, `accepted`, `nightAccepts`, `moving`, `away`, `ops`; consequential changes are sent at once. A refused or failed backup write no longer counts as backed up.
+- Storage failures show in the panel and journal; nothing is accepted, bought or rewired while the browser cannot save.
+- A route deletion counts only when the row is gone; the relocation fee is recorded.
+- `__plaAdvisor.ops()` lists the records, `resolveOp(id, note)` closes one by hand.
+
 ## 0.54.8
 - Planner memo: an entry without its `taken` and `reserve` lists (a damaged or hand-edited backup) is looked at again instead of throwing inside a pass.
 

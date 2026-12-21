@@ -445,7 +445,7 @@ test('repairSupply: stop order and the lap guard (nothing saved when the lap blo
   const run = async after => {
     const calls = [], laps = [48, after], note = n => async (...a) => { calls.push([n, ...a.filter(x => typeof x !== 'function')].join(' ')); };
     const env = vm.createContext({ placeName: k => k, readRoutes: note('read'), openEditor: note('open'), closeEditor: note('close'), saveForm: note('save-form'), pickStop: note('add'), moveStop: note('move'),
-      setActions: note('act'), onlyGood: note('only'), freshLap: async () => laps.shift(), stopRows: () => [{}, {}, {}], txt: () => 'quarry 2', need: (v, w) => { if (!v) throw new Error(w); return v; }, lapOk: PLAN.lapOk, save: () => {}, load: () => ({}), PARSE: {} });
+      setActions: note('act'), onlyGood: note('only'), freshLap: async () => laps.shift(), stopRows: () => [{}, {}, {}], txt: () => 'quarry 2', need: (v, w) => { if (!v) throw new Error(w); return v; }, lapOk: PLAN.lapOk, save: () => {}, load: () => ({}), PARSE: {}, asAbort: f => f(), guarded: (b, k, t, p, c, run) => run(() => {}), opsLog: {}, world: {} });
     const out = await vm.runInContext(code + '; repairSupply', env)({ route: 67, key: 'concrete_plant 3', source: 'quarry 2', at: 0, good: 'sand' });
     return { calls, out };
   };

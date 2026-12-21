@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.54.8.
+Keep it up to date with every change. Current version: 0.55.0.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
@@ -134,3 +134,11 @@ Both show under "Done by this check". Only on "check now".
 
 ## History backup and trial
 The Director keeps its memory in a file on the PC as well as in the browser, and judges a trial truck from two "All time" readings as soon as the result is clear.
+
+## Interruption safety (v0.55.0)
+Purpose: a closed browser or PC must never lead to a repeated purchase, a second loan or a lost commitment.
+- Operation record (`plaAdvisor.ops`, backed up): kinds `buy` (borrow + rig, vehicle or upgrade), `route` (goods route create/change/repair), `trial`, `move`. It is saved and confirmed by the history server before each consequential click. Stages: `intent`, `borrow-click`, `borrowed`, `buy-click`, `tractor`, `trailer-click`, `save-click`, `delete-click`, `route-deleted`, `move-click`. States: `open`, `done`, `dropped`, `resolved` (by hand).
+- Nothing is replayed. An open record is compared with the game; if the outcome is not established it keeps blocking: an open `buy` blocks all borrowing, buying, upgrading and repaying; an open `route` leaves that building and route alone.
+- Because a record must be confirmed by the backup, **without the history server nothing is bought, borrowed or rewired**. Jobs and night contracts continue.
+- Look: `__plaAdvisor.ops()` or the red `Safety:` lines in the panel. After checking the game yourself: `__plaAdvisor.resolveOp(id, "what you saw")`.
+- Automatic relocation is off (`PLACE.auto`).

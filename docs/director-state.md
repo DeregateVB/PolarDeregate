@@ -61,3 +61,7 @@ Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `gi
 - Seeing the game live: the user's PC `DESKTOP-9V3FHBH`, folder `ClaudeCode`, is in the Remote Control list but reported `not_available` for cloud sessions (cause unknown: app version, hidden folder, or cloud commands not allowed). Retry `list_computer_folders` after the user updates the app or picks a normal folder.
 
 **v0.48.0 (Dec 20):** history is backed up outside the browser (start `tools/history-server.js` with every session, see docs/director.md "History"). Trial route 121 (#126) is running, judged on evidence. Next slice: let planners read the ledger; shorten the 7-day wait on action results.
+
+## v0.55.0 (Dec 21): phase 1, interruption safety (not deployed, Director stopped)
+Operation records and backed-up limits, see docs/features.md "Interruption safety". 337 tests pass; no live interruption test.
+Next (phase 2): reconcile open records at startup before any action (night coverage first), an observe-only start mode, then decide what may be completed automatically (missing trailer). Open gaps: record intent for night routes and bus lines is not needed (re-read each pass); vehicle/relocation records that stay open need `resolveOp`; detailed route/economic ledger is phase 3.
