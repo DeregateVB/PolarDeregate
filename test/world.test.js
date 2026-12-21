@@ -675,7 +675,7 @@ test('memo: survives a reload (JSON round trip through localStorage) and expires
 });
 test('step order: queued focused planning runs before the bus check (a bus check of 1.1 min held a stalled building, Dec 20 21:47)', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
-  const queued = src.indexOf('if (runGoods && queue.length && Date.now() < goodsAt'), bus = src.indexOf('if (runBus && Date.now() >= busAt && onContracts() && spare())'), full = src.indexOf('if (runGoods && Date.now() >= goodsAt && onContracts() && spare())');
+  const queued = src.indexOf('if (runGoods && queue.length && Date.now() < goodsAt'), bus = src.indexOf('if (runBus && Date.now() >= busAt && onContracts() && spare() && busFirst('), full = src.indexOf('if (runGoods && Date.now() >= goodsAt && onContracts() && spare())');
   assert.ok(queued > 0 && bus > 0 && full > 0 && queued < bus && bus < full);
 });
 

@@ -101,3 +101,10 @@ test('idleHaulers: counted only up to the most trucks one route takes, so a job 
   assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(3) }], [], 'box'), 3);
   assert.strictEqual(PLAN.idleHaulers([{ vehicles: v(0) }], [], 'box'), 0);
 });
+
+test('busFirst: the bus check yields only to a due full goods pass that has waited too long', () => {
+  assert.strictEqual(PLAN.busFirst({ runGoods: true, goodsDue: true, starved: true }), false);
+  assert.strictEqual(PLAN.busFirst({ runGoods: true, goodsDue: false, starved: true }), true);
+  assert.strictEqual(PLAN.busFirst({ runGoods: true, goodsDue: true, starved: false }), true);
+  assert.strictEqual(PLAN.busFirst({ runGoods: false, goodsDue: true, starved: true }), true);
+});

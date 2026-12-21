@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.6
+- Scheduling: a full goods pass that has waited two minutes (planner starved) now runs before the bus check. Live Dec 21 12:36-12:38: after the starvation idle the bus check ran first, refilled the request window, and the pass with 4 queued buildings (waiting 7 min) was held again.
+
 ## 0.54.5
 - Planner memo: the idle-rig count in the key is capped at 6 (`ROUTING.maxVehicles`, the most trucks one route takes). It changed with every job the Director sent, so memos were dropped ('idle rigs' was the reason for 5 of 13, 1 of 13 and 7 of 13 re-looks in three passes on Dec 21) although no plan can depend on the 7th idle rig.
 

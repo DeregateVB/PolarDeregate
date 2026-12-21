@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.54.5
+// @version      0.54.6
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.54.5'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.54.6'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1874,6 +1874,8 @@
   const backupHold = (ok, empty, since, now) => !ok && !!empty && now - since < 10 * 60000;   // pure: see HISTORY.holdMs
   const plannerStarved = (since, now, limit = 120000) => !!since && now - since >= limit;
   // v0.54.3: a jobs turn inside a planner pass sent ONE job and then waited 30 s (live Dec 21: 6-12 jobs in a 3-7 min pass); it now goes on while every step sends a job, up to this long
+  // v0.54.6: the bus check (about a minute, 100+ requests) ran before a full goods pass that had waited 7 minutes, refilled the request window, and the pass was held again (live Dec 21 12:36-12:38). A starved full pass goes first; the bus check follows in the next step.
+  const busFirst = ({ runGoods, goodsDue, starved }) => !(runGoods && goodsDue && starved);
   const burstMore = (startedAt, now, sent, limitMs = 60000) => !!sent && now - startedAt < limitMs;
   const restoreDue = (saved, now) => saved > now && saved - now < 864e5 ? saved : 0;
   const addAction = (list, a, max = 400) => (list || []).concat([a]).slice(-max);
@@ -2333,7 +2335,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { backupHold, plannerStarved, burstMore, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { backupHold, plannerStarved, burstMore, busFirst, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -5180,7 +5182,7 @@
     if (runGoods && onContracts() && plannerStarved(planSince, Date.now()) && !spare()) { log('Routes: planner work waited ' + Math.round((Date.now() - planSince) / 60000) + ' min: idling until the request budget has room'); await room('plan'); }
     if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); planWaits(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     // v0.54.2: after the focused pass: a stalled building waits for nothing, the bus check (about a minute) is not urgent
-    if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
+    if (runBus && Date.now() >= busAt && onContracts() && spare() && busFirst({ runGoods, goodsDue: Date.now() >= goodsAt, starved: plannerStarved(planSince, Date.now()) })) { await bus(false); keepDue(); }
     if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false); planWaits(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
