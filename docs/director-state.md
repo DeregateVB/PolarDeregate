@@ -1,5 +1,8 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## DIRECTOR IS STOPPED ON PURPOSE (Dec 21, ~08:20, user order: optimise the live game first, restart only after the user authorises)
+All five run flags (runningDirector, running, runningNight, runningBus, runningGoods) were set to false in the in-app browser storage; the script is loaded but stopped. Findings of the review: catalogue unlocks follow company level (21): every model is already buyable, all 7 freight depots are level 4, so no new models exist; allocator shows no meaningful vehicle moves (gain at most EUR 6 a day), 87 of 117 vehicles on contracts, free vehicles find no paying job at times; best building upgrades pay back in 46-47 days (borrowing costs 1.5 % a day, EUR 19.9k a day on EUR 1.33M open, EUR 499k loan room); held skill points are the Director's kept points (nothing learnable in plan). To restart: user authorisation, then the deploy line in docs/dev-notes.md or press director.
+
 ## RESUME HERE (Dec 21, release-readiness before the user travels; no Claude Code from Dec 23 20:00 for about 1.5 weeks)
 - Operating guide for the user without Claude: docs/operating-guide.md. Safe deploy: tools/deploy.js via the history server (/deploy).
 - Live: v0.54.2 from the last pushed commit on main (see git log); Director runs in the Claude in-app browser, which does NOT restart by itself after a PC restart: the user should run it in their own browser with Tampermonkey (guide section A).
