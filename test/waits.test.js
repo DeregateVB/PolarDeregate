@@ -108,3 +108,16 @@ test('busFirst: the bus check yields only to a due full goods pass that has wait
   assert.strictEqual(PLAN.busFirst({ runGoods: true, goodsDue: true, starved: false }), true);
   assert.strictEqual(PLAN.busFirst({ runGoods: false, goodsDue: true, starved: true }), true);
 });
+
+test('memoUsable: only an entry with both lists can be reused', () => {
+  assert.strictEqual(PLAN.memoUsable({ taken: [], reserve: [] }), true);
+  assert.strictEqual(PLAN.memoUsable({ taken: [] }), false);
+  assert.strictEqual(PLAN.memoUsable({ taken: 'x', reserve: [] }), false);
+  assert.strictEqual(PLAN.memoUsable(undefined), false);
+});
+test('idleHaulers: the cap sits exactly at six (6 and 7 idle rigs give the same key part, 5 and 6 do not)', () => {
+  const v = n => Array.from({ length: n }, (_, i) => ({ num: i + 1, model: 'stoltra_cityliner', onJob: false }));
+  const k = n => PLAN.idleHaulers([{ vehicles: v(n) }], [], 'box');
+  assert.strictEqual(k(6), k(7));
+  assert.notStrictEqual(k(5), k(6));
+});

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.8
+- Planner memo: an entry without its `taken` and `reserve` lists (a damaged or hand-edited backup) is looked at again instead of throwing inside a pass.
+
 ## 0.54.7
 - History: the planner memo (`routeSeen`) is backed up and restored like the other history keys, per building the newer entry wins. After a browser restart the first full pass ran cold (Dec 21 12:38: 0 of 12 memos, 7.5 min, 375 s of planning). The restored memos are checked by the same dependency key, expiry and price tolerance as any other.
 
