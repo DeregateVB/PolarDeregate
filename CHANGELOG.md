@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.54.3
+- Dispatch during a planner pass: a jobs turn between two buildings now keeps sending while each step sends a job (at most 60 s), instead of one job per 30 s. Measured Dec 21: one job takes 4-12 s from accept to sent, so a 4-minute pass sent 6-12 jobs where 30+ were possible. Request load is unchanged per job; the planner still gets its turn back after the burst.
+
 ## 0.54.2
 - Transport calculation shared (0.54.1) and the planner memo is a dependency record (see below); the 0.54.0 notes above still apply.
 

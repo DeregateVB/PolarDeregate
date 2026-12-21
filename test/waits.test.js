@@ -86,3 +86,10 @@ test('step: the hold and the starvation guard sit where they must (source order)
   assert.ok(hold > 0 && hold < first && first < jobs, 'the hold comes before every Director action and before the normal jobs step');
   assert.ok(jobs < guard && guard < night);
 });
+
+test('burstMore: a jobs turn goes on only while steps send jobs and for at most 60 s', () => {
+  assert.strictEqual(PLAN.burstMore(0, 10000, true), true);
+  assert.strictEqual(PLAN.burstMore(0, 10000, false), false);
+  assert.strictEqual(PLAN.burstMore(0, 60000, true), false);
+  assert.strictEqual(PLAN.burstMore(0, 59999, true), true);
+});
