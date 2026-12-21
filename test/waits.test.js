@@ -67,3 +67,22 @@ test('plannerHold: names why a due or queued pass is not running', () => {
   assert.strictEqual(PLAN.plannerHold({ ...on, queued: false }), null, 'nothing waits');
   assert.strictEqual(PLAN.plannerHold({ ...on, runGoods: false, budgetMs: 5 }), null);
 });
+
+test('backupHold: only an empty browser without a reachable backup is held, and only for ten minutes', () => {
+  const t0 = 1e9, ten = 10 * 60000;
+  assert.strictEqual(PLAN.backupHold(false, true, t0, t0 + 1000), true);
+  assert.strictEqual(PLAN.backupHold(false, true, t0, t0 + ten), false, 'then it goes on without the backup');
+  assert.strictEqual(PLAN.backupHold(true, true, t0, t0 + 1000), false, 'backup read');
+  assert.strictEqual(PLAN.backupHold(false, false, t0, t0 + 1000), false, 'a browser with its own history is not held (the local state is the newest)');
+});
+test('plannerStarved: planner work that waited two minutes makes the jobs yield; fresh or unset work does not', () => {
+  assert.strictEqual(PLAN.plannerStarved(0, 5e5), false);
+  assert.strictEqual(PLAN.plannerStarved(1000, 1000 + 119999), false);
+  assert.strictEqual(PLAN.plannerStarved(1000, 1000 + 120000), true);
+});
+test('step: the hold and the starvation guard sit where they must (source order)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const hold = src.indexOf('backupHold(histOk, histWasEmpty, bootAt'), first = src.indexOf('if (runDirector && recipeAsked'), jobs = src.indexOf('await jobsStep();   // v0.44.0'), guard = src.indexOf("await room('plan'); }"), night = src.indexOf('if (runNight) await night(false)');
+  assert.ok(hold > 0 && hold < first && first < jobs, 'the hold comes before every Director action and before the normal jobs step');
+  assert.ok(jobs < guard && guard < night);
+});

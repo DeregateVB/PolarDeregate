@@ -1869,6 +1869,8 @@
   const dueToKeep = (stored, mine, now, gone) => !gone ? mine : mine.goods > now && !((stored || {}).goods > now) ? { ...(stored || {}), goods: mine.goods } : null;
   // v0.54.2, pure: why a planner pass that is due or queued is not running (null = it runs, or nothing is waiting). Logged at most every 5 min: the delay was measured (4-5 min) but its cause was not
   const plannerHold = ({ runGoods, queued, due, onContracts, budgetMs }) => !runGoods || !(queued || due) ? null : !onContracts ? 'the game is not on the contracts page' : budgetMs > 0 ? 'the request budget is full for ' + Math.ceil(budgetMs / 1000) + ' s (or a 429 was just seen)' : null;
+  const backupHold = (ok, empty, since, now) => !ok && !!empty && now - since < 10 * 60000;   // pure: see HISTORY.holdMs
+  const plannerStarved = (since, now, limit = 120000) => !!since && now - since >= limit;
   const restoreDue = (saved, now) => saved > now && saved - now < 864e5 ? saved : 0;
   const addAction = (list, a, max = 400) => (list || []).concat([a]).slice(-max);
 
@@ -2171,7 +2173,7 @@
   }
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
-  const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
+  const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, holdMs: 10 * 60000, ledger: 200,
     keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk'] };   // v0.54.2: the last six were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services, and the 3 h pause between repairs of a night route (without it every night route was repaired again, each followed by a game reload that filled the request budget: live Dec 21 07:22)
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
@@ -2327,7 +2329,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { backupHold, plannerStarved, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, hurdleDays, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -5039,6 +5041,10 @@
     save('actions', addAction(load('actions', []), { t: Date.now(), kind, what, costEur: costEur || 0, ...(target ? { target } : {}), ...(predicted ? { predicted: Math.round(predicted) } : {}), ...(was ? { before: was.netPerDay } : {}) }));
   };
   // v0.48.0: the history's second home, a file on this PC (tools/history-server.js). Read and merged first, so a cleared browser gets its memory back before anything is planned
+  // v0.54.2: an empty browser (nothing of the heavy stores) with no reachable backup could repeat what the lost state prevents (night repairs, route edits, rig buys): for HISTORY.holdMs only the jobs run, then the Director goes on without it
+  const HIST_HEAVY = ['ledger', 'actions', 'totals', 'earnings', 'econSeen', 'rates', 'probes', 'prices', 'laps'];
+  const histWasEmpty = !HIST_HEAVY.some(k => load(k, null) !== null), bootAt = Date.now();
+  let histOk = false, holdSaid = false;
   let histReady = false, histSaid = '';
   async function syncHistory() {
     const say = m => { if (histSaid !== m) log(histSaid = m); };
@@ -5050,6 +5056,7 @@
       const merged = mergeHistory(local, saved.data, Date.now());
       let restored = 0;
       for (const k of Object.keys(merged)) if (JSON.stringify(merged[k]) !== JSON.stringify(local[k])) { try { localStorage.setItem(LS + k, JSON.stringify(merged[k])); if (local[k] === null) restored++; } catch (e) {} }
+      histOk = true;
       routeCountSeen = Math.max(routeCountSeen, +load('routeCount', 0) || 0);
       if (restored) log('Director: ' + restored + ' part(s) of the history restored from the backup');
       if (JSON.stringify(merged) !== JSON.stringify(saved.data)) await nativeFetch.call(window, HISTORY.url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ base: saved.rev, data: merged }), signal: AbortSignal.timeout(4000) });   // refused if it changed meanwhile: the next round merges
@@ -5153,6 +5160,10 @@
     if (paused && paused !== lastPaused) log(paused);
     lastPaused = paused;
     if (paused) return;
+    if (runDirector && backupHold(histOk, histWasEmpty, bootAt, Date.now())) {
+      if (!holdSaid) { holdSaid = true; log('Director: this browser has no history and the backup is not reachable: only jobs run for up to ' + HISTORY.holdMs / 60000 + ' min (start tools/history-server.js)'); }
+      await jobsStep(); return;
+    }
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
     if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); keepDue(); await investCapital(); if (!await goHome()) return; }
@@ -5161,14 +5172,19 @@
     if (!atHome() && !await goHome()) return;
     // what was queued while a pass ran stays queued; a pass that failed leaves its buildings for another try
     { const why = plannerHold({ runGoods, queued: queue.length > 0, due: Date.now() >= goodsAt, onContracts: onContracts(), budgetMs: budgetWait(reqs, hits429, Date.now(), 'plan') }); if (why && Date.now() - lastHold > 3e5) { lastHold = Date.now(); log('Routes: planner waits: ' + why + ' [' + reqs.filter(t => Date.now() - t < BUDGET.windowMs).length + ' requests in the last minute, limit ' + BUDGET.plan + ']' + (queue.length ? ', ' + queue.length + ' building(s) queued' : '')); } }
-    if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
+    planWaits(runGoods && (queue.length > 0 || Date.now() >= goodsAt));
+    if (runGoods && onContracts() && plannerStarved(planSince, Date.now()) && !spare()) { log('Routes: planner work waited ' + Math.round((Date.now() - planSince) / 60000) + ' min: idling until the request budget has room'); await room('plan'); }
+    if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); planWaits(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     // v0.54.2: after the focused pass: a stalled building waits for nothing, the bus check (about a minute) is not urgent
     if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
-    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
+    if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false); planWaits(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }
   }
   const spare = () => !budgetWait(reqs, hits429, Date.now(), 'plan');
+  // v0.54.2: planner work (queued or due) that has waited this long stops the jobs' turns until the request budget has room (idle, no requests): live Dec 21 it waited 12 minutes because every step's jobs turn refilled the window
+  let planSince = load('plannerSince', 0);
+  const planWaits = on => { if (on && !planSince) { planSince = Date.now(); save('plannerSince', planSince); } else if (!on && planSince) { planSince = 0; save('plannerSince', 0); } };
   // wait until the class has room in the budget; `between` runs while waiting (the jobs, for a planner)
   async function room(cls, between) {
     for (let ms, t0 = Date.now(); (ms = budgetWait(reqs, hits429, Date.now(), cls)) > 0 && Date.now() - t0 < BUDGET.maxWaitMs;) {
