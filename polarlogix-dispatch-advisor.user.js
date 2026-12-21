@@ -5137,10 +5137,11 @@
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     await jobsStep();   // v0.44.0: dispatch first; planning follows
     if (!atHome() && !await goHome()) return;
-    if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
     // what was queued while a pass ran stays queued; a pass that failed leaves its buildings for another try
     { const why = plannerHold({ runGoods, queued: queue.length > 0, due: Date.now() >= goodsAt, onContracts: onContracts(), budgetMs: budgetWait(reqs, hits429, Date.now(), 'plan') }); if (why && Date.now() - lastHold > 3e5) { lastHold = Date.now(); log('Routes: planner waits: ' + why + (queue.length ? ', ' + queue.length + ' building(s) queued' : '')); } }
     if (runGoods && queue.length && Date.now() < goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false, false, f); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
+    // v0.54.2: after the focused pass: a stalled building waits for nothing, the bus check (about a minute) is not urgent
+    if (runBus && Date.now() >= busAt && onContracts() && spare()) { await bus(false); keepDue(); }
     if (runGoods && Date.now() >= goodsAt && onContracts() && spare()) { const f = queue.map(x => x.name); const r = await goods(false); setQueue(queueAfter(queue, f, !r.warn)); keepDue(); }
     if (runNight) await night(false);   // v0.51.1: last, because it may reload the game, which starves whatever comes after it
     if (watchAsked && onContracts()) { watchAsked = false; await watch(); }

@@ -662,3 +662,18 @@ test('memoInputs: a route that ends at a buyer gets a key (the live code once th
   const unserved = PLAN.memoInputs({ ...ctx, own: null, supply: [], shape: 'sell' });
   assert.ok(unserved && unserved.k !== d.k);
 });
+test('memo: survives a reload (JSON round trip through localStorage) and expires on the fallback clock, shorter when nothing was served', () => {
+  const stored = JSON.parse(JSON.stringify(seenAt(base(), { at: 5000, taken: ['Dortmund'], reserve: [[19, { id: 'x', depot: 3 }]] })));
+  assert.ok(PLAN.memoValid(stored, base(), 5000 + 1000), 'a restored memo is current when nothing changed');
+  assert.ok(!PLAN.memoValid(stored, base(), 5000 + PLAN.REUSE.routeMs), 'served: expires after routeMs');
+  assert.ok(PLAN.memoValid(stored, base(), 5000 + PLAN.REUSE.routeMs - 1));
+  const idle = JSON.parse(JSON.stringify(seenAt(base(), { at: 5000, served: false })));
+  assert.ok(PLAN.memoValid(idle, base(), 5000 + PLAN.REUSE.retryMs - 1));
+  assert.ok(!PLAN.memoValid(idle, base(), 5000 + PLAN.REUSE.retryMs), 'not served: looked at again after retryMs (shorter)');
+  assert.ok(PLAN.REUSE.retryMs < PLAN.REUSE.routeMs);
+});
+test('step order: queued focused planning runs before the bus check (a bus check of 1.1 min held a stalled building, Dec 20 21:47)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8');
+  const queued = src.indexOf('if (runGoods && queue.length && Date.now() < goodsAt'), bus = src.indexOf('if (runBus && Date.now() >= busAt && onContracts() && spare())'), full = src.indexOf('if (runGoods && Date.now() >= goodsAt && onContracts() && spare())');
+  assert.ok(queued > 0 && bus > 0 && full > 0 && queued < bus && bus < full);
+});
