@@ -44,15 +44,11 @@ function game(crash) {
   });
   return g;
 }
-const rigSpec = g => ({ target: 'Forestry 1', cost: 15000, borrow: Math.max(0, 15000 - g.cash), openBefore: g.loans, depot: 1, tractor: { model: 'Norrig Zugpferd' }, trailer: { model: 'Norrig Tipper trailer' }, before: [] });
-// what a restarted Director does before it may buy: judge the open records against the game, then try
+const rigSpec = g => ({ target: 'Forestry 1', cost: 15000, borrow: Math.max(0, 15000 - g.cash), openBefore: g.loans, depot: 1, tractor: { model: 'Norrig Zugpferd' }, trailer: { model: 'Norrig Tipper trailer' }, before: [1] });
+// after a restart nothing closes a record by itself: while one is open, nothing more is bought
 async function restartAndBuy(w, g, book) {
   await w.sync();
-  for (const op of book.open('buy')) {
-    const r = PLAN.assessBuy(op, { bankOpen: g.loans, vehicles: g.vehicles, snapAt: w.now + HOUR });
-    if (r.state === 'open') await book.check(op.id, r.why); else await book.close(op.id, r.state, r.why);
-  }
-  if (book.open('buy').length || g.vehicles.length) return 'held';
+  if (book.open('buy').length) return 'held';
   await PLAN.guardedBuy(book, rigSpec(g), g.io(w));
   return 'bought';
 }
@@ -66,29 +62,21 @@ for (const wipe of [false, true]) for (const at of POINTS) {
     await w.sync();
     assert.strictEqual(after.open('buy').length, 1, 'the unfinished record survives');
     const out = await restartAndBuy(w, g, after);
+    assert.strictEqual(out, 'held');
     for (const c of ['borrow', 'tractor', 'trailer']) assert.ok(g.clicks.filter(x => x === c).length <= 1, c + ' clicked twice: ' + g.clicks);
-    if (['before-tractor', 'after-tractor', 'after-tractor-verified', 'before-trailer'].includes(at)) {
-      assert.strictEqual(out, 'held');
-      assert.strictEqual(after.open('buy').length, 1, 'stays visible');
-      await assert.rejects(after.begin('buy', 'another', {}), /unresolved buy/);
-      if (g.vehicles.length) assert.match(after.open('buy')[0].check.why, /trailer is missing/);
-    }
-    if (['after-borrow', 'before-buy', 'before-borrow', 'before-first-click'].includes(at)) {
-      assert.strictEqual(out, 'bought', 'the purchase was provably never clicked');
-      assert.strictEqual(g.loans, 14000, 'the second run used the money already there');
-    }
-    if (at === 'after-trailer') assert.strictEqual(after.open('buy').length, 0);
+    assert.strictEqual(after.open('buy').length, 1, 'stays visible');
+    await assert.rejects(after.begin('buy', 'another', {}), /unresolved buy/);
+    const depots = { at: w.now + HOUR, data: { depots: [{ number: 1, vehicles: g.vehicles }] } };
+    const want = { 'before-first-click': 'incomplete', 'before-borrow': 'ambiguous', 'after-borrow': 'ambiguous', 'before-buy': 'incomplete', 'before-tractor': 'ambiguous', 'after-tractor': 'incomplete', 'after-tractor-verified': 'incomplete', 'before-trailer': 'incomplete', 'after-trailer': 'completed' };
+    assert.strictEqual(PLAN.classify(after.open('buy')[0], { reliable: true, depots }).outcome, want[at]);
   });
 }
 
-test('cut after verification but before the completion record: the game settles it, nothing is bought again', async () => {
-  const w = pc(), g = game(null), book = w.book(), sync = w.sync;
-  let n = 0;
-  const b2 = PLAN.opsBook({ read: () => ({ ok: true, value: w.local.ops || null }), write: t => { if (Object.values(t)[0].state === 'done') return false; w.local.ops = structuredClone(t); n++; return true; }, sync, now: () => ++w.now });
+test('cut after verification but before the completion record: held, nothing is bought again', async () => {
+  const w = pc(), g = game(null), book = w.book();
+  const b2 = PLAN.opsBook({ read: () => ({ ok: true, value: w.local.ops || null }), write: t => { if (Object.values(t)[0].state === 'done') return false; w.local.ops = structuredClone(t); return true; }, sync: w.sync, now: () => ++w.now });
   await PLAN.guardedBuy(b2, rigSpec(g), g.io(w));
-  assert.strictEqual(book.open('buy').length, 1);
-  await restartAndBuy(w, g, book);
-  assert.strictEqual(book.open('buy').length, 0);
+  assert.strictEqual(await restartAndBuy(w, g, book), 'held');
   assert.deepStrictEqual(g.clicks, ['borrow', 'tractor', 'trailer']);
 });
 
@@ -118,23 +106,6 @@ test('a click that did not happen leaves nothing blocking', async () => {
   assert.strictEqual(book.open().length, 0);
 });
 
-test('goods route changed, completion not written: done when it matches, held when it does not', () => {
-  const p = { route: 5, expected: ['Mill 1', 'Shop'], before: ['Mill 1', 'Old'], vehicles: 1, vehiclesBefore: 1, price: 30 };
-  const op = { stage: 'save-click', at: 0, target: 'Mill 1', params: p }, row = stops => [{ number: 5, stops, vehicles: 1, paused: false }];
-  assert.strictEqual(PLAN.assessRoute(op, row(['Mill 1', 'Shop']), HOUR, true).state, 'done');
-  assert.strictEqual(PLAN.assessRoute(op, row(['Mill 1', 'Shop']), HOUR, false).state, 'open');   // the other buyer of the same name
-  assert.strictEqual(PLAN.assessRoute(op, row(['Mill 1', 'Old']), HOUR).state, 'dropped');
-  assert.strictEqual(PLAN.assessRoute(op, row(['Mill 1', 'Elsewhere']), HOUR, true).state, 'open');
-  assert.strictEqual(PLAN.assessRoute(op, row(['Mill 1', 'Old']), 1000).state, 'open');              // too soon
-  assert.strictEqual(PLAN.assessRoute(op, [], HOUR).state, 'open');                                   // list not read
-  const repair = { stage: 'save-click', at: 0, target: 'mill 1', params: { route: 5, stopsBefore: 3 } };
-  assert.strictEqual(PLAN.assessRoute(repair, row(['A', 'M', 'S']), HOUR).state, 'dropped');
-  assert.strictEqual(PLAN.assessRoute(repair, row(['A', 'M', 'A2', 'M', 'S']), HOUR).state, 'done');
-  const fresh = { stage: 'save-click', at: 0, target: 'Mill 2', params: { route: null, expected: ['Mill 2', 'Shop'], known: [1], vehicles: 1 } };
-  assert.strictEqual(PLAN.assessRoute(fresh, [{ number: 1, stops: ['Mill 2', 'Shop'], vehicles: 1 }], HOUR).state, 'dropped');   // an old route is not the new one
-  assert.strictEqual(PLAN.assessRoute(fresh, [{ number: 2, stops: ['Mill 2', 'Shop'], vehicles: 1 }], HOUR).state, 'done');
-});
-
 test('route deleted, building not relocated: held, and a missing route never counts as moved', async () => {
   const w = pc(), book = w.book(), routes = [{ number: 9 }], clicks = [];
   const io = {
@@ -146,8 +117,6 @@ test('route deleted, building not relocated: held, and a missing route never cou
   const after = w.restart(true); await w.sync();
   const [op] = after.open('move');
   assert.deepStrictEqual([op.stage, op.params.fee, op.params.routes[0].number], ['route-deleted', 800, 9]);
-  assert.strictEqual(PLAN.assessMove(op, [6.0, 51.0]).state, 'open');
-  assert.strictEqual(PLAN.assessMove(op, [7.0, 51.0]).state, 'done');
   await assert.rejects(PLAN.guardedMove(after, spec, io), /unresolved move/);
   assert.deepStrictEqual(clicks, ['delete']);
 });

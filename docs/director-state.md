@@ -65,3 +65,7 @@ Hashes of v0.35.0/v0.35.1 differ from the original patch (2c817c9, 908dea2): `gi
 ## v0.55.0 (Dec 21): phase 1, interruption safety (not deployed, Director stopped)
 Operation records and backed-up limits, see docs/features.md "Interruption safety". 337 tests pass; no live interruption test.
 Next (phase 2): reconcile open records at startup before any action (night coverage first), an observe-only start mode, then decide what may be completed automatically (missing trailer). Open gaps: record intent for night routes and bus lines is not needed (re-read each pass); vehicle/relocation records that stay open need `resolveOp`; detailed route/economic ledger is phase 3.
+
+## v0.56.0 (Dec 21): phase 2, read-only startup reconciliation (not deployed, Director stopped)
+See docs/features.md "Interruption safety". No live run yet. To verify live: what the panel line says after a load, whether the contract list is on screen at load, and that stop names in the page data match contract places.
+Open decision for later: which `completed` / `intent` records may close by themselves.

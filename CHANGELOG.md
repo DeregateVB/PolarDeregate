@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.56.0
+Startup check, observe only (no click, no change to any record).
+- When the script loads, with or without a switch on: read the backup, then judge every open operation record against the data the game page loaded by itself: completed, incomplete, ambiguous, missing or invalid, each with its reason. Shown in the panel and `__plaAdvisor.reconcile()`; journalled once per change.
+- Night contracts on screen are compared with the PLA routes and only reported.
+- The v0.55.0 reviews that opened pages and closed records by themselves are removed: a record closes when its own run confirms it, or by `resolveOp`.
+- Backup health says what was read and what was written; a refused write is not counted. A damaged record table is kept as a blocking record.
+
 ## 0.55.0
 Interruption safety, phase 1 (nothing new is bought or decided; automatic relocation is now off).
 - Operation records (`ops`): borrow+purchase, goods-route changes, trial routes and relocation are written and confirmed by the backup before the first click, and stay until the game shows what happened. An unfinished purchase blocks borrowing, buying, upgrading and repaying.
