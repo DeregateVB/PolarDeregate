@@ -677,3 +677,16 @@ test('step order: queued focused planning runs before the bus check (a bus check
   const queued = src.indexOf('if (runGoods && queue.length && Date.now() < goodsAt'), bus = src.indexOf('if (runBus && Date.now() >= busAt && onContracts() && spare())'), full = src.indexOf('if (runGoods && Date.now() >= goodsAt && onContracts() && spare())');
   assert.ok(queued > 0 && bus > 0 && full > 0 && queued < bus && bus < full);
 });
+
+test('memoWhy names the reason a decision is looked at again; memoLine summarises a pass', () => {
+  const d = base(), s = seenAt(d);
+  assert.strictEqual(PLAN.memoWhy(s, base(), 1000), null);
+  assert.strictEqual(PLAN.memoWhy(undefined, d, 1), 'none');
+  assert.strictEqual(PLAN.memoWhy({ sig: 'x', at: 0 }, d, 1), 'format');
+  assert.strictEqual(PLAN.memoWhy(s, d, PLAN.REUSE.routeMs), 'expired');
+  assert.strictEqual(PLAN.memoWhy(s, { ...d, p: { 'best:flour': 99 } }, 1), 'price');
+  assert.strictEqual(PLAN.memoWhy(s, PLAN.memoDeps({ buildings: [farm, mill], rates: { 'mill 5': { perHour: 30 } }, route: { number: 137, vehicles: [19], paused: false, lapSec: 1285 }, need: { known: true, haul: 28, made: 40 }, depots: dep, routes: [] }), 1), 'rate');
+  assert.strictEqual(PLAN.memoWhy(s, PLAN.memoDeps({ buildings: [farm, { ...mill, level: 2 }], rates: { 'mill 5': { perHour: 24 } }, route: { number: 137, vehicles: [19], paused: false, lapSec: 1285 }, need: { known: true, haul: 28, made: 40 }, depots: dep, routes: [] }), 1), 'building');
+  assert.strictEqual(PLAN.memoLine({ reused: 12, saved: 3, why: { price: 2, 'idle rigs': 1 } }), 'Routes: memo - 12 reused, 3 written, looked at again: 2 price, 1 idle rigs');
+  assert.match(PLAN.memoLine({ reused: 0, saved: 0, why: {} }), /looked at again: none/);
+});
