@@ -13,6 +13,7 @@
 - A supply route changed a moment ago is no longer judged overdue (it added a needless second pickup, lap 21 to 33 min).
 - Stall advice for a full output uses the real load of the trucks on the route and waits for a changed route to run its laps.
 - One transport calculation (transportNeed) for the stall advice, the planner top-up, the full-output cause and the upgrade cap: every collecting route, each truck once, only suitable trucks and carried goods (Forestry 1: advice said needs 3 trucks, its two routes carry 113 of 72 an hour).
+- The history backup also keeps the 6 h hold on changed routes, the prices own routes are paid, the daily rig purchase count and skipped services: a cleared browser (Dec 21) lost them.
 - A full pass writes one journal line: memos reused, written, and why the others were looked at again (building, rate, route, haul, supply, taken, depots, idle rigs, price, expired, none).
 - A queued focused planner pass now runs before the bus check (the check held a stalled building for about a minute).
 - The journal says why a due or queued planner pass is not running (request budget, page), at most every 5 minutes.

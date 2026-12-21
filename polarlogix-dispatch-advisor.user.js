@@ -2172,7 +2172,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits'] };
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip'] };   // v0.54.2: the last four were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
   function thinLedger(list, now, max = HISTORY.ledger) {
@@ -2200,6 +2200,9 @@
       else if (k === 'routeCount') out[k] = Math.max(+a || 0, +b || 0);
       else if (k === 'probes') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, (b[n] && b[n].at) > ((a[n] && a[n].at) || 0) ? b[n] : a[n]]));
       else if (k === 'prices') out[k] = { ...b, ...a };
+      else if (k === 'switched' || k === 'svcSkip') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, Math.max(a[n] || 0, b[n] || 0)]));
+      else if (k === 'seenPrices') out[k] = Object.fromEntries([...new Set(Object.keys(a).concat(Object.keys(b)))].map(n => [n, ((b[n] && b[n].t) || 0) > ((a[n] && a[n].t) || 0) ? b[n] : a[n]]));
+      else if (k === 'rigsBought') out[k] = [...new Set(b.concat(a))].sort((x, y) => x - y);
       else out[k] = a;
     }
     return out;
