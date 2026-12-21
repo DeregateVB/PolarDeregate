@@ -1,8 +1,9 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## RESUME HERE (Dec 20 22:13, v0.54.2 live = d566131)
-- Director on. Chains: routes 140, 141 (forestry), 137 + 142 (Farm 5 / Mill 5 grain and flour).
-- Open live checks (do not block on them): (1) the full pass due 22:13 should write routeSeen entries with v:2 (check localStorage routeSeen: v2 count > 0 and the pass time well under 11.5 min on the NEXT full pass at ~23:25); (2) the measurement due ~22:17 (journal "Director: measured"): then run node tools/route-delta.js 137,142 19:17 (needs 2 ledger samples after the routes existed, the 19:17 one predates Route 142); (3) "Routes: planner waits: ..." lines show why a due pass is held.
+## RESUME HERE (Dec 21 07:18, v0.54.2 live = 27deb41)
+- PC was off 22:12-07:14; the Director was restarted at 07:18 (history server restarted too). A full pass is due at once (first one with working memos: expect v:2 entries in localStorage routeSeen afterwards, and a later full pass shorter than 11.5 min).
+- Routes 140/141 (forestry) and 137/142 (Farm 5 / Mill 5) exist; no post-change figure for 137/142 yet (ledger has no sample after 19:17 Dec 20). Run: node tools/route-delta.js 137,142 2026-12-20T09:00 created:142=2026-12-20T20:42 once a later measurement exists; it is booked difference, not incremental profit.
+- Journal lines "Routes: planner waits: ..." show why a due pass is held. Findings: docs/architecture-review.md.
 - Rule: work first, never block on waits (CLAUDE.md).
 
 Updated Dec 19 2026. Roadmap and priorities: `docs/director-assessment.md`; v0.44.0 stabilised the request load (shared budget, BUDGET in the script). v0.46.0 adds the allocation report (`allocation()`). Next: (1) after 72 h watched and 7 days measured, let the allocator propose moves as actions; (2) Forestry 1 is short of one heavy rig (#126 on contracts); (3) Farm 5 buyer lookup returns empty; (4) night routes judged from the sent route list.
