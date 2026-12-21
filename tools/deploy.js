@@ -27,7 +27,7 @@ async function plaDeploy(env = {}) {
     const t0 = now();
     old.stop();
     while (old.state().busy && now() - t0 < limit) await sleep(1000);
-    if (old.state().busy) return 'WAITING: a pass is still running (stopped after it); nothing was removed, call again';
+    if (old.state().busy) return 'WAITING: a pass is still running; the old copy stops after it and the Director stays STOPPED until you run this line again (nothing was removed)';
     try { await old.history(); } catch (e) {}
   }
   // (3) load the new copy (the harness replaces the page body and keeps the script alive across game reloads)
