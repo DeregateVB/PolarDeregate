@@ -105,3 +105,12 @@ All other routes, vehicles, recipes and levels equal to the baseline.
 | Dec 22 18:27 (read 18:30, 65 samples since 17:12) | **Goes on, nothing to roll back.** Plant 2 stood without sand until 18:17, runs since then (16 % of the time so far, 0 t sold yet); plant 3 ran 100 %. Quarry 2 ran 100 %, Quarry 4 91 % (gravel full 17:21-17:28, now 331 of 338). The first laps put the sand into plant 3 first, whose store was nearly full, so plant 2 got its first 12 t only after an hour. Sold concrete is judged from 21:26 on. The engine leaves the plants, quarries and routes of the trial alone until Dec 23 17:30 |
 | Dec 22 21:26 | planned |
 | Dec 23 17:23 | planned |
+
+## Check of Dec 22, 21:25: PASSED, the trial goes on (M)
+| Rule | Measured |
+|---|---|
+| Plant 2 made at least 20 t since 17:12 | sales rose by EUR 909 = about 30 t by 19:53 (ledger). It stood without sand until about 18:05 (53 of 157 minute samples) and ran in all 104 samples after that, up to 20:16; at 21:24 it runs with 200 gravel and 88 sand |
+| Plant 3 never without inputs for more than 1 hour | ran in 157 of 157 samples; level 2 since 21:02; at 21:24 207 gravel, 195 sand |
+| The known risk at Quarry 4 | "output full: gravel" in 5 of 157 samples; gravel 326 -> 302, sand 0 -> 43 |
+
+The minute samples end at 20:16 (the browser tab lost its page). The verdict on Dec 23 rests on the game's statistics. Other switches than Jobs were on; the engine holds Quarries 2 and 4, Plants 2 and 3, Routes 67 and 68 until Dec 23 17:30.
