@@ -52,3 +52,6 @@ What a stage replaces is deleted in the same version.
 - A truck's worth on contracts is its 7-day average, reduced by how much of its work others would take over. That reduction is an assumption until measured.
 - Buyers' hourly limits are only known where they were read. A package that depends on one that is not known says so.
 - The search is limited (depth 4, 3 best at each depth). It can miss a package that needs five changes.
+
+## 9. Buses (v0.69-v0.70)
+Fares after a change = fares x (places after / places before) ^ fill. A line that is 63 % full gains most of what a bus carries, one at 21 % nearly nothing. A second line on the same stops counts 80 %. A changed line is left alone until its first whole day is measured. Weak point: the exponent is a model, first measured Dec 23.

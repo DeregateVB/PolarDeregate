@@ -424,3 +424,13 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - Booked at 00:00: interest per loan = the day's AVERAGE open amount x 1.5 % (money borrowed at 18:00 costs a quarter of a day), upkeep per building, stop, depot and vehicle by its hours, the alliance share = exactly 2 % of the day's operating profit (865,216.20 -> 17,304.32), and the automatic services.
 - An automatic service starts only when the balance covers it. Breakdown repair rose from 700 a day (Dec 16, 17) to 45,200 (Dec 22).
 - Short of cash: on Dec 21 at 00:00 the account held EUR 21,105 and interest, upkeep and alliance were EUR 44,286, so it went about EUR 23,000 below zero. Nothing was refused and no penalty line appears that day (measured from the books; the balance itself was not seen).
+
+## Buses, breakdowns, workshop, offers (read in the game, Dec 22 2026 evening)
+- **Breakdowns:** 63 repairs = EUR 45,200 on Dec 22, about 48 of them buses; 28 of 39 buses stood below 30 %. City bus 700, articulated 850, Zugpferd 1,000, Cityliner 450, trailer 500. A repair brings a vehicle back to about 30 % only, so the next one follows.
+- **Service** brings 100 %. EUR a point: city bus 20, articulated 25, Cityliner 12.50, semi 30. Paid live 20:39: #69 at 0 % 2,500, #135 at 10 % 1,798, #104 at 34 % 1,640.
+- **Auto-service rule** (vehicle page): "At each slot, a service starts at the depot if it is below 35 % and your balance covers it. Away at a slot, it is serviced on its next arrival home." The other choice is "On arrival home".
+- **Resale of a bus:** #133, 3 days and 9,292 km old: 80.52 % (EUR 12,078 of 15,000), less 2 % per 1,000 km and 0.3 % a day, never under 15 %. The condition does not matter.
+- **Two lines may share all their stops**; a line only takes buses of its own depot. The game sends its line list again only when a page needs it: a missing confirmation is not a failure.
+- **Lines, measured** Dec 22 07:43-19:53, EUR an hour of driving, fares / costs / profit a bus: Line 7 6,908 / 1,874 / 387; Line 8 5,047 / 3,093 / 150; Line 9 3,744 / 1,543 / 275; Line 10 3,484 / 785 / 540. Line 8 earns least per bus in every stretch since Dec 20.
+- **Requests:** opening a depot page makes the game load a page for every vehicle in it. Eight depots in a row = 54 refusals (429) in a minute.
+- **Offers:** about 60-90 are open at a time and a read takes 1-2 s.

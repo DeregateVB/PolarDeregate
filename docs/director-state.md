@@ -1,12 +1,13 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## Decision engine: where it stands (Dec 22 2026, 20:00, v0.64.1, live)
-On in the built-in browser: engine, jobs, recurring, bus. Director and routes off. Overview: docs/lead-briefing-2.md. Own browser: docs/switchover.md.
-**Next times:** Depot 8 level 2 21:06 (the engine then buys trucks one by one); concrete trial check 21:26; Cement works 2 stands 05:54 (routes 70 and 74 serve it; first building that can be moved); Cement works 3, 4, 5 at 07:10, 07:43, 07:45; Concrete plant 5 07:17; trial verdict Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
-**Watch:** limestone. Quarry 3 cannot feed more than Cement works 1 and part of 2 (docs/lead-briefing-2.md, mistake of the evening).
-**Not seen live yet:** relocation, recipe change, a taken-back plan, trucks for free places, the judgement after 24 h, everything of the watchdog in the own browser.
-**Missing:** buses, stops and day jobs on the engine's scale. Measured Dec 22 07:43-19:53, profit a day: Line 7 122,000 (13 buses), Line 8 48,000 (13), Line 9 54,000 (8), Line 10 66,000 (5). 79 of 230 stops are built, a line holds 20.
-**Deploy:** only a script that passed tools/check.js (fingerprint in tools/deploy.js); the commit hook needs `git config core.hooksPath .githooks` once per clone.
+## Decision engine: where it stands (Dec 22 2026, 20:45, v0.75.1, live)
+On in the built-in browser: engine, jobs, recurring, bus. Director and routes off. Overview: docs/lead-briefing-2.md.
+**Done this evening (v0.65-v0.75):** midnight cash from real PC-off income and the services really due; every step judged in the whole planned company with limited buyers (read live: concrete 36, flour 30, timber 60, dairy 24, gravel 40, limestone 40 an hour); idle movable buildings tried beside every supplier; buses, bigger buses and stops ranked; workshop visits for buses and route trucks; steps survive an interruption (test/interrupt.test.js); offers known to be good are taken at once.
+**Line change of 20:29:** 5 buses (#46, #47, #104, #105, #164) from Line 8 to new Line 11 on the stops of Line 10. Forecast +24,615 a day. Judged by the engine after the first whole day (Dec 23, 22:00); a loss is taken back. Lines 8, 10 and 11 rest until then.
+**Next times:** Depot 8 level 2 21:06; concrete trial check 21:26; buses home and into the workshop from 22:00; Cement works 2 stands and can be moved from 05:54, works 3 07:10, Concrete plant 5 07:17, works 4 07:43, works 5 07:45 (each for 48 h); trial verdict Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
+**Best use of an idle cement works (calculated):** Cement works 3 beside Quarry 4, Quarry 4 to limestone: +14,768 a day for 3,000. Waits for the trial. For works 4 and 5 no limestone source is found; Concrete plant 4 lacks sand, Dairy 2 milk.
+**Not seen live yet:** relocation, recipe change, a taken-back plan, a bus swap, the judgement after 24 h. Stops are ranked, not built by the engine (+303 a day for 15,000).
+**Deploy:** only a script that passed tools/check.js (fingerprint in tools/deploy.js); the commit hook needs `git config core.hooksPath .githooks` once per clone. `switches({...})` turns everything off that is not named: always give the full set.
 
 ## Lead engineer, Dec 22 17:40
 - A lead engineer reviews the reports and writes the tasks. It sees only the reports and the repo. Overview of everything: docs/lead-briefing.md (open decisions in its section 10).

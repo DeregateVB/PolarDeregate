@@ -147,6 +147,9 @@ Purpose: a closed browser or PC must never lead to a repeated purchase, a second
 - Look: `__plaAdvisor.ops()` or the red `Safety:` lines in the panel. After checking the game yourself: `__plaAdvisor.resolveOp(id, "what you saw")`.
 - Relocation is allowed (docs/rules.md); the engine does it from stage 2 on.
 
+## Engine: buses and workshop (v0.68-v0.75)
+**For:** buses and vehicles that run by themselves earn on the same scale as everything else. **Does:** moves buses from empty lines to full ones (inside a depot, or as a second line on the same stops), ranks a bigger bus in the place of a worn small one and one more stop, services worn buses and route trucks while they are home from cash above the night's other bills. Each line change is confirmed in the game's data, judged over the first whole day and taken back when it lost money. **Idle trucks:** `idleWhy` in the browser's storage keeps, every ten minutes, how many offers were left for which reason.
+
 ## Expansion planner (tool, report only, Dec 22 2026)
 `node tools/expansion-report.js <capture.json> [history.json] [trees.json ...]`: which new buildings or depots would pay, ranked with the existing investments, and what is still unknown. Not part of the script; it cannot buy or build. docs/expansion-planner.md, first result docs/expansion-report-2026-12-22.md.
 
