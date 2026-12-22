@@ -35,13 +35,34 @@ Do not switch on Routes or the Director during the trial: they may rewrite Route
 | Buyers | Wuppertal and Nievenheim take 40 gravel and 40 sand an hour each; Wülfrath (Route 60) and Flandersbach (61) 36 concrete each |
 | Pending | one old record "unfinished route Farm 4"; touches neither route |
 
-## Forecast on live levels (C)
-| From | Gain a day |
-|---|---|
-| now | +14,300 |
-| 21:02 (plant 3 level 2) | +15,700 |
+## The one forecast, fixed Dec 22 17:35, before any result (C)
+**+EUR 15,700 a day**, measured from 21:02 on (plant 3 at level 2, the other works still running). Every earlier figure (+16,460, +13,300, +14,300) is withdrawn.
 
-The first report said +16,460 (all works finished, average prices). The gain would come from plant 2 (0 -> 28.6 t an hour) minus about 29 t raw sand an hour. Raw prices at Wuppertal today: gravel 11.35, sand 9.77.
+| Goods sold by Routes 60, 61, 67, 68, a day | Without the package | With it |
+|---|---|---|
+| Concrete | 30.4 t/h x 30.18 | 28.6 x 30.31 + 34.3 x 30.18 |
+| Sand | 33.4 t/h x 9.77 | 3.3 x 9.77 |
+| Gravel | 0 | 5.0 x 11.35 |
+| **Sum** | **29,850** | **47,750** |
+| Extra production cost less saved driving | - | 2,200 |
+
+"Without" is a calculation too: the state right before the change (plant 2 standing) held for a day. Model error on laps is about 15 %.
+
+## Keep / roll back rule, fixed at the same time
+**Measure:** the game's statistics, "All time", sales of Quarry 2, Quarry 4, Concrete plants 2 and 3 together, read at 21:26 on Dec 22 and at 17:23 on Dec 23. The difference scaled to 24 hours = S. **Gain G = S - 29,850 - 2,200.** Plus the minute samples: share of samples in which each plant runs.
+
+| When | Condition | Verdict |
+|---|---|---|
+| Dec 22, 21:26 | plant 2 has made less than 20 t of concrete since 17:12 (planned about 120 t), or plant 3 stood without inputs for more than 1 hour | ROLL BACK: the mix does not arrive |
+| Dec 23, 17:23 | G >= 7,850 (half the forecast), plant 2 runs in >= 70 % of the samples and plant 3 in >= 85 % | KEEP |
+| | G < 0 | ROLL BACK |
+| | anything between | one more day, unchanged; then KEEP if G over the whole time is >= 3,000 (less cannot be told from error), else ROLL BACK |
+| any time | another production route or factory loses input because of Quarries 2 or 4 | ROLL BACK |
+
+The window does not count if a switch other than Jobs was on, a recipe, route or level of the four buildings changed by hand, or the game was not readable at one of the two times. The game keeps producing and driving with the page closed; then only the samples are missing.
+The rule gives the verdict. The restore steps above are carried out only when the user or the lead says so.
+
+**Known risk, seen 17:27 (M):** Quarry 4 stood "output full: gravel" at 337 of 338; #36 then took 27 t of gravel (310 left). A quarry on the mix stops when one of its stores is full, so Quarry 4 may deliver little sand for many laps. The forecast assumes it runs all the time.
 
 ## Baseline, 17:09 (M)
 Cash EUR 433,160.59. Loans: last read EUR 2,108,499 (15:10).
@@ -76,4 +97,11 @@ How a truck loads several goods at one stop is not known; the model loads in pro
 All other routes, vehicles, recipes and levels equal to the baseline.
 
 ## Where the measurement is
-Page storage of the game browser: `trial6768.baseline`, `trial6768.samples` (stocks each minute, passive, from data the page loads anyway), `trial6768.state`. The samples stop when the page is reloaded.
+`docs/trials/data/concrete-baseline.json` (17:09, complete) and `docs/trials/data/concrete-samples.json` (each minute; saved again at every check). Both come from page storage (`trial6768.*`), taken out with `tools/receive.js`. Sampling is passive and stops when the page is reloaded.
+
+## Checks
+| When | State |
+|---|---|
+| Dec 22 18:27 | planned |
+| Dec 22 21:26 | planned |
+| Dec 23 17:23 | planned |
