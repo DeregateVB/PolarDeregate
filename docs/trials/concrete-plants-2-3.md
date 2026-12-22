@@ -102,6 +102,6 @@ All other routes, vehicles, recipes and levels equal to the baseline.
 ## Checks
 | When | State |
 |---|---|
-| Dec 22 18:27 | planned |
+| Dec 22 18:27 (read 18:30, 65 samples since 17:12) | **Goes on, nothing to roll back.** Plant 2 stood without sand until 18:17, runs since then (16 % of the time so far, 0 t sold yet); plant 3 ran 100 %. Quarry 2 ran 100 %, Quarry 4 91 % (gravel full 17:21-17:28, now 331 of 338). The first laps put the sand into plant 3 first, whose store was nearly full, so plant 2 got its first 12 t only after an hour. Sold concrete is judged from 21:26 on. The engine leaves the plants, quarries and routes of the trial alone until Dec 23 17:30 |
 | Dec 22 21:26 | planned |
 | Dec 23 17:23 | planned |
