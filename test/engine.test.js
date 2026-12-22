@@ -28,6 +28,7 @@ test('works outside the plan are not started: they were judged as if the plan di
 });
 test('a step that costs nothing starts also when the midnight money is not together yet', () => {
   const a = E.agenda(S(1000, 0, { reserve: { keep: 40000 } }), plan([pack('free', [up('a 1', 0)], 0, 5), pack('paid', [up('b 1', 10)], 10, 9)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['free']); assert.match(a.wait[0].wait, /EUR 0 may be used/);
+  const u = w => E.agenda(S(100, 0, { reserve: { keep: 0 } }), plan([pack('strong', [up('a 1', 90)], 90, 90), pack('weak', [up('b 1', 50)], 50, 5)]), { can: E.WORKS, holds: { 'a 1': at(20) + 864e5 }, under: w }).start.map(x => x.what); assert.deepEqual(u(['a 1']), [], 'the money of a step that waits for a running one is kept'); assert.deepEqual(u([]), ['weak'], 'a long hold keeps no money');
 });
 test('a better step that waits for its truck keeps it; a worse one does not take it', () => {
   const t = n => ({ op: 'route', id: n, stops: [{ at: 'a ' + n }], was: null, add: [7], remove: [], goods: [] }), old = { op: 'truck', replaces: 7, model: 'x', cost: 0 }, s = S(1e6, 0, { world: { depots: [{ vehicles: [{ num: 7, onJob: true }] }], routes: [], buildings: [] } });

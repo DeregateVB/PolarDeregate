@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.82.2
+A better step that waits a few minutes for a running one keeps its money. Weaker purchases used it up: Cityliners at +1,293 for 7,500 were next while a rig at +11,540 for 21,000 waited.
+
 ## 0.82.1
 A route whose best buyer is the one it already has is left alone and the rest of the package goes on. Before, the whole package was stopped and its finished parts were taken back.
 
