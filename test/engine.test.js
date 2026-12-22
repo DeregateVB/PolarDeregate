@@ -41,3 +41,7 @@ test('source guards: a vehicle is sold only as the first half of a replacement, 
   const calls = src.split('\n').filter(l => /await sellHere\(/.test(l)); assert.equal(calls.length, 2); const i = src.indexOf('async function truckDo'), j = src.indexOf('async function sellHere'); assert.ok(j > 0 && i > j);
   assert.ok(calls.every(c => src.indexOf(c) > src.indexOf('if (o.replaces && !st.gone) {')), 'only inside the replacement'); assert.match(src, /allowedSell = t => \/\^Sell\( for €/); assert.match(src, /Math\.min\(shown\(\), spent\.left\)/);
 });
+test('production first: the plan names the trucks it uses or replaces, and only plans that are worth something claim any', () => {
+  const route = (id, add) => ({ op: 'route', id, stops: [{ at: 'a 1' }], was: null, add, remove: [], goods: [] }), a = E.agenda(S(1e5, 0), plan([pack('A', [route(5, [7, -1])], 0, 900), pack('B', [route(6, [8])], 0, -5), pack('C', [{ op: 'truck', replaces: 9, cost: 10, name: 'x', depot: 1 }], 10, 50)]), { can: ['route', 'truck'] });
+  assert.deepEqual(a.wanted.slice().sort(), [7, 9]); assert.equal(typeof a.marginal, 'object');
+});

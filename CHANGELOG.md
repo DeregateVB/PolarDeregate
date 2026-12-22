@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.61.0
+Production before contracts (standing rule).
+- Trucks the engine's plan uses or replaces, now or when its works are finished, get no new recurring contract.
+- A new recurring contract must bring more per truck in its night hours than the truck's best other use would. While the engine is on and has no plan from the last hour, none is accepted.
+- Skills that open a branch are learned too. A truck the engine set to Reserved is remembered until it is on a route or free for contracts again.
+- Found out: cancelling a contract costs one full period and reputation, so it is never done.
+
 ## 0.60.1
 Found while the engine did its first steps live: a trailer the game couples by itself no longer stops a replacement; a skill that opens only after the one before it is waited for; a fault of the game's server while saving a route is tried again up to three times.
 

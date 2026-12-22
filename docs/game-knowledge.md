@@ -410,3 +410,11 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - The Bank's Borrow button reads "Borrow €6,616.00" once an amount is typed.
 - The game data's recipe time is the base time. A building's page shows the real one (Mill 1: every 14 min 24 s, not 20).
 - Mill 1 already has its speed skills (Milling rhythm ... Round-the-clock milling); left: Motor upgrade, Bran separation, Great silo, Hopper bank.
+
+## Seen on Dec 22 2026, 18:10-18:30 (game pages, nothing confirmed)
+- **Cancelling a recurring contract** ("Terminate …" -> "Terminate for €X" / "Keep it"): costs the pay of one full period and reputation, on every contract looked at (3 of 18; same text). By docs/rules.md it is therefore never done: contracts run out and are not renewed.
+- **Selling:** vehicle page or trailer page -> "Sell" -> "Sell for €X" / "Keep it". Only at home and, for a trailer, uncoupled. Resale: purchase price less about 3.3 % per 1,000 km (truck; trailer about 2.2 %) and 0.3 % a day, never under 15 %.
+- **Trailers:** depot page -> "Uncouple" / "Couple trailer" on the tractor's row; the list opens inside the row. The game usually couples a new trailer to a tractor without one by itself. So a semi changes its cargo for the price of a trailer.
+- **Route editor:** each stop has "Collect for / Supply for / Sell for": "All goods that apply here" or "Only these goods" (then a tick per good). A route takes only trucks that are idle at the route's own depot.
+- **Skills:** "can be learned, picks a branch": the first skill of a branch closes the other branch.
+- Right after a purchase the header shows the old balance for a moment.
