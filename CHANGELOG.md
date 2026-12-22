@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.6
+Planning and learning skills use the measured request limit as well. A skill page needs room for 50 requests, which the limit of 200 almost never left.
+
 ## 0.78.5
 A sale is looked up by the good that brings the most money on that route. Route 140 (timber with a few logs left over) was refused because nobody near paid the planned price for logs.
 
