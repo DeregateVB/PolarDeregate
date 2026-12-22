@@ -11,6 +11,9 @@ Spending needs its own permission, and what is unknown never repays a loan (acti
 - /deploy brings back the switches that were on instead of starting the Director. New: `switches({ jobs: true })`.
 - The service note says the price (a semi costs EUR 30 a point, a box truck 12.50).
 
+### Tools, Dec 22 2026 (no change to the script, no new version)
+- Report-only expansion planner: `tools/expansion-planner.js`, `tools/expansion-report.js`, `tools/expansion-facts.json`. Ranks new buildings and depots together with upgrades, vehicles and depot levels, using the script's own evaluator and capital planner. It cannot act. See docs/expansion-planner.md.
+
 ## 0.58.0
 One model for all production buildings and their skill trees (docs/building-model.md). No list of building types or production skills is left in the script.
 - Skill trees are read from the game when a skill page opens (effects, costs, limits, links, branches). Points go where they earn most a day per point, judged by the same function as a level upgrade; unknown or incomplete skills are reported and put off.

@@ -7,6 +7,10 @@
 - The checkout D:/ClaudeCOde stays on the commit before v0.58.1 so that `/resume` cannot load it by accident. To deploy, on the user's word: `git pull` there, then `/deploy` (brings back only the switches that were on).
 - First test after that: Director on, routes/bus/recurring as wanted, `permit('skills', ['Mill 3'])` only. It reads Farm 3 and Mill 3, needs the buyers of routes 72 (and 69's chain), then learns; note it may go past the 4 planned points to Grain contract (+69/day).
 
+## Expansion planner, Dec 22: report-only tool on main, NOT part of the script
+- docs/expansion-planner.md (how), docs/expansion-report-2026-12-22.md (first result: Cement works 2 unresolved, EUR 1,700-12,600 a day depending on price and trucks if a buyer takes 19 t an hour; nothing ready).
+- Next: read what the cement buyer and routes 60, 61, 63, 65, 66, 70 take an hour; sand for Concrete plants 2 and 4; use `balance` in `upgradeLook` (a supplier is promised twice when its takers are on separate routes).
+
 ## Activation check v0.58.0, Dec 22 15:15: jobs switch alone GO, full Director NO-GO (nothing started)
 - `/deploy` ends with startDirector() = every switch on. For a controlled start use `/resume`, then `G().start()` (jobs only). Skills, investment, borrowing for them and repayment run only with the Director flag; the "check now"/advise() call also learns skills. The routes switch alone can buy rigs.
 - Stop never cuts a running step: an investment or skill pass finishes everything it planned. Skills and repayments leave no operation record.

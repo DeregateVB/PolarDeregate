@@ -147,3 +147,6 @@ Purpose: a closed browser or PC must never lead to a repeated purchase, a second
 - Because a record must be confirmed by the backup, **without the history server nothing is bought, borrowed or rewired**. Jobs and night contracts continue.
 - Look: `__plaAdvisor.ops()` or the red `Safety:` lines in the panel. After checking the game yourself: `__plaAdvisor.resolveOp(id, "what you saw")`.
 - Automatic relocation is off (`PLACE.auto`).
+
+## Expansion planner (tool, report only, Dec 22 2026)
+`node tools/expansion-report.js <capture.json> [history.json] [trees.json ...]`: which new buildings or depots would pay, ranked with the existing investments, and what is still unknown. Not part of the script; it cannot buy or build. docs/expansion-planner.md, first result docs/expansion-report-2026-12-22.md.

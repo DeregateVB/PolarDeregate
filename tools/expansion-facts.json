@@ -1,0 +1,46 @@
+{
+  "note": "Figures the game's lists do not carry. Every entry says where it comes from. A type that is not listed here is reported as 'building price and time unknown', never guessed.",
+  "build": {
+    "quarry": { "costEur": 20000, "hours": 8, "source": "docs/economy.md, read in the build preview" },
+    "farm": { "costEur": 17500, "hours": 8, "source": "docs/economy.md, read in the build preview" },
+    "forestry": { "costEur": 20000, "hours": 8, "source": "docs/economy.md, read in the build preview" },
+    "mill": { "costEur": 22500, "hours": 10, "source": "docs/economy.md, read in the build preview" },
+    "sawmill": { "costEur": 25000, "hours": 10, "source": "docs/economy.md, read in the build preview" },
+    "concrete_plant": { "costEur": 25000, "hours": 12, "source": "docs/economy.md, read in the build preview" },
+    "dairy": { "costEur": 27500, "hours": 12, "source": "docs/economy.md, hours inferred" },
+    "cement_works": { "costEur": 27500, "hours": 12, "source": "docs/economy.md, read in the build preview" },
+    "Depot": { "costEur": 6000, "hours": 12, "source": "estimate: land only; our depots paid 2,538 to 15,000" },
+    "Bus depot": { "costEur": 8200, "hours": 6, "source": "estimate: land only; our bus depots paid 6,193 to 10,550" }
+  },
+  "spacingKm": 5.67,
+  "spacingSource": "docs/locations.md: two quarries 2.21 km apart were refused, 5.67 km accepted; the exact limit is unknown",
+  "vehicles": [
+    { "model": "stoltra_kiesel", "name": "Kiesel", "kind": "tipper", "class": "rigid", "size": 10, "price": 12000, "perKm": 0.65, "upkeepEur": 40, "trailer": null },
+    { "model": "norrig_zugpferd", "name": "Zugpferd with tipper trailer", "kind": "tipper", "class": "semi", "size": 27, "price": 15000, "perKm": 0.85, "upkeepEur": 57, "trailer": { "model": "norrig_kippauflieger", "body": "tipper", "cap": 27 } },
+    { "model": "stoltra_cityliner", "name": "Cityliner", "kind": "box", "class": "box_truck", "size": 15, "price": 7500, "perKm": 0.45, "upkeepEur": 25, "trailer": null },
+    { "model": "grubner_schwerzug", "name": "Schwerzug with low-loader", "kind": "heavy", "class": "semi", "size": 35, "price": 21000, "perKm": 1.0, "upkeepEur": 80, "trailer": { "model": "grubner_tieflader", "body": "low_loader", "cap": 35 } }
+  ],
+  "depotLevels": {
+    "freight": [
+      { "level": 1, "slots": 6, "parks": ["van"], "costEur": 0, "minutes": 720, "upkeepEur": 50, "source": "slots and classes read on Depot 8, time from docs/economy.md" },
+      { "level": 2, "slots": 8, "parks": ["van", "box_truck"], "costEur": 7500, "minutes": 360, "upkeepEur": 80, "source": "read on Depot 8 except upkeep (estimate)" }
+    ],
+    "passenger": [
+      { "level": 1, "slots": 5, "parks": ["minibus"], "costEur": 0, "minutes": 360, "upkeepEur": 50, "source": "docs/economy.md, upkeep estimated" },
+      { "level": 2, "slots": 7, "parks": ["minibus", "solo_bus"], "costEur": 6000, "minutes": 360, "upkeepEur": 70, "source": "docs/economy.md" }
+    ]
+  },
+  "buyerReadings": [
+    { "route": 59, "place": "Mettmann", "good": "concrete", "perHour": 36, "at": "2026-12-22T07:05:00Z" },
+    { "route": 64, "place": "Erkrath", "good": "flour", "perHour": 30, "at": "2026-12-22T07:26:00Z" },
+    { "route": 71, "place": "Erkrath", "good": "flour", "perHour": 30, "at": "2026-12-22T07:24:00Z" },
+    { "route": 72, "place": "Hilden", "good": "flour", "perHour": 30, "at": "2026-12-22T07:26:00Z" },
+    { "route": 142, "place": "Dortmund", "good": "flour", "perHour": 30, "at": "2026-12-22T07:27:00Z" }
+  ],
+  "buyerReadingsSource": "sell stops opened by the script on Dec 22; used only while the route still has one sell stop at this place, and for 3 days",
+  "notJudged": [
+    { "what": "Bus stops (79 of 230)", "why": "no measured gain per stop; buses, not stops, limit the fares while people wait" },
+    { "what": "Warehouses (1 of 4)", "why": "a warehouse earns only by holding goods for a better price or longer route; no such gain was ever measured" },
+    { "what": "Other regions (licences)", "why": "licence price and demand there were not compared" }
+  ]
+}
