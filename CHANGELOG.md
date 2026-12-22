@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.57.1
+Pre-deployment audit of the growth-first policy: feasibility rests on what the game says, and what is unknown approves nothing.
+- Upgrade effect and upkeep are read from the game (level 3 adds 16.7 %, not 20 %; upkeep EUR 50-140 a day, not 70), as are yields and input savings.
+- A buyer takes what its sell stop says an hour (e.g. +30 pallets), shared between all who sell there. Not read yet = unknown = not bought; at most 2 are read per pass.
+- An unknown lap time or truck load no longer counts as enough transport; the trucks that feed a factory, every input, and the way out of the next factory count too.
+- Free skill points come before a paid level. The skill pass finds the plan of farms, mills and concrete plants again (it looked them up as 'other' and left the points).
+- All purchases compete by return per euro; one that is payable within the hour is not pushed back by a smaller one. At most idle limit + 1 trucks a pass; no depot level while slots are empty.
+- A loan needs a profit figure under a day old, and a rig never borrows more than it costs.
+
 ## 0.57.0
 Growth first (user, Dec 22): productive investment comes before voluntary repayment.
 - The 30, 44 and 60 day payback limits are gone. An investment is made when it can be used (at least half of the added output or capacity has somewhere to go) and covers its own upkeep and running costs.

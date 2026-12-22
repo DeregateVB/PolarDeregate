@@ -1,5 +1,13 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## STATE Dec 22 ~14:45 (v0.57.1 on main, NOT deployed; Director NOT running)
+- PC restarted 14:18: no history server, the in-app tab has no script, no switches and an empty browser storage. Last history save 08:30:31 (rev 922). Restore the history before any start (idle count, purchases, Farm 4 record).
+- v0.57.1 = audit corrections of growth first (docs/growth-policy.md). On live data it buys no building upgrade: Mills 3/4/5 have free skill points first; after them the buyer (+30 pallets an hour) is the limit, so a second flour buyer per mill comes before a mill level.
+- Buyers read by hand Dec 22 14:35: flour +30/h (routes 64, 71, 72, 142), timber +60 t/h (66), concrete +36 t/h (59).
+- Depot 8 ready: level 1, 0 of 6 slots used.
+- 429: 0 of 1,671 API answers in 13 min without the Director; the page alone makes about 138 API calls a minute (56 % lessons/tutorial); one route editor opening adds about 8-15 in 2 s. Which endpoints are refused with the Director on: measure from outside with a page listener at the next run.
+- Open: route record Farm 4 (game refused the save, #113/#172 were busy).
+
 ## STATE Dec 22 ~09:00 (v0.57.0 growth-first on main, NOT deployed; docs/growth-policy.md)
 - Live: v0.56.1, Director running in the in-app browser since 07:41, started from the restored backup.
 - v0.56.2: an unknown, stale or unread idle-truck count never buys (live: 6 Cityliners bought with 33 free after a browser wipe). v0.56.3: no night route for a last-period contract that cannot be delivered in time (Maple Ranch). Both await review before deploy.

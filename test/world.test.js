@@ -55,8 +55,9 @@ test('world depots: the existing fleet parser still reads the same answer', () =
 test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
   const w = PARSE.world('buildings', api('production-buildings')), [cement, plant] = w.buildings;
   assert.deepStrictEqual([cement.key, cement.state, cement.stall, cement.level], ['cement_works 1', 'stalled', { reason: 'missing_inputs', good: 'limestone' }, 1]);
-  assert.deepStrictEqual(cement.next, { level: 2, costEur: 140000, minutes: 2160, slots: null });
+  assert.deepStrictEqual(cement.next, { level: 2, costEur: 140000, minutes: 2160, slots: null, batch: 1.2, upkeepEur: 230 });
   assert.deepStrictEqual(cement.recipe, { id: 'cement', inputs: [{ good: 'limestone', units: 10 }], outputs: [{ good: 'cement', units: 8 }], cycleSec: 1500 });
+  assert.deepStrictEqual([cement.terms.batch, cement.terms.sec, plant.terms], [1, 1500, null]);   // v0.57.1
   assert.deepStrictEqual(cement.stock, [{ good: 'cement', side: 'output', amount: 92, reserved: 0, capacity: 160 }]);
   assert.deepStrictEqual([plant.key, plant.state, plant.level], ['concrete_plant 4', 'building', 0]);
   assert.deepStrictEqual(plant.construction, { toLevel: 1, dueAt: Date.parse('2026-12-19T22:18:20.167Z'), costEur: 27757.5, finishing: false });
@@ -463,9 +464,9 @@ test('allowedCapital: the two upgrade buttons only, the price near the plan', ()
 });
 
 const d = (mode, number, slots, used, level, cost, more) => ({ mode, number, slots, used, next: level ? { level, costEur: cost, slots: more } : null, construction: null });
-test('capitalPlan: depot levels before vehicles', () => {
+test('capitalPlan: free slots first, then the depot level', () => {
   const p = PLAN.capitalPlan({ cash: 200000, depots: [d('freight', 7, 9, 7, 4, 24000, 12), d('passenger', 3, 9, 9, 4, 24000, 12)], waiting: 1000, idle: 0 });
-  assert.deepStrictEqual(p.actions.map(a => [a.kind, a.depot]), [['upgrade', 'Depot 7'], ['vehicle', 'Depot 7'], ['vehicle', 'Depot 7']]);
+  assert.deepStrictEqual(p.actions.map(a => [a.kind, a.depot]), [['vehicle', 'Depot 7'], ['vehicle', 'Depot 7'], ['upgrade', 'Depot 7']]);
 });
 test('capitalPlan: the floor, the day cap, idle trucks and empty stops hold it back', () => {
   const depots = [d('freight', 7, 9, 7, 4, 24000, 12), d('passenger', 3, 9, 8, null)];

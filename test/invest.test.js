@@ -2,11 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-const b = (key, inputs, outputs, extra = {}) => ({ key, type: key.split(' ')[0], stock: [], next: { level: 2, costEur: 100000 }, recipe: { cycleSec: 3600, inputs, outputs }, ...extra });
+const known = x => ({ ...x, upkeepEur: 110, next: { ...x.next, batch: 1.2, upkeepEur: 180 }, terms: { batch: 1, sec: x.recipe.cycleSec, inputs: x.recipe.inputs, outputs: x.recipe.outputs, learned: [] } });
+const b = (key, inputs, outputs, extra = {}) => ({ ...known({ key, type: key.split(' ')[0], level: 1, stock: [], next: { level: 2, costEur: 100000 }, recipe: { cycleSec: 3600, inputs, outputs } }), ...extra });
+const buyers = { Haan: { at: Date.now(), goods: { timber: { perHour: 100 } } }, Town: { at: Date.now(), goods: { flour: { perHour: 100 } } } };
 const forest = b('forestry 2', [], [{ good: 'logs', units: 48 }]), saw = b('sawmill 2', [{ good: 'logs', units: 60 }], [{ good: 'timber', units: 48 }]);
 const farm = b('farm 1', [], [{ good: 'grain', units: 40 }]), mill = b('mill 1', [{ good: 'grain', units: 30 }], [{ good: 'flour', units: 24 }]);
 const stop = (label, actions, takes = [], gives = []) => ({ label, actions, takes, gives });
-const route = (number, stops, vehicles) => ({ number, kind: 'freight', stops, vehicles, goods: [...new Set(stops.flatMap(x => x.takes))] });
+const route = (number, stops, vehicles) => ({ number, kind: 'freight', lapSec: 1500, stops, vehicles, goods: [...new Set(stops.flatMap(x => x.takes))] });
 const routes = [route(1, [stop('forestry 2', ['collect'], ['logs']), stop('sawmill 2', ['supply', 'collect'], ['timber'], ['logs']), stop('Haan', ['sell'], [], ['timber'])], [1, 2, 3]),
   route(2, [stop('farm 1', ['collect'], ['grain']), stop('mill 1', ['supply'], [], ['grain'])], [4]), route(3, [stop('mill 1', ['collect'], ['flour']), stop('Town', ['sell'], [], ['flour'])], [5])];
 const truck = (num, body) => ({ num, model: num <= 3 ? 'grubner_schwerzug' : num === 5 ? 'stoltra_cityliner' : 'norrig_zugpferd', tractor: num !== 5, trailer: body ? { body, cap: 35 } : null });
@@ -14,7 +16,7 @@ const vehicles = [truck(1, 'low_loader'), truck(2, 'low_loader'), truck(3, 'low_
 const prices = { Timber: 26, Flour: 25, Logs: 11 };
 
 test('an upgrade is worth what the chain can really take, nothing if it has nowhere to go', () => {
-  const g = PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes, vehicles, prices });
+  const g = PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes, vehicles, prices, buyers });
   assert.ok(g['forestry 2'] > 3500 && g['forestry 2'] < 5000, String(g['forestry 2']));
   assert.ok(g['mill 1'] > 1500 && g['mill 1'] < 3000, String(g['mill 1']));
   assert.strictEqual(g['sawmill 2'], undefined);   // no spare logs
@@ -39,7 +41,7 @@ test('unused output is reported', () => {
 
 test('an upgrade whose extra output no truck can carry is worth nothing', () => {
   const slow = routes.map(r => ({ ...r, lapSec: 36000 }));
-  assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes: slow, vehicles, prices })['forestry 2'], undefined);
+  assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw, farm, mill], routes: slow, vehicles, prices, buyers })['forestry 2'], undefined);
 });
 
 test('the real rate from its page replaces the base recipe time', () => {

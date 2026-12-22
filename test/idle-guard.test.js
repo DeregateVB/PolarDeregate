@@ -29,7 +29,7 @@ test('a value passed straight to the planner is checked too', () => {
 });
 
 test('a valid zero buys what pays; a valid positive count above the limit buys nothing', () => {
-  assert.strictEqual(trucks(plan(PLAN.idleCount([[NOW - MIN, 0, 0]], NOW))), 6);
+  assert.strictEqual(trucks(plan(PLAN.idleCount([[NOW - MIN, 0, 0]], NOW))), 3);   // v0.57.1: at most idle limit + 1 a pass
   const busy = plan(PLAN.idleCount([[NOW - MIN, 36, 52]], NOW));
   assert.strictEqual(trucks(busy), 0);
   assert.ok(!busy.skipped.some(x => /unknown/.test(x.why)));
