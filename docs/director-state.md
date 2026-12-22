@@ -1,5 +1,9 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## Lead engineer, Dec 22 17:40
+- A lead engineer reviews the reports and writes the tasks. It sees only the reports and the repo. Overview of everything: docs/lead-briefing.md (open decisions in its section 10).
+- Running: concrete trial, docs/trials/concrete-plants-2-3.md. Checks 18:27, 21:26 and Dec 23 17:23, set in this Claude session only: if it ends, do them by hand.
+
 ## STATE Dec 22 17:05: v0.58.2 runs LIVE with ONLY jobs on (replaces the state of 15:30 below)
 - Deployed 17:04:44-17:04:48 with tools/deploy.js between two jobs, from commit 6f8ffbf (tests 547/547 in a fresh clone). Director, recurring, bus, routes off; every spending permission off. forbidden() and allowedBuy() unchanged.
 - The checkout D:/ClaudeCOde is on main again.
@@ -59,7 +63,7 @@
 - Measured pass (Dec 21 11:38-11:45 UTC, cold memo): total 450 s = buildings 65 s + routes 5 s + planning 375 s + trucks 4 s; dispatch turns 216 s inside planning, so about 159 s of non-dispatch planning for 12 re-evaluated buildings. Open: first pass with the persisted memo (reuse count, duration).
 - Bought/built today with the user's order: Depot 7 two Zugpferd + box trailer rigs (dispatched), Concrete plant 3 level 2 (EUR 125k), about 90 skill points. Left: Cement works 1 and Mills 3/4/5 upgrades, replacing weak Cityliners (#150, #151, #119, #146), skill points on Depot 2, Bus depot 3, HQ.
 
-## RESUME HERE (Dec 21, release-readiness before the user travels; no Claude Code from Dec 23 20:00 for about 1.5 weeks)
+## Release readiness, Dec 21 (old state)
 - Operating guide for the user without Claude: docs/operating-guide.md. Safe deploy: tools/deploy.js via the history server (/deploy).
 - Live: v0.54.2 from the last pushed commit on main (see git log); Director runs in the Claude in-app browser, which does NOT restart by itself after a PC restart: the user should run it in their own browser with Tampermonkey (guide section A).
 - Safeguards added Dec 21: backup now mirrors switched, seenPrices, rigsBought, svcSkip, repaired, reservedOk; damaged backup entries are ignored; an empty browser without backup runs only jobs for 10 min; planner work waiting 2 min makes the jobs idle until the request budget has room; journal lines Routes: memo, planner waits.

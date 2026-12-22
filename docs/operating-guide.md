@@ -6,14 +6,14 @@ What this is: a script (`polarlogix-dispatch-advisor.user.js`, version in the pa
 **Run it in ONE browser only.** Two copies accept and send everything twice. Before you start it anywhere new, make sure the old place is stopped (see "Stopping").
 
 ## Two ways it can run
-- **A. Your own Chrome/Edge with Tampermonkey (use this while travelling).** Setup is in `README.md` ("Install"). It starts by itself whenever the game page is open. No Claude needed.
-- **B. The Claude desktop app's built-in browser (how it ran so far).** It needs Claude to load it. **If the PC restarts or the app closes, it does NOT come back by itself.** Do not rely on it while you cannot use Claude Code.
+- **A. Your own Chrome/Edge with Tampermonkey.** Setup is in `README.md` ("Install"). It starts by itself whenever the game page is open. No Claude needed.
+- **B. The Claude desktop app's built-in browser (how it ran so far).** It needs Claude to load it. **If the PC restarts or the app closes, it does NOT come back by itself.**
 
-## Setup on the laptop (A), once
+## Setup (A), once
 1. Install Tampermonkey, allow user scripts (README step 2), create a script, paste the whole file `polarlogix-dispatch-advisor.user.js` from this repository (`main`), save.
 2. Log in at https://polarlogix.de, open the map. The panel appears top-left; the title shows the version.
 3. In the panel press **director** (it turns on jobs, recurring, bus and routes together). The button stays on after reloads and restarts of that browser.
-4. Exclude polarlogix.de from tab sleeping (Chrome: Settings, Performance, "Always keep these sites active") and keep the laptop awake with the tab open (power settings: never sleep on mains). A sleeping laptop = nothing runs, which is safe.
+4. Exclude polarlogix.de from tab sleeping (Chrome: Settings, Performance, "Always keep these sites active") and keep the PC awake with the tab open (power settings: never sleep on mains). A sleeping PC = nothing runs, which is safe.
 
 ## History server (optional but recommended)
 It keeps a copy of the Director's memory on the PC, so a cleared browser does not lose it (cooldowns, prices, history).
