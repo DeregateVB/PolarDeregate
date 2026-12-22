@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.76.0
+The request limits are the measured ones: the game takes about 230 a minute, not 300-340. Every page change of the script waits until the last minute has room, and reading on through the offers pauses earlier still and for 20 s after a refusal. Sending jobs never waits.
+
 ## 0.75.1
 An offer that cannot be opened is left alone for a minute.
 

@@ -383,7 +383,7 @@ test('calm(): returns at once when quiet, holds back during a burst, stops at th
     let clock = 100000; const logs = [];
     const ctx = vm.createContext({ Date: { now: () => clock }, sleep: async ms => { clock += Math.max(ms, step); }, log: m => logs.push(m), PARSE, hits429: hits,
       ROUTING: { calmMin: 5, calmWindowMs: 5000, calmQuietMs: 2000, calmMaxMs: 8000 },
-      GATE: { burst: CALM, nav: { windowMs: 60000, max: 30, maxMs: 8000 }, maxTotalMs: 8000 }, navs: [], gateTotal: { ms: 0, waits: 0, burst: 0, budget: 0 } });   // v0.35.1: calm() is a wrapper around gate()
+      GATE: { burst: CALM, nav: { windowMs: 60000, max: 30, maxMs: 8000 }, maxTotalMs: 8000 }, navs: [], reqs: [], budgetWait: () => 0, gateTotal: { ms: 0, waits: 0, burst: 0, budget: 0 } });   // v0.35.1: calm() is a wrapper around gate()
     const ms = await vm.runInContext(cut('async function gate(what) {') + '\n' + cut('async function calm() {') + '\ncalm()', ctx);
     return { ms, logs };
   };

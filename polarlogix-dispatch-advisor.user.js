@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.75.1
+// @version      0.76.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.75.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.76.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.75.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.76.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,14 +1719,15 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  const BUDGET = { windowMs: 60000, job: Infinity, run: 340, plan: 300, quietMs: 20000, maxWaitMs: 90000 };
+  // v0.76.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 200, read: 170, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
     const recent = (reqs || []).filter(t => now - t >= 0 && now - t < o.windowMs);
     const over = recent.length - o[cls];
     const full = over >= 0 ? recent[over] + o.windowMs - now : 0;
     const last = (hits || []).reduce((n, t) => t <= now && t > n ? t : n, 0);
-    const calm = cls === 'plan' && last ? last + o.quietMs - now : 0;
+    const calm = (cls === 'plan' || cls === 'read') && last ? last + o.quietMs - now : 0;
     return Math.max(0, full, calm);
   }
   // routes the game's own sent list knows but the screen does not show (the script's own deletions left out): the screen is behind
@@ -4331,6 +4332,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     const t0 = Date.now();
     let why = '';
     for (let w = PARSE.gateWait(hits429, navs, Date.now(), GATE); w.ms > 0 && Date.now() - t0 < (w.why === 'flood' ? GATE.flood.maxMs : GATE.maxTotalMs); w = PARSE.gateWait(hits429, navs, Date.now(), GATE)) { why = why || w.why; await sleep(Math.min(w.ms, 500)); }
+    for (let w; (w = budgetWait(reqs, hits429, Date.now(), 'step')) > 0 && Date.now() - t0 < 45000;) { why = why || 'budget'; await sleep(Math.min(w, 500)); }
     navs.push(Date.now()); navs.splice(0, navs.length - 200);
     const ms = Date.now() - t0;
     if (ms > 0) { gateTotal.ms += ms; gateTotal.waits++; if (why) gateTotal[why === 'flood' ? 'burst' : why]++; }
@@ -7400,7 +7402,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
         try { sent = await step(); errors = 0; passError = ''; alarmed = alarmed && !runDay; }
         catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; passError = e.message; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
         busy = false;
-        nextLook = sent || pressed || (readOn && runDay) ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
+        nextLook = sent || pressed ? 0 : readOn && runDay ? Date.now() + Math.min(20000, budgetWait(reqs, hits429, Date.now(), 'read')) : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
       }
       await nap(1000);
