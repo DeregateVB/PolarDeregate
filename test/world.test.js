@@ -705,3 +705,12 @@ test('a bus check that made way for the engine goes on with the next line and st
   const { PLAN } = require('../polarlogix-dispatch-advisor.user.js'), l = [7, 8, 11].map(number => ({ number })), n = d => PLAN.linesLeft(l, d).map(x => x.number);
   assert.deepStrictEqual([n(0), n(7), n(8), n(11)], [[7, 8, 11], [8, 11], [11], [7, 8, 11]]);
 });
+
+test('the answer to a saved route takes the place of the old one in the list; other answers change nothing', () => {
+  const { PARSE, PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  const j = { id: 'x', number: 64, name: 'Goods Mill 4', kind: 'freight', mode: 'loop', depotNumber: 1, lapSeconds: 1452, vehicles: [{ id: 'v', number: 8 }], stops: [{ seq: 1, productionType: 'mill', productionNumber: 4, position: [6.9, 51.2], actions: [{ kind: 'collect', goodsServed: [{ id: 'flour' }] }] }, { seq: 2, site: { name: 'Netto', siteType: { id: 'retail' }, nearestPlace: 'Erkrath' }, position: [6.8, 51.2], actions: [{ kind: 'sell', goodsServed: [{ id: 'flour' }] }] }] };
+  const x = PARSE.routeSaved(j); assert.strictEqual(x.stops[1].site, 'Netto'); assert.deepStrictEqual(x.vehicles, [8]);
+  const w = { at: 5, loads: [5], data: { routes: [{ number: 63 }, { number: 64, stops: [] }] } }, n = PLAN.routeInto(w, x, 9); assert.deepStrictEqual([n.at, n.data.routes.map(r => r.number), n.data.routes[1].stops.length, w.data.routes[1].stops.length], [9, [63, 64], 2, 0]);
+  assert.deepStrictEqual(PLAN.routeInto(w, { number: 70 }, 9).data.routes.map(r => r.number), [63, 64, 70]);
+  for (const no of [null, {}, { ok: true }, { number: 3 }, { error: 'x', stops: [] }]) assert.strictEqual(PARSE.routeSaved(no), null);
+});

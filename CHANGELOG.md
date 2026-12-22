@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.79.1
+A saved route is confirmed by the game's own answer to the save, which holds the whole route. Before, the script opened a depot and a vehicle page and hoped the list would be sent again; two of four changes stayed unconfirmed that way. The buyer is now part of the check.
+
 ## 0.79.0
 A step that replaces a truck no longer waits for that one to come home when one of the same kind stands free in the same depot (the milk package waited for #157 while #156 stood beside it, and the cash went to weaker steps). A failure of an older version no longer blocks a step.
 
