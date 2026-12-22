@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.2
+A bus pass ends after the line it is at when the bus button is switched off. An update had to wait up to three minutes for it, with every button off.
+
 ## 0.78.1
 Map tiles, program files and the history server no longer count against the game's request limit. With them a bus check took about 45 s a line instead of 4 s and held up everything after it.
 

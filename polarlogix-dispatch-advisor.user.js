@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.78.1
+// @version      0.78.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.78.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.78.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.78.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.78.2: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,7 +1719,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.78.1: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  // v0.78.2: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 215, read: 170, quietMs: 20000, maxWaitMs: 90000 };
@@ -5022,11 +5022,12 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
         }
         done.push((dry ? 'would create' : 'created') + ' line ' + BUS.name + ' both ways, interval by its buses and lap time');
       }
-      const results = [];
-      for (const line of todo.keep) { if (!dry) await breathe(toRoutes); log('Bus: checking line ' + line.number), results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done, held)); }
+      const results = [], wasOn = runBus;
+      // switched off meanwhile (an update waits for the pass to end): the line under way is finished, the next one is not begun
+      for (const line of todo.keep) { if (wasOn && !runBus) break; if (!dry) await breathe(toRoutes); log('Bus: checking line ' + line.number), results.push(await tuneLine(line, todo.keep.length === 1, trials, dry, done, held)); }
       if (!dry) save('bus', { trials });
       const rates = results.map(r => r.rate);
-      const net = !results.length || rates.includes(null) ? null : rates.reduce((a, r) => a + r, 0) * BUS.dayHours - upkeepPerDay(b);
+      const net = !results.length || results.length < todo.keep.length || rates.includes(null) ? null : rates.reduce((a, r) => a + r, 0) * BUS.dayHours - upkeepPerDay(b);
       busNote = results.map(r => r.note).join(' | ') + (net === null ? '' : ' · ' + (net >= 0 ? '+' : '-') + 'EUR ' + Math.abs(net).toFixed(0) + '/day after upkeep');
       if (!results.length) busNote = todo.create ? done[done.length - 1] : 'A line needs two bus stops';
       return done;
