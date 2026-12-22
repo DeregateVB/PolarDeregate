@@ -43,7 +43,14 @@
     { "route": 65, "place": "Hilden", "good": "logs", "perHour": 0, "at": "2026-12-22T15:47:00Z" },
     { "route": 66, "place": "Haan", "good": "timber", "perHour": 60, "at": "2026-12-22T15:47:00Z", "price": 23.8 },
     { "route": 66, "place": "Haan", "good": "logs", "perHour": 0, "at": "2026-12-22T15:47:00Z" },
-    { "route": 70, "place": "Wülfrath", "good": "cement", "perHour": 24, "at": "2026-12-22T15:47:00Z", "price": 39.06 }
+    { "route": 70, "place": "Wülfrath", "good": "cement", "perHour": 24, "at": "2026-12-22T15:47:00Z", "price": 39.06 },
+    { "route": 67, "place": "Wuppertal", "good": "gravel", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 11.35 },
+    { "route": 67, "place": "Wuppertal", "good": "sand", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 9.77 },
+    { "route": 67, "place": "Wuppertal", "good": "limestone", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 4.67 },
+    { "route": 67, "place": "Wuppertal", "good": "concrete", "perHour": 36, "at": "2026-12-22T16:09:00Z", "price": 29.97 },
+    { "route": 68, "place": "Nievenheim", "good": "gravel", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 13.13 },
+    { "route": 68, "place": "Nievenheim", "good": "sand", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 9.34 },
+    { "route": 68, "place": "Nievenheim", "good": "limestone", "perHour": 40, "at": "2026-12-22T16:09:00Z", "price": 5.83 }
   ],
   "siteReadings": [
     { "from": "Cement works 1", "name": "Construction site near Velbert", "km": 5.1, "good": "cement", "price": 38.5, "perHour": 24, "at": "2026-12-22T15:47:00Z" }
