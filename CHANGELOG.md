@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.64.0
+Relocation is part of the same ranking (P4): a building that can still be moved is tried in the middle of what it trades with and beside each of them, with the new driving time of its routes. The plan takes its routes away, waits for the trucks, moves, and sets the routes up again; if the move fails, the old routes come back. Not seen live yet: the first building can be moved on Dec 23 05:54.
+
 ## 0.63.1
 Trucks for free depot places are bought one by one, each counted lower than the one before (Depot 8 would have waited for EUR 60,000 at once); a used-up request budget is a wait, not a failure; a measurement that fails says so, and one statistics page the game cannot give no longer stops the others (its production page answered with a server error). One more truck of a kind that stands idle half of the time counts half.
 

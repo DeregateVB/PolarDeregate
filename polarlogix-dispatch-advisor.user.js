@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.63.1
+// @version      0.64.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.63.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.64.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.63.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.64.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3107,7 +3107,7 @@
   const FACTS = { anyBuild: { costEur: 27500, hours: 12 }, spacingKm: 5.05, vehicles: [{"model":"stoltra_kiesel","name":"Kiesel","kind":"tipper","class":"rigid","size":10,"price":12000,"perKm":0.65,"upkeepEur":40,"trailer":null},{"model":"norrig_zugpferd","name":"Zugpferd with tipper trailer","kind":"tipper","class":"semi","size":27,"price":15000,"perKm":0.85,"upkeepEur":57,"trailer":{"model":"norrig_kippauflieger","body":"tipper","cap":27},"tractorPrice":9000,"trailerPrice":6000},{"model":"stoltra_cityliner","name":"Cityliner","kind":"box","class":"box_truck","size":15,"price":7500,"perKm":0.45,"upkeepEur":25,"trailer":null},{"model":"grubner_schwerzug","name":"Schwerzug with low-loader","kind":"heavy","class":"semi","size":35,"price":21000,"perKm":1,"upkeepEur":80,"trailer":{"model":"grubner_tieflader","body":"low_loader","cap":35},"tractorPrice":12000,"trailerPrice":9000}] };
   function engineModel(PLAN) {
 const freightKind = m => m.replace(/^\w+?_/, ''), kindName = v => v ? freightKind(v.model) + (v.trailer ? '+' + v.trailer.body : '') : '';
-const OPT = { rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, kindEdge: 1.25, anew: 2000, hoursStale: 24, busyShare: 0.95 };
+const OPT = { rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, kindEdge: 1.25, moveEur: 3000, moveKm: 2, moveLeadH: 1, anew: 2000, hoursStale: 24, busyShare: 0.95 };
 const ok = Number.isFinite, sum = (l, f) => l.reduce((n, x) => n + f(x), 0), by = f => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0), uniq = l => [...new Set(l)].sort();
 const km = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111, isLoop = r => r.kind !== 'passenger' && r.mode === 'loop' && !r.paused && r.goods.length > 0;
 const label = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
@@ -3295,6 +3295,13 @@ function changes(cfg, sim, ctx, focus) {
     for (const t of ctx.pool(cfg, r.goods, used, r.depot)) add('route ' + r.id + ': add ' + t.how, { kind: 'truck', cost: t.cost, day: t.day, trucks: t.trucks || cfg.trucks, ...withRoute(cfg, r.id, q => ({ ...q, vehicles: q.vehicles.concat(t.num).sort((a, b) => a - b) })) });
     if (r.vehicles.length > 1 && !cfg.steps.some(s => s.what.startsWith('route ' + r.id + ': add '))) { const n = r.vehicles[r.vehicles.length - 1]; if (n > 0) add('route ' + r.id + ': take #' + n + ' off', { kind: 'truck', ...withRoute(cfg, r.id, q => ({ ...q, vehicles: q.vehicles.filter(v => v !== n) })) }); }
   }
+  // 5b. a building that can still be moved: to the middle of what it trades with, or beside one of them. Its routes drive the new way, the land price differs a little
+  for (const b of cfg.buildings) if (hit(b.key) && !b.planned && !b.construction && b.pos && b.movableUntil > ctx.now + OPT.moveLeadH * 36e5 && !cfg.steps.some(s => s.what.startsWith('move ' + label(b.key) + ' '))) {
+    const mates = uniq(cfg.routes.filter(r => r.stops.some(s => s.at === b.key)).flatMap(r => r.stops.filter(s => s.at !== b.key).map(s => JSON.stringify(s.pos)))).map(s => JSON.parse(s)); if (!mates.length) continue;
+    const mid = [0, 1].map(i => sum(mates, q => q[i]) / mates.length), way = p => sum(mates, q => km(p, q)), now = way(b.pos), type = ctx.types.find(t => t.type === b.type) || { type: b.type };
+    for (const target of [mid].concat(mates.slice(0, 4))) { const spot = siteFor(type, { buildings: cfg.buildings.filter(q => q !== b) }, target, { spacingKm: ctx.spacingKm }); if (!spot || now - way(spot.pos) < OPT.moveKm || out.some(c => { const s = c.steps[c.steps.length - 1]; return s.kind === 'move ' + b.key && km(c.buildings.find(q => q.key === b.key).pos, spot.pos) < 0.5; })) continue;
+      add('move ' + label(b.key) + ' ' + km(b.pos, spot.pos).toFixed(1) + ' km, nearer to what it trades with', { kind: 'move ' + b.key, cost: OPT.moveEur, buildings: cfg.buildings.map(q => q === b ? { ...b, pos: spot.pos } : q), routes: cfg.routes.map(q => { if (!q.stops.some(s => s.at === b.key)) return q; const st = q.stops.map(s => s.at === b.key ? { ...s, pos: spot.pos } : s); return { ...q, stops: st, lapSec: lapAfter(q, st, null, ctx) }; }) }); }
+  }
   // 6. a new building, where the game still allows one, next to a maker of its input
   if (!focus) for (const t of ctx.types) {
     const count = cfg.buildings.filter(b => b.type === t.type).length, all = ctx.countOf(t.type), f = ctx.build[t.type] || ctx.anyBuild; if (!f || !ok(t.max) || Math.max(all, count) >= t.max || cfg.steps.slice(cfg.mark || 0).some(s => s.kind === 'new ' + t.type)) continue;
@@ -3449,7 +3456,7 @@ function contextOf(src) {
   // what the buyers read so far take of a good: used for a buyer that was not read, and named as an assumption
   const usual = {}; for (const q of Object.values(src.buyers || {})) for (const [g, x] of Object.entries(q.goods)) if (x.perHour > 0) usual[g] = Math.min(usual[g] || Infinity, x.perHour);
   const ages = Object.entries(src.ages || {}).filter(([, h]) => !(ok(h) && h <= OPT.hoursStale)).map(([k, h]) => k + (ok(h) ? ' are ' + Math.round(h) + ' h old' : ': age unknown'));
-  return { find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
+  return { now: src.now, find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
 }
 function lapModel({ routes, buildings, vehicles }) {
   const byNum = new Map(vehicles.map(v => [v.num, v])), rows = [];
@@ -3475,16 +3482,22 @@ function siteFor(type, w, target, facts) {
 // ---------------------------------------------------------------- E. from a package to operations, and what starts now
 // the difference between two companies as plain operations; one executor per kind carries them out
 function opsOf(a, b, ctx) {
-  const A = new Map(a.buildings.map(x => [x.key, x])), R = new Map(a.routes.map(x => [x.id, x])), out = [], steps = b.steps.slice(a.steps.length);
+  const A = new Map(a.buildings.map(x => [x.key, x])), R = new Map(a.routes.map(x => [x.id, x])), out = [], steps = b.steps.slice(a.steps.length), moved = new Set();
   for (const s of steps) if (s.learn) out.push({ op: 'skill', key: s.learn.key, steps: s.learn.steps });
   for (const x of b.buildings) {
     const o = A.get(x.key); if (o === x) continue;
     if (!o) { out.push({ op: 'build', key: x.key, type: x.type, pos: x.pos, recipe: x.recipe.id, cost: (ctx.build[x.type] || ctx.anyBuild || {}).costEur || 0 }); if (x.level > 1) out.push({ op: 'upgrade', key: x.key, level: x.level, cost: null }); continue; }
     if (x.level !== o.level) out.push({ op: 'upgrade', key: x.key, level: x.level, cost: o.next ? o.next.costEur : null });
+    if (x.pos && String(x.pos) !== String(o.pos)) moved.add(x.key);
     if (x.recipe.id !== o.recipe.id) out.push({ op: 'recipe', key: x.key, from: o.recipe.id, to: x.recipe.id });
   }
   const bought = n => { const v = ctx.find(n); return { op: 'truck', name: v.name, model: v.model, trailer: v.trailer ? v.trailer.body : null, depot: v.depot, replaces: v.replaces, cost: v.price, ref: n }; };
+  // the game moves a building only when no route serves it: its routes are taken away, it moves, they are set up again as they shall be
+  const stopsOut = (x, st) => st.map(s => s.sell ? { ...s, prices: Object.fromEntries(x.goods.map(g => [g, ctx.price(s, g)]).filter(([, p]) => p > 0)) } : s), again = new Set(a.routes.filter(r => r.stops.some(s => moved.has(s.at))).map(r => r.id));
+  for (const id of again) { const o = R.get(id); out.push({ op: 'dropRoute', id, depot: o.depot, goods: o.goods, stops: stopsOut(o, o.stops), vehicles: o.vehicles }); }
+  for (const k of moved) out.push({ op: 'move', key: k, from: A.get(k).pos, to: b.buildings.find(x => x.key === k).pos, cost: OPT.moveEur });
   for (const x of b.routes) {
+    if (again.has(x.id)) { for (const n of x.vehicles) if (n < 0) out.push(bought(n)); out.push({ op: 'route', id: null, depot: R.get(x.id).depot, goods: x.goods, lapMin: Math.round((lapOf(x, ctx) || 0) / 60), was: null, stops: stopsOut(x, x.stops), add: x.vehicles, remove: R.get(x.id).vehicles.filter(n => !x.vehicles.includes(n)), changed: true }); continue; }
     const o = R.get(x.id), was = o ? o.vehicles : []; if (o === x || (o && same(o.stops, x.stops) && String(was) === String(x.vehicles))) continue;
     const add = x.vehicles.filter(n => !was.includes(n)); for (const n of add) if (n < 0) out.push(bought(n));
     out.push({ op: 'route', id: o ? x.id : null, depot: o ? o.depot : null, goods: x.goods, lapMin: Math.round((lapOf(x, ctx) || 0) / 60), was: o ? o.stops : null, stops: x.stops.map(s => s.sell ? { ...s, prices: Object.fromEntries(x.goods.map(g => [g, ctx.price(s, g)]).filter(([, p]) => p > 0)) } : s), add, remove: was.filter(n => !x.vehicles.includes(n)), changed: !o || !same(o.stops, x.stops) });
@@ -3494,7 +3507,7 @@ function opsOf(a, b, ctx) {
 // what an operation touches: while one of them is on hold (an experiment is being measured), it waits
 // what identifies a step, whatever words describe it
 const failKey = ops => ops.map(o => o.op + ' ' + (o.key || (o.op === 'route' ? o.id || 'new ' + o.stops.map(s => s.at || s.label).join('>') : o.replaces ? '#' + o.replaces : 'D' + o.depot))).sort().join(' + ');
-const keysOf = ops => uniq(ops.flatMap(o => o.op === 'route' ? [o.id ? 'route ' + o.id : ''].concat(o.stops.map(s => s.at), (o.was || []).map(s => s.at), o.add.concat(o.remove).filter(n => n > 0).map(n => 'truck ' + n)) : o.op === 'truck' ? [o.replaces ? 'truck ' + o.replaces : ''] : [o.key || '']).filter(Boolean));
+const keysOf = ops => uniq(ops.flatMap(o => o.op === 'dropRoute' && o.stops ? ['route ' + o.id].concat(o.stops.map(s => s.at), o.vehicles.map(n => 'truck ' + n)) : o.op === 'route' ? [o.id ? 'route ' + o.id : ''].concat(o.stops.map(s => s.at), (o.was || []).map(s => s.at), o.add.concat(o.remove).filter(n => n > 0).map(n => 'truck ' + n)) : o.op === 'truck' ? [o.replaces ? 'truck ' + o.replaces : ''] : [o.key || '']).filter(Boolean));
 
 // the planner's input from what the page has loaded and what the script remembers. st = { probes, prices, buyers, earnings, usage, trees, bank }
 function engineInput(w, st, now, facts) {
@@ -4950,7 +4963,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
     need(await waitFor(() => !button(), 8000), 'switch not confirmed');
   }
   // ================================================================== the engine, live side (docs/engine-design.md): compute in a worker, act through one executor per kind of operation
-  const ENGINE = engineModel(PLAN), RUN = { everyMin: 15, workers: 4, freshMin: 12, maxMs: 6 * 60000, landMax: 15000, trees: 4, pendMin: 3, pendHours: 14, can: ['build', 'upgrade', 'depot', 'recipe', 'skill', 'route', 'truck'] };
+  const ENGINE = engineModel(PLAN), RUN = { everyMin: 15, workers: 4, freshMin: 12, maxMs: 6 * 60000, landMax: 15000, trees: 4, pendMin: 3, pendHours: 14, can: ['build', 'upgrade', 'depot', 'recipe', 'skill', 'dropRoute', 'move', 'route', 'truck'] };
   let runEngine = load('runningEngine', false), engineNote = '', engineBusy = 0, engineResult = null, engineAt = 0, engineError = 0, workerUrl = null;
   function setEngine(v) { runEngine = v; save('runningEngine', v); nextLook = 0; engineAt = 0; engineError = 0; log('Engine: ' + (v ? 'on' : 'off')); if (v) pressed = true; render(); }
   function engineInputNow() {
@@ -5079,7 +5092,16 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
     if (o.op === 'upgrade' || o.op === 'depot') { const name = o.op === 'depot' ? o.key : placeName(o.key); let said = ''; await pay(o.cost, name, async hook => { said = await upgradeDepot({ depot: name, level: o.level, cost: o.cost, days: '?' }, hook); }); need(/upgrading to level/.test(said), said); if (o.op === 'upgrade') need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && (b.level >= o.level || (b.construction && b.construction.toLevel === o.level)); }, 20000), 'the game data does not show the works at ' + name); log('Engine: ' + name + ' to level ' + o.level + ', EUR ' + o.cost); }
     else if (o.op === 'build') await buildNew(o, pay, p);
     else if (o.op === 'recipe') { await asAbort(() => guarded(opsLog, 'recipe', o.key, o, 0, hook => setRecipe(o.key, o.to, hook))); need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && b.recipe && b.recipe.id === o.to; }, 20000), 'the game data does not show the recipe ' + o.to); (p.undo = p.undo || []).push({ op: 'recipe', key: o.key, from: o.to, to: o.from }); log('Engine: ' + placeName(o.key) + ' makes ' + o.to + ' instead of ' + o.from); }
-    else if (o.op === 'dropRoute') { const q = world.routes.data.routes.find(x => x.number === p.route || x.number === o.id); if (q) { await toRoutes(); if (rowByNumber(q.number)) await asAbort(() => guarded(opsLog, 'route', 'route ' + q.number, { route: q.number, vehicles: 0, vehiclesBefore: q.vehicles.length }, 0, hook => deleteRoute({ number: q.number }, false, 'undo of the engine', hook))); } log('Engine: took back route ' + (q ? q.number : '?')); }
+    else if (o.op === 'dropRoute') {
+      const q = world.routes.data.routes.find(x => x.number === o.id); if (!q) { log('Engine: route ' + o.id + ' is gone already'); return; }
+      if (o.stops) need(q.vehicles.length === o.vehicles.length && q.vehicles.every(n => o.vehicles.includes(n)) && q.stops.length === o.stops.length, 'route ' + o.id + ' is not as planned any more');
+      const at = Date.now(); await toRoutes(); need(rowByNumber(q.number), 'route ' + q.number + ' is not in the list');
+      await asAbort(() => guarded(opsLog, 'route', 'route ' + q.number, { route: q.number, vehicles: 0, vehiclesBefore: q.vehicles.length }, 0, hook => deleteRoute({ number: q.number }, false, o.stops ? 'its building moves' : 'undo of the engine', hook)));
+      // the way back is written down before anything else can fail
+      if (o.stops) { (p.undo = p.undo || []).push({ op: 'route', id: null, depot: o.depot, goods: o.goods, was: null, stops: o.stops, add: o.vehicles, remove: [], changed: true, lapMin: 0 }); p.dropped = (p.dropped || []).concat(o.vehicles); }
+      need(await freshRoutes(at, q.depot) && !world.routes.data.routes.some(x => x.number === q.number), 'the game still lists route ' + q.number); log('Engine: took away route ' + q.number);
+    }
+    else if (o.op === 'move') await moveTo(o, p);
     else if (o.op === 'skill' && (trees[(world.buildings.data.buildings.find(b => b.key === o.key) || {}).id] || { nodes: [] }).nodes.filter(n => o.steps.includes(n.id) && n.rank > 0).length === o.steps.length) return;
     else if (o.op === 'skill') { await asAbort(() => guarded(opsLog, 'skill', o.key, o, 0, hook => learnSteps(o, hook))); log('Engine: ' + placeName(o.key) + ' learned ' + o.steps.join(', ')); }
     else if (o.op === 'route') await routeDo(o, p);
@@ -5099,6 +5121,14 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
     if (on) throw later('#' + n + ' is still on route ' + on.number);
     if (v.onJob || v.inService) throw later('#' + n + ' is ' + (v.inService ? 'in the workshop' : 'still out'));
     return v;
+  }
+  // moves a building once all trucks that served it are home; done = the game's data show it at the new place
+  async function moveTo(o, p) {
+    let out = null; for (const n of p.dropped || []) try { await atHand(n, p); } catch (e) { if (!e.wait) throw e; out = e; } if (out) throw out;
+    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); need(!b.construction, placeName(o.key) + ' is being upgraded, it cannot move now'); need(b.movableUntil > Date.now(), placeName(o.key) + ' cannot be moved any more');
+    const far = kmBetween(b.pos, o.to), m = { best: o.to, km: Math.round(far), mean: s => kmBetween(s, o.to), worth: s => kmBetween(s, o.to) < far * 0.5 }, look = await moveBuilding(b, m, false); need(look === 'ok', look || 'no free spot near the new place'); await toMap();
+    await asAbort(() => guarded(opsLog, 'move', o.key, { building: o.key, from: b.pos, to: m.spot, fee: m.fee }, Math.max(0, m.fee), async hook => { m.hook = hook; const said = await moveBuilding(b, m, true); need(/ moved: /.test(said), said); need(await waitFor(() => { const x = world.buildings.data.buildings.find(q => q.key === o.key); return x && x.pos && kmBetween(x.pos, m.spot) < 0.3; }, 20000), 'the game data do not show the move'); }));
+    log('Engine: moved ' + placeName(o.key) + ' by ' + kmBetween(b.pos, m.spot).toFixed(1) + ' km, EUR ' + m.fee);
   }
   const WORDS = { load: 'Collect', unload: 'Supply', sell: 'Sell' };
   // one stop: its switches, and the choice of goods where the building has more than the route wants

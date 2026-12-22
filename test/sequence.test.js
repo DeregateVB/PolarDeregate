@@ -56,3 +56,7 @@ test('building: a spot is good when the game names its price, also while cash is
   const { PARSE } = require('../polarlogix-dispatch-advisor.user.js'), page = fs.readFileSync(path.join(__dirname, '../fixtures/build-page-short.txt'), 'utf8');
   assert.deepEqual(PARSE.buildOffer(page), { cost: 30987.5, short: 30987.5 - 27453.9 }); assert.equal(PARSE.buildOffer('Checking the spot …'), null); assert.equal(PARSE.buildOffer('Keep at least 5 km between two Cement works'), null);
 });
+test('sequence: moving a building: the old routes come back when the move is refused', async () => {
+  const route = { op: 'route', id: null, stops: [], add: [1], remove: [] }, G = game({ vehicles: [truck(1, 'tipper')], engineDo: async (o, p, x) => { x.step(o.op); if (o.op === 'dropRoute') (p.undo = p.undo || []).push({ ...route, back: true }); if (o.op === 'move') throw new x.Abort('refused'); } });
+  await assert.rejects(G.g.carry(plan([{ op: 'dropRoute', id: 5, stops: [], vehicles: [1] }, { op: 'move', key: 'mill 1' }, route])), /refused/); const p = G.g.pending(); assert.equal(p.length, 1); assert.equal(p[0].ops[0].back, true); assert.equal(await G.g.carry(p[0]), true); assert.deepEqual(G.did, ['dropRoute', 'move', 'route']);
+});
