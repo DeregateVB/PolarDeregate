@@ -8,15 +8,18 @@ function inputOf(cap, hist, trees, facts) {
   const now = cap.at, h = k => hist && hist[k] !== undefined ? parse(hist[k]) : null, bank = cap['/api/bank'] || {}, company = cap['/api/company'] || {};
   const world = P.readWorld({ buildings: cap['/api/production-buildings'], depots: cap.depots, routes: cap.routes, stops: cap['/api/stops'], company, trees });
   cap.depots.depots.forEach((d, i) => { world.depots[i].landEur = d.landPriceCents / 100; });
-  const buyers = {}, sites = {}, used = new Set();
+  const buyers = {}, sitePrices = {}, sites = {}, used = new Set();
   for (const r of world.routes) for (const s of r.stops) if (s.actions.includes('sell')) used.add(s.site || s.label);
   for (const x of facts.buyerReadings || []) {
     const r = world.routes.find(q => q.number === x.route), sells = r ? r.stops.filter(s => s.actions.includes('sell')) : [], raw = r && cap.routes.routes.find(q => q.number === x.route).stops.find(s => s.site);
-    if (sells.length === 1 && raw.site.nearestPlace === x.place) { const k = PLAN.sellKey(sells[0]); buyers[k] = { at: Date.parse(x.at), goods: { ...((buyers[k] || {}).goods), [x.good]: { perHour: x.perHour } } }; }
+    if (sells.length === 1 && raw.site.nearestPlace === x.place) { const k = PLAN.sellKey(sells[0]); buyers[k] = { at: Date.parse(x.at), goods: { ...((buyers[k] || {}).goods), [x.good]: { perHour: x.perHour } } }; if (x.price > 0) sitePrices[k] = { ...sitePrices[k], [x.good]: x.price }; }
   }
-  for (const [from, p] of Object.entries(h('probes') || {})) for (const s of p.list) for (const [g, price] of Object.entries(s.prices)) { const id = g.toLowerCase().replace(/ /g, '_'); (sites[id] = sites[id] || []).push({ label: s.name + ' (' + s.km + ' km from ' + from + ')', km: s.km, price, at: p.at, inUse: used.has(s.name) || undefined }); }
+  for (const [from, p] of Object.entries(h('probes') || {})) for (const s of p.list) for (const [g, price] of Object.entries(s.prices)) { const id = g.toLowerCase().replace(/ /g, '_'); (sites[id] = sites[id] || []).push({ label: s.name + ' (' + s.km + ' km from ' + from + ')', km: s.km, price, at: p.at, name: s.name, from, inUse: used.has(s.name) || undefined }); }
+  for (const x of facts.siteReadings || []) { const s = (sites[x.good] || []).find(q => q.from === x.from && q.name === x.name && q.km === x.km && q.price === x.price); if (s) s.perHour = x.perHour; }
+  // a buyer we drive to anyway may take other goods too: its price list was seen from a building near it
+  for (const r of world.routes) for (const s of r.stops) if (s.actions.includes('sell') && s.site) for (const [g, l] of Object.entries(sites)) { const x = l.find(q => q.name.startsWith(s.site + ',')), k = PLAN.sellKey(s); if (x && !(sitePrices[k] || {})[g]) sitePrices[k] = { ...sitePrices[k], [g]: x.price }; }
   const earnings = h('earnings'), day = (earnings && earnings.pnl && earnings.pnl.yesterday) || {}, buses = world.depots.filter(d => d.mode !== 'freight').reduce((n, d) => n + d.vehicles.length, 0);
-  return { world, facts, now, prices: h('prices') || {}, buyers, sites, earnings, idle: cap.idle === undefined ? null : cap.idle, faresPerBus: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0,
+  return { world, facts, now, prices: h('prices') || {}, buyers, sitePrices, sites, earnings, idle: cap.idle === undefined ? null : cap.idle, faresPerBus: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0,
     money: { cash: company.balanceCents / 100, loan: cap.loanRoom === undefined ? 0 : cap.loanRoom, debt: cap.debt === undefined ? 0 : cap.debt, rate: cap.rate || 0.015, profit: PLAN.profitOf(earnings, now), opCostPerDay: day['Operating costs'] ? -day['Operating costs'] : null, spent: 0 } };
 }
 

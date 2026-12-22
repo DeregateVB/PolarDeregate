@@ -170,7 +170,7 @@ function judge(type, recipe, w, ctx) {
   const outs = recipe.outputs.map(o => {
     const bal = balance(w, o.good), taker = w.buildings.filter(b => bal.unmet[b.key] / perH(o) >= PLAN.GROWTH.usable && b.pos && b.level !== 0).sort((a, b) => bal.unmet[b.key] - bal.unmet[a.key])[0];
     if (taker) return { good: o.good, flow: perH(o) * share, to: taker.key, pos: taker.pos, lacks: r1(bal.unmet[taker.key]) };
-    const seen = (sites[o.good] || []).filter(s => ok(s.price) && now - s.at < OPT.priceDays * 864e5 && !s.inUse).sort((a, b) => (b.price - b.km * 0.08) - (a.price - a.km * 0.08))[0];
+    const seen = (sites[o.good] || []).filter(s => ok(s.price) && now - s.at < OPT.priceDays * 864e5 && !s.inUse).sort((a, b) => ok(b.perHour) - ok(a.perHour) || (b.price - b.km * 0.08) - (a.price - a.km * 0.08))[0];
     return { good: o.good, flow: perH(o) * share, buyer: seen || null };
   });
   for (const o of outs) if (!o.to) {

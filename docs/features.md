@@ -151,3 +151,5 @@ Purpose: a closed browser or PC must never lead to a repeated purchase, a second
 
 ## Expansion planner (tool, report only, Dec 22 2026)
 `node tools/expansion-report.js <capture.json> [history.json] [trees.json ...]`: which new buildings or depots would pay, ranked with the existing investments, and what is still unknown. Not part of the script; it cannot buy or build. docs/expansion-planner.md, first result docs/expansion-report-2026-12-22.md.
+
+- **Whole-company planner (tool, not in the script):** tools/company-report.js compares complete configurations (recipes, skills, levels, routes, trucks, new buildings) with today's company. Report only.

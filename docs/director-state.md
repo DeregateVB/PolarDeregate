@@ -1,5 +1,10 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## Whole-company planner, Dec 22 17:00: report-only tool on main, NOT part of the script
+- docs/company-model.md (how, roadmap, unknowns), docs/company-report-2026-12-22.md (result). Best packages: wood +32,820 a day for EUR 42,000, concrete plants 2 and 3 +16,460 for nothing, Cement works 2 +7,302 for EUR 39,500. All calculated, none measured.
+- Open for the user: the concrete package (Quarries 2 and 4 to the mix, Routes 67 and 68). Never change Route 67 alone: plant 3 would stand.
+- Seen live 16:47: opening the Routes tab does not load the route list again (0 requests). So `freshLedger` in v0.58.2 may not get a newer list that way; then everything stays "unknown", nothing is bought. The list also reloads by itself while jobs run (1-2 min old).
+
 ## STATE Dec 22 15:30: v0.58.0 runs LIVE with ONLY jobs on; v0.58.2 is on main, NOT deployed
 - Live since 15:17 (in-app browser, Imprint page, loaded with `/resume`, then `G().start()`). Director, recurring, bus, routes off. First 10 minutes: 22 jobs accepted and sent, 0 refused requests, no service paid, no loan, skill, purchase or route change.
 - Service: semis cost EUR 30 a point, so #38, #53, #102 (idle, below 40 %, get no jobs) and #130 are refused by the EUR 1,500 limit. The estimate of EUR 9,590 in the check below was wrong for semis. Open decision for the user: a higher limit for semis.

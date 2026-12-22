@@ -50,3 +50,6 @@ No building type is named in the planner.
 - Existing upgrades carry no extra driving cost (they use trucks that already run), so they look slightly better than new buildings.
 - Bus stops, warehouses and other regions are listed as not judged: no gain was ever measured.
 - Company-level dates are not forecast; only the next level is named.
+
+## Buyer readings
+`buyerReadings` (sites on our routes) and `siteReadings` (other sites) in tools/expansion-facts.json hold what a buyer takes an hour. A site that was read is chosen before one that was not. For whole configurations (recipes, routes and trucks together) use tools/company-report.js, see docs/company-model.md.

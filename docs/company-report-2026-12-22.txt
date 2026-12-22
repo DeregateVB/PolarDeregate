@@ -1,0 +1,203 @@
+WHOLE-COMPANY REPORT (report only, nothing is bought or changed)  2026-12-22T14:10Z
+
+1. TODAY, with the works under way finished (calculated, goods chains only)
+   sales +EUR 269,324, production -36271, driving -17743, upkeep -4160 = +EUR 211,150 a day
+   below 95 %: concrete_plant 2 0 % (input), concrete_plant 3 91 % (input), quarry 2 73 % (output), quarry 4 39 % (output), farm 4 54 % (output), farm 3 54 % (output), farm 1 55 % (output), mill 1 82 % (input), farm 2 61 % (output), mill 2 83 % (input), forestry 1 37 % (output), sawmill 1 38 % (output), concrete_plant 1 92 % (input), dairy 1 0 % (input), forestry 2 82 % (output), sawmill 2 88 % (input), quarry 3 55 % (output), forestry 3 58 % (output), sawmill 4 42 % (input), sawmill 3 74 % (input), concrete_plant 4 0 % (input), quarry 5 89 % (output), farm 5 71 % (output), mill 5 94 % (input), dairy 2 0 % (input)
+   stops where nothing changes hands: route 60 (1, 2); route 62 (1, 2); route 67 (3, 4, 5); route 68 (1, 2, 4, 6); route 100 (1, 2, 4); route 137 (3)
+   trucks that cannot carry their goods: route 62 #5
+
+2. ONE PLAN out of all packages (each judged after the ones before it, so nothing is used twice)
+1. [unresolved] +EUR 32,820 a day after interest; cost EUR 42,000
+     - route 65: also serve Sawmill 2, bring logs
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #148
+     - new route Sawmill 2 -> Construction site near Hilden (timber) with new Schwerzug with low-loader in the place of #38
+     sales +EUR 47,907, production -EUR 5,506, driving -EUR 1,147, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 99 %; Forestry 2 runs 82 % -> 93 %; Sawmill 1 runs 38 % -> 100 %; Sawmill 2 runs 88 % -> 100 %
+     less: sells 3.1 less timber of route 65 an hour; sells 25.6 less timber of route 66 an hour
+     assumed: buyer of route 1001 takes 57.8 timber an hour (not read, others take 60); buyer of route 1002 takes 34.3 timber an hour (not read, others take 60)
+2. [unresolved] +EUR 16,460 a day after interest; cost EUR 0
+     - Quarry 2: make aggregate instead of sand
+     - route 67: load and unload what its buildings make and need
+     - route 68: leave out 2 stops where nothing is loaded or unloaded
+     - Quarry 4: make aggregate instead of gravel
+     sales +EUR 18,833, production -EUR 3,029, driving +EUR 656, upkeep and what its trucks earn today +EUR 0, interest +EUR 0
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 100 %; Quarry 4 runs 39 % -> 100 %
+     less: sells 27.3 less sand of route 67 an hour
+     assumed: buyer of route 67 takes 9.3 gravel an hour (not read)
+3. [unresolved] +EUR 7,302 a day after interest; cost EUR 39,500, ready after 12 h
+     - build Cement works 2 (cement) beside Quarry 3
+     - connect Cement works 2: Quarry 3 -> Cement works 2 -> Construction site near Wülfrath (cement, limestone) with new Kiesel in the place of #108
+     sales +EUR 15,161, production -EUR 1,817, driving -EUR 773, upkeep and what its trucks earn today -EUR 4,676, interest -EUR 593
+     more: Cement works 2 runs 0 % -> 84 %; Quarry 3 runs 55 % -> 91 %
+     assumed: buyer of route 1003 takes 16.2 cement an hour (not read, others take 24); the exact place and land price
+4. [better] +EUR 814 a day after interest; cost EUR 0
+     - route 137: leave out 1 stops where nothing is loaded or unloaded
+     sales +EUR 773, production -EUR 101, driving +EUR 141, upkeep and what its trucks earn today +EUR 0, interest +EUR 0
+     more: Farm 5 runs 71 % -> 75 %; Mill 5 runs 94 % -> 100 %
+5. [better] +EUR 489 a day after interest; cost EUR 110,000, ready after 36 h
+     - route 69: take #130 off
+     - upgrade Mill 3 to level 2
+     sales +EUR 2,388, production -EUR 364, driving +EUR 185, upkeep and what its trucks earn today -EUR 70, interest -EUR 1,650
+     more: Farm 3 runs 54 % -> 65 %
+6. [better] +EUR 330 a day after interest; cost EUR 110,000, ready after 36 h
+     - upgrade Mill 4 to level 2
+     sales +EUR 2,413, production -EUR 364, driving +EUR 0, upkeep and what its trucks earn today -EUR 70, interest -EUR 1,650
+     more: Farm 4 runs 54 % -> 65 %
+7. [better] +EUR 107 a day after interest; cost EUR 0
+     - Quarry 5: make deep_gravel instead of gravel (learn deep_face, 3 free points)
+     - route 100: leave out 3 stops where nothing is loaded or unloaded
+     sales +EUR 102, production -EUR 11, driving +EUR 16, upkeep and what its trucks earn today +EUR 0, interest +EUR 0
+     less: Quarry 5 runs 89 % -> 84 %
+   together +EUR 58,322 a day after interest, cost EUR 301,500
+
+3. PACKAGES, each alone against today
+1. [unresolved] +EUR 32,820 a day after interest; cost EUR 42,000
+     - route 65: also serve Sawmill 2, bring logs
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #148
+     - new route Sawmill 2 -> Construction site near Hilden (timber) with new Schwerzug with low-loader in the place of #38
+     sales +EUR 47,907, production -EUR 5,506, driving -EUR 1,147, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 99 %; Forestry 2 runs 82 % -> 93 %; Sawmill 1 runs 38 % -> 100 %; Sawmill 2 runs 88 % -> 100 %
+     less: sells 3.1 less timber of route 65 an hour; sells 25.6 less timber of route 66 an hour
+     assumed: buyer of route 1001 takes 57.8 timber an hour (not read, others take 60); buyer of route 1002 takes 34.3 timber an hour (not read, others take 60)
+     first step alone: -EUR 7,792 a day
+2. [unresolved] +EUR 32,403 a day after interest; cost EUR 42,000
+     - route 66: also serve Sawmill 1, bring logs
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #148
+     - new route Sawmill 2 -> Construction site near Hilden (timber) with new Schwerzug with low-loader in the place of #38
+     - route 65: also serve Sawmill 2, bring logs
+     sales +EUR 47,880, production -EUR 5,533, driving -EUR 1,510, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 93 %; Forestry 2 runs 82 % -> 100 %; Sawmill 1 runs 38 % -> 100 %; Sawmill 2 runs 88 % -> 100 %
+     less: sells 3.1 less timber of route 65 an hour; sells 25.6 less timber of route 66 an hour
+     assumed: buyer of route 1001 takes 57.7 timber an hour (not read, others take 60); buyer of route 1002 takes 34.3 timber an hour (not read, others take 60); the flows did not settle
+     first step alone: -EUR 363 a day
+3. [unresolved] +EUR 31,223 a day after interest; cost EUR 42,000
+     - route 121: also serve Sawmill 2, bring logs
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #148
+     - route 66: also serve Sawmill 1, bring logs
+     - new route Sawmill 2 -> Construction site near Hilden (timber) with new Schwerzug with low-loader in the place of #38
+     sales +EUR 47,693, production -EUR 5,525, driving -EUR 2,510, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 95 %; Forestry 2 runs 82 % -> 97 %; Sawmill 1 runs 38 % -> 100 %; Sawmill 2 runs 88 % -> 100 %
+     less: sells 25.6 less timber of route 66 an hour
+     assumed: buyer of route 1001 takes 54.7 timber an hour (not read, others take 60); buyer of route 1002 takes 34.3 timber an hour (not read, others take 60)
+     first step alone: -EUR 801 a day
+4. [unresolved] +EUR 29,127 a day after interest; cost EUR 21,000
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #148
+     sales +EUR 38,465, production -EUR 4,682, driving -EUR 566, upkeep and what its trucks earn today -EUR 3,775, interest -EUR 315
+     more: Forestry 1 runs 37 % -> 99 %; Sawmill 1 runs 38 % -> 100 %
+     assumed: buyer of route 1001 takes 54.7 timber an hour (not read, others take 60)
+5. [unresolved] +EUR 28,919 a day after interest; cost EUR 21,000
+     - new route Sawmill 1 -> Construction site near Gruiten (timber) with new Schwerzug with low-loader in the place of #148
+     sales +EUR 38,426, production -EUR 4,682, driving -EUR 735, upkeep and what its trucks earn today -EUR 3,775, interest -EUR 315
+     more: Forestry 1 runs 37 % -> 99 %; Sawmill 1 runs 38 % -> 100 %
+     assumed: buyer of route 1001 takes 54.7 timber an hour (not read, others take 60)
+6. [unresolved] +EUR 24,752 a day after interest; cost EUR 42,000
+     - new route Forestry 1 -> Sawmill 1 (logs) with new Schwerzug with low-loader in the place of #148
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #38
+     sales +EUR 38,486, production -EUR 4,683, driving -EUR 617, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 99 %; Sawmill 1 runs 38 % -> 100 %
+     assumed: buyer of route 1002 takes 54.7 timber an hour (not read, others take 60)
+     first step alone: -EUR 4,141 a day
+7. [unresolved] +EUR 23,581 a day after interest; cost EUR 42,000
+     - route 65: add new Schwerzug with low-loader in the place of #148
+     - new route Sawmill 1 -> Construction site near Mettmann (timber) with new Schwerzug with low-loader in the place of #38
+     sales +EUR 37,701, production -EUR 4,683, driving -EUR 1,002, upkeep and what its trucks earn today -EUR 7,804, interest -EUR 630
+     more: Forestry 1 runs 37 % -> 99 %; Sawmill 1 runs 38 % -> 100 %
+     assumed: buyer of route 1001 takes 44.0 timber an hour (not read, others take 60)
+     first step alone: +EUR 10,011 a day
+8. [unresolved] +EUR 16,460 a day after interest; cost EUR 0
+     - Quarry 2: make aggregate instead of sand
+     - route 67: load and unload what its buildings make and need
+     - route 68: leave out 2 stops where nothing is loaded or unloaded
+     - Quarry 4: make aggregate instead of gravel
+     sales +EUR 18,833, production -EUR 3,029, driving +EUR 656, upkeep and what its trucks earn today +EUR 0, interest +EUR 0
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 100 %; Quarry 4 runs 39 % -> 100 %
+     less: sells 27.3 less sand of route 67 an hour
+     assumed: buyer of route 67 takes 9.3 gravel an hour (not read)
+     first step alone: +EUR 3,842 a day
+9. [unresolved] +EUR 15,279 a day after interest; cost EUR 15,000
+     - Quarry 4: make aggregate instead of gravel
+     - new route Quarry 5 -> Concrete plant 3 (gravel) with new Zugpferd with tipper trailer in the place of #148
+     - route 67: leave out 3 stops where nothing is loaded or unloaded
+     - route 68: load and unload what its buildings make and need
+     sales +EUR 23,793, production -EUR 3,201, driving -EUR 1,336, upkeep and what its trucks earn today -EUR 3,752, interest -EUR 225
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 93 %; Quarry 4 runs 39 % -> 100 %; Quarry 5 runs 89 % -> 100 %
+     less: sells 11.3 less gravel of route 100 an hour
+     assumed: buyer of route 67 takes 47.7 sand an hour (not read)
+     first step alone: +EUR 2,471 a day
+10. [unresolved] +EUR 14,109 a day after interest; cost EUR 27,000
+     - new route Quarry 2 -> Concrete plant 2 (sand) with new Kiesel in the place of #148
+     - route 68: load and unload what its buildings make and need
+     - route 68: add new Zugpferd with tipper trailer in the place of #38
+     - route 67: leave out 3 stops where nothing is loaded or unloaded
+     sales +EUR 27,386, production -EUR 3,459, driving -EUR 1,671, upkeep and what its trucks earn today -EUR 7,741, interest -EUR 405
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 100 %; Quarry 4 runs 39 % -> 100 %
+     assumed: buyer of route 67 takes 38.0 sand an hour (not read); buyer of route 68 takes 9.1 gravel an hour (not read)
+     first step alone: -EUR 1,500 a day
+11. [unresolved] +EUR 13,700 a day after interest; cost EUR 30,000
+     - new route Quarry 2 -> Wuppertal (sand) with new Zugpferd with tipper trailer in the place of #148
+     - route 67: load and unload what its buildings make and need
+     - route 68: load and unload what its buildings make and need
+     - route 68: add new Zugpferd with tipper trailer in the place of #38
+     sales +EUR 27,386, production -EUR 3,459, driving -EUR 2,018, upkeep and what its trucks earn today -EUR 7,758, interest -EUR 450
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 100 %; Quarry 4 runs 39 % -> 100 %
+     less: sells 26.7 less sand of route 67 an hour
+     assumed: buyer of route 1001 takes 31.2 sand an hour (not read); buyer of route 68 takes 9.1 gravel an hour (not read)
+     first step alone: -EUR 33 a day
+12. [unresolved] +EUR 13,593 a day after interest; cost EUR 30,000
+     - new route Quarry 2 -> Construction site near Wuppertal (sand) with new Zugpferd with tipper trailer in the place of #148
+     - route 67: load and unload what its buildings make and need
+     - route 68: load and unload what its buildings make and need
+     - route 68: add new Zugpferd with tipper trailer in the place of #38
+     sales +EUR 27,423, production -EUR 3,459, driving -EUR 2,162, upkeep and what its trucks earn today -EUR 7,758, interest -EUR 450
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 100 %; Quarry 4 runs 39 % -> 100 %
+     less: sells 26.7 less sand of route 67 an hour
+     assumed: buyer of route 1001 takes 31.2 sand an hour (not read); buyer of route 68 takes 9.1 gravel an hour (not read)
+     first step alone: -EUR 140 a day
+13. [unresolved] +EUR 12,279 a day after interest; cost EUR 12,000
+     - new route Quarry 5 -> Concrete plant 3 (gravel) with new Kiesel in the place of #148
+     - route 67: load and unload what its buildings make and need
+     - route 68: load and unload what its buildings make and need
+     - route 67: leave out 1 stops where nothing is loaded or unloaded
+     sales +EUR 19,165, production -EUR 2,812, driving -EUR 159, upkeep and what its trucks earn today -EUR 3,735, interest -EUR 180
+     more: Concrete plant 2 runs 0 % -> 100 %; Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 75 %; Quarry 4 runs 39 % -> 63 %; Quarry 5 runs 89 % -> 100 %
+     less: sells 5.1 less gravel of route 100 an hour; sells 10.9 less sand of route 67 an hour
+     assumed: buyer of route 68 takes 2.2 gravel an hour (not read)
+     first step alone: -EUR 3,812 a day
+14. [unresolved] +EUR 12,468 a day after interest; cost EUR 112,000, ready after 36 h
+     - new route Quarry 4 -> Construction site near Straberg (gravel) with new Kiesel in the place of #148
+     - route 68: leave out 4 stops where nothing is loaded or unloaded
+     - route 67: leave out 3 stops where nothing is loaded or unloaded
+     - upgrade Quarry 4 to level 2
+     sales +EUR 18,659, production -EUR 1,584, driving +EUR 868, upkeep and what its trucks earn today -EUR 3,795, interest -EUR 1,680
+     more: Concrete plant 3 runs 91 % -> 100 %; Quarry 2 runs 73 % -> 93 %; Quarry 4 runs 39 % -> 100 %
+     assumed: buyer of route 1001 takes 35.5 gravel an hour (not read); buyer of route 67 takes 45.3 sand an hour (not read)
+     first step alone: +EUR 4,757 a day
+
+4. WORSE THAN TODAY, even with everything that would help
+- +EUR 0 a day: route 73: load and unload what its buildings make and need
+- -EUR 36 a day: upgrade Forestry 2 to level 3 + route 66: take #111 off + new route Forestry 2 -> Sawmill 2 (logs) with #111 (taken off its route) + new route Sawmill 2 -> Construction site near Hilden (timber) with new Schwerzug with low-loader in the place of #148
+- -EUR 276 a day: route 76: also serve Mill 3, bring grain + upgrade Mill 3 to level 2 + route 69: take #130 off
+- -EUR 495 a day: build Concrete plant 5 (concrete) beside Quarry 1
+- -EUR 502 a day: new route Quarry 5 -> Gewerbepark Schwelmer Straße, Gevelsberg (gravel) with new Zugpferd with tipper trailer in the place of #148 + upgrade Quarry 5 to level 2 + Quarry 5: make deep_gravel instead of gravel (learn deep_face, 3 free points) + route 100: also take concrete along from Concrete plant 4
+- -EUR 539 a day: upgrade Mill 5 to level 2 + route 137: leave out 1 stops where nothing is loaded or unloaded
+- -EUR 586 a day: upgrade Farm 5 to level 2 + route 137: leave out 1 stops where nothing is loaded or unloaded
+- -EUR 608 a day: new route Quarry 5 -> Bebauungsplan Steinstraße/Heinrich-Kamp_Straße, Wetter (Ruhr) (gravel) with new Zugpferd with tipper trailer in the place of #148 + upgrade Quarry 5 to level 2 + Quarry 5: make deep_gravel instead of gravel (learn deep_face, 3 free points) + route 100: also take concrete along from Concrete plant 4
+- -EUR 622 a day: Farm 3: make milk instead of grain (learn diesel_tank, dairy_herd, 3 free points) + connect Farm 3: Farm 3 -> Dairy 1 (milk) with new Zugpferd with tank trailer in the place of #148; Dairy 1 -> Multi Kulti Markt, Mettmann (dairy_products) with new Cityliner Frost in the place of #38 + new route Farm 1 -> Mill 3 (grain) with new Zugpferd with tipper trailer in the place of #108 + upgrade Dairy 1 to level 2
+- -EUR 746 a day: Quarry 5: make aggregate instead of gravel (learn aggregate_face, 1 free points) + route 100: also take concrete along from Concrete plant 4 + new route Concrete plant 4 -> Construction site near Wetter (Ruhr) (concrete) with new Zugpferd with tipper trailer in the place of #148
+- -EUR 934 a day: new route Quarry 5 -> Concrete plant 4 (gravel) with new Kiesel in the place of #148 + route 100: leave out 3 stops where nothing is loaded or unloaded + connect Concrete plant 4: Quarry 2 -> Concrete plant 4 (sand) with new Kiesel in the place of #38; Concrete plant 4 -> Bebauungsplan Nr. 172 "Feuerwehrhaus Nord", Hattingen (concrete) with new Kiesel in the place of #108 + route 67: leave out 3 stops where nothing is loaded or unloaded
+- -EUR 911 a day: upgrade Farm 3 to level 2 + route 69: take #130 off + upgrade Mill 3 to level 2
+- -EUR 1,019 a day: new route Mill 2 -> Mira Markt, Hilden (flour) with #148 (33, earns 3695/day on contracts)
+- -EUR 1,171 a day: Farm 2: make milk instead of grain (learn dairy_herd, 2 free points) + connect Farm 2: Farm 2 -> Dairy 1 (milk) with new Zugpferd with tank trailer in the place of #148; Dairy 1 -> Multi Kulti Markt, Mettmann (dairy_products) with new Cityliner Frost in the place of #38 + new route Farm 3 -> Mill 2 (grain) with new Zugpferd with tipper trailer in the place of #108 + upgrade Farm 3 to level 2
+- -EUR 1,400 a day: upgrade Farm 1 to level 2
+- -EUR 1,400 a day: upgrade Farm 2 to level 2
+- -EUR 1,400 a day: upgrade Farm 4 to level 2
+- -EUR 1,848 a day: upgrade Concrete plant 4 to level 2 + route 100: leave out 3 stops where nothing is loaded or unloaded
+- -EUR 2,030 a day: upgrade Dairy 1 to level 2
+- -EUR 2,030 a day: upgrade Dairy 2 to level 2
+- -EUR 2,169 a day: upgrade Mill 2 to level 3 + new route Mill 2 -> Mira Markt, Hilden (flour) with #148 (33, earns 3695/day on contracts)
+- -EUR 2,391 a day: new route Farm 1 -> Mill 1 (grain) with new Kiesel in the place of #148 + new route Mill 1 -> Netto Marken-Discount, Erkrath (flour) with #148 (33, earns 3695/day on contracts) + upgrade Mill 1 to level 2
+- -EUR 2,736 a day: new route Farm 5 -> Mill 5 (grain) with new Kiesel in the place of #148 + upgrade Mill 5 to level 2
+- -EUR 3,038 a day: new route Quarry 3 -> Construction site near Wülfrath (limestone) with new Zugpferd with tipper trailer in the place of #148 + route 1001: also serve Cement works 1, bring limestone
+- -EUR 3,470 a day: new route Concrete plant 1 -> Construction site near Gruiten (concrete) with new Zugpferd with tipper trailer in the place of #148
+
+5. Cement works 1 counted as finished at level 2; Concrete plant 3 counted as finished at level 2; Forestry 1 counted as finished at level 2; Forestry 3 counted as finished at level 2; Forestry 4 counted as finished at level 2; Quarry 1 counted as finished at level 3; Quarry 2 counted as finished at level 3; Sawmill 1 counted as finished at level 2; Sawmill 3 counted as finished at level 2; Sawmill 4 counted as finished at level 2

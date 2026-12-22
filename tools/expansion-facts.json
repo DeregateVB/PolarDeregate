@@ -35,7 +35,18 @@
     { "route": 64, "place": "Erkrath", "good": "flour", "perHour": 30, "at": "2026-12-22T07:26:00Z" },
     { "route": 71, "place": "Erkrath", "good": "flour", "perHour": 30, "at": "2026-12-22T07:24:00Z" },
     { "route": 72, "place": "Hilden", "good": "flour", "perHour": 30, "at": "2026-12-22T07:26:00Z" },
-    { "route": 142, "place": "Dortmund", "good": "flour", "perHour": 30, "at": "2026-12-22T07:27:00Z" }
+    { "route": 142, "place": "Dortmund", "good": "flour", "perHour": 30, "at": "2026-12-22T07:27:00Z" },
+    { "route": 60, "place": "Wülfrath", "good": "concrete", "perHour": 36, "at": "2026-12-22T15:47:00Z", "price": 30.31 },
+    { "route": 61, "place": "Flandersbach", "good": "concrete", "perHour": 36, "at": "2026-12-22T15:47:00Z", "price": 30.18 },
+    { "route": 63, "place": "Hilden", "good": "flour", "perHour": 30, "at": "2026-12-22T15:47:00Z", "price": 24.34 },
+    { "route": 65, "place": "Hilden", "good": "timber", "perHour": 60, "at": "2026-12-22T15:47:00Z", "price": 26.26 },
+    { "route": 65, "place": "Hilden", "good": "logs", "perHour": 0, "at": "2026-12-22T15:47:00Z" },
+    { "route": 66, "place": "Haan", "good": "timber", "perHour": 60, "at": "2026-12-22T15:47:00Z", "price": 23.8 },
+    { "route": 66, "place": "Haan", "good": "logs", "perHour": 0, "at": "2026-12-22T15:47:00Z" },
+    { "route": 70, "place": "Wülfrath", "good": "cement", "perHour": 24, "at": "2026-12-22T15:47:00Z", "price": 39.06 }
+  ],
+  "siteReadings": [
+    { "from": "Cement works 1", "name": "Construction site near Velbert", "km": 5.1, "good": "cement", "price": 38.5, "perHour": 24, "at": "2026-12-22T15:47:00Z" }
   ],
   "buyerReadingsSource": "sell stops opened by the script on Dec 22; used only while the route still has one sell stop at this place, and for 3 days",
   "notJudged": [

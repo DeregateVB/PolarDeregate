@@ -3,6 +3,8 @@
 From saved data; the game was not touched. Produced by `tools/expansion-report.js`. M measured, C calculated, E estimated, U unknown.
 Idle trucks: 0 (M, 15:46-15:52). Cash EUR 316,938, loan room EUR 264,689, debt EUR 2,108,499 (M).
 
+**Update 16:47: the seven buyers were read. Cement works 2 moved from unresolved to first; Mill 2 and Sawmill 2 are rejected because their buyers are full. New figures: docs/company-report-2026-12-22.md. The text below is the state before.**
+
 ## Ranking
 **Nothing is proven enough to buy.** One candidate is unresolved, all others are rejected. This says "not proven", not "nothing is worth doing".
 
