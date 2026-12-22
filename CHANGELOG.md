@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.66.0
+Everything is judged in the whole company, not beside the plan. Order: roads, recipes, skills, trucks and moves; then upgrades; then new buildings, each worth what it adds to the company as the ones before leave it, with everything unfinished counted as user and maker of goods. Before, upgrades and buildings outside the plan were judged against the bare company and got goods, buyers and trucks a second time.
+- Buyers: the engine never read what a buyer takes an hour, so each one counted as unlimited. It reads them now (three a pass, goods nobody has read first); until then the known amounts count (concrete 36, flour 30, timber 60, cement 24), for other goods the least of that kind of cargo.
+- Trucks: one the plan needs is not swapped for something else, and a better step that waits for a truck or a building keeps its trucks and routes.
+- A building that would stand still is named with what it lacks; it never comes before anything that earns.
+
 ## 0.65.0
 The cash kept for midnight counts only what comes in with the PC off: goods routes all night, buses while they drive, both learned from the last three stretches in the books (the lowest counts). Until now half of a whole day's profit was counted, day jobs included. The alliance share is worked out from today's profit (it is 2 % of the day before). Backtest on four stretches: 42-81 % of what really came in, never more.
 

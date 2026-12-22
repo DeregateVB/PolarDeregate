@@ -23,8 +23,15 @@ test('works of a package start first, its routes follow; what cannot be done, pa
   assert.deepEqual(a.start.map(x => [x.what, x.first.map(o => o.op), x.later.map(o => o.op)]), [['A', ['upgrade'], ['route']]]);
   const why = Object.fromEntries(a.wait.map(x => [x.what, x.wait])); assert.match(why.B, /cannot do this yet: route/); assert.match(why.C, /EUR 45000 may be used/); assert.match(why.D, /on hold.*d 1/);
 });
-test('no build slot stands idle: an upgrade outside the plan starts when it is worth anything, not when it loses', () => {
-  const a = E.agenda(S(1e6, 0), plan([], [pack('good', [up('a 1', 100)], 100, 1), pack('bad', [up('b 1', 100)], 100, -1)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['good']);
+test('works outside the plan are not started: they were judged as if the plan did not exist', () => {
+  const a = E.agenda(S(1e6, 0), plan([pack('in', [up('a 1', 100)], 100, 1)], [pack('beside', [up('b 1', 100)], 100, 900)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['in']);
+});
+test('a step that costs nothing starts also when the midnight money is not together yet', () => {
+  const a = E.agenda(S(1000, 0, { reserve: { keep: 40000 } }), plan([pack('free', [up('a 1', 0)], 0, 5), pack('paid', [up('b 1', 10)], 10, 9)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['free']); assert.match(a.wait[0].wait, /EUR 0 may be used/);
+});
+test('a better step that waits for its truck keeps it; a worse one does not take it', () => {
+  const t = n => ({ op: 'route', id: n, stops: [{ at: 'a ' + n }], was: null, add: [7], remove: [], goods: [] }), old = { op: 'truck', replaces: 7, model: 'x', cost: 0 }, s = S(1e6, 0, { world: { depots: [{ vehicles: [{ num: 7, onJob: true }] }], routes: [], buildings: [] } });
+  const a = E.agenda(s, plan([pack('better', [old, t(1)], 0, 900), pack('worse', [t(2)], 0, 100)]), { can: ['truck', 'route'] }); assert.equal(a.start.length, 0); assert.match(a.wait.find(x => x.what === 'worse').wait, /better step/);
 });
 test('a step that failed three times rests for a day, then it is tried again', () => {
   const p = plan([pack('A', [up('a 1', 1)], 1, 9)]), run = age => E.agenda(S(1e6, 0), p, { can: E.WORKS, fails: { 'upgrade a 1': { n: 3, at: at(12) - age, why: 'x' } } }).start.length; assert.equal(run(36e5), 0); assert.equal(run(25 * 36e5), 1);

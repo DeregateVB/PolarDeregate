@@ -106,3 +106,12 @@ test('no second factory for an input that an unconnected one is waiting for (Dec
   const sale = route(1, ['sand'], [1], [stop(p, ['sand']), sell(5)]), q = plant(1, 5); assert.ok(news([p], [sale]) > 0, 'none there: one may be built'); assert.equal(news([p, q], [sale]), 0, 'one stands without a road'); assert.equal(news([p, { ...q, level: 0, terms: null, construction: { toLevel: 1 } }], [sale]), 0, 'one is under construction');
   assert.ok(news([p, q], [route(1, ['sand'], [1], [stop(p, ['sand']), stop(q, [], ['sand'])])]) > 0, 'connected: its need is counted, another is judged');
 });
+test('two makers, one buyer: the second upgrade is judged after the first, in the company as it is then', () => {
+  const p = pit(1, 0, 'sand', { next: { level: 2, batch: 2, costEur: 1000, minutes: 60, upkeepEur: 0 } }), q = pit(2, 6, 'sand', { next: { level: 2, batch: 2, costEur: 1000, minutes: 60, upkeepEur: 0 } }), end = sell(3), buy = n => ({ [key(end)]: { at: NOW, goods: { sand: { perHour: n }, gravel: { perHour: 1 } } } });
+  const src = n => world([p, q], [route(1, ['sand'], [1], [stop(p, ['sand']), end]), route(2, ['sand'], [2], [stop(q, ['sand']), end])], [tipper(1, 60), tipper(2, 60)], { buyers: buy(n) }), ups = n => C.planCompany(src(n)).plan.flatMap(x => x.ops).filter(o => o.op === 'upgrade').length;
+  assert.equal(ups(80), 2, 'the buyer takes both'); assert.equal(ups(60), 1, 'room for one'); assert.equal(ups(40), 0, 'room for none');
+});
+test('a buyer nobody has read is never unlimited', () => {
+  const p = pit(), big = pit(1, 0, 'sand', { terms: C.termsOf({}, TYPES[0].recipes[0], 10) }), s = world([big], [route(1, ['sand'], [1], [stop(big, ['sand']), sell(5)])], [tipper(1, 400)]); s.facts.buyersTake = { concrete: 36 };
+  const sold = look(s).sim.sales.reduce((n, x) => n + x.perHour, 0); near(sold, 36);
+});

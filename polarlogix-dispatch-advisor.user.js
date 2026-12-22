@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.65.0
+// @version      0.66.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.65.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.66.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.65.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.66.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3104,7 +3104,8 @@
   // ================================================================== THE ENGINE: the model of the whole company (docs/engine-design.md, docs/company-model.md)
   // Pure: works on data only, runs in a worker of the page and in Node. Nothing in here clicks, sends or stores.
   // figures the game's lists do not carry. A new building costs about this much and takes this long, whatever its kind (seen: 17,500 to 27,500 and 8 to 12 h); what a build page showed (buildFacts) replaces it
-  const FACTS = { anyBuild: { costEur: 27500, hours: 12 }, spacingKm: 5.05, vehicles: [{"model":"stoltra_kiesel","name":"Kiesel","kind":"tipper","class":"rigid","size":10,"price":12000,"perKm":0.65,"upkeepEur":40,"trailer":null},{"model":"norrig_zugpferd","name":"Zugpferd with tipper trailer","kind":"tipper","class":"semi","size":27,"price":15000,"perKm":0.85,"upkeepEur":57,"trailer":{"model":"norrig_kippauflieger","body":"tipper","cap":27},"tractorPrice":9000,"trailerPrice":6000},{"model":"stoltra_cityliner","name":"Cityliner","kind":"box","class":"box_truck","size":15,"price":7500,"perKm":0.45,"upkeepEur":25,"trailer":null},{"model":"grubner_schwerzug","name":"Schwerzug with low-loader","kind":"heavy","class":"semi","size":35,"price":21000,"perKm":1,"upkeepEur":80,"trailer":{"model":"grubner_tieflader","body":"low_loader","cap":35},"tractorPrice":12000,"trailerPrice":9000}] };
+  // buyersTake: what a buyer takes an hour (13 readings, the same at every site of a good); the reading of the buyer itself replaces it
+  const FACTS = { buyersTake: { concrete: 36, flour: 30, timber: 60, cement: 24 }, anyBuild: { costEur: 27500, hours: 12 }, spacingKm: 5.05, vehicles: [{"model":"stoltra_kiesel","name":"Kiesel","kind":"tipper","class":"rigid","size":10,"price":12000,"perKm":0.65,"upkeepEur":40,"trailer":null},{"model":"norrig_zugpferd","name":"Zugpferd with tipper trailer","kind":"tipper","class":"semi","size":27,"price":15000,"perKm":0.85,"upkeepEur":57,"trailer":{"model":"norrig_kippauflieger","body":"tipper","cap":27},"tractorPrice":9000,"trailerPrice":6000},{"model":"stoltra_cityliner","name":"Cityliner","kind":"box","class":"box_truck","size":15,"price":7500,"perKm":0.45,"upkeepEur":25,"trailer":null},{"model":"grubner_schwerzug","name":"Schwerzug with low-loader","kind":"heavy","class":"semi","size":35,"price":21000,"perKm":1,"upkeepEur":80,"trailer":{"model":"grubner_tieflader","body":"low_loader","cap":35},"tractorPrice":12000,"trailerPrice":9000}] };
   function engineModel(PLAN) {
 const freightKind = m => m.replace(/^\w+?_/, ''), kindName = v => v ? freightKind(v.model) + (v.trailer ? '+' + v.trailer.body : '') : '';
 const OPT = { rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, kindEdge: 1.25, moveEur: 3000, moveKm: 2, moveLeadH: 1, anew: 2000, hoursStale: 24, busyShare: 0.95 };
@@ -3394,14 +3395,20 @@ function planCompany(src, found = null, from = null) {
   const packs = starts.map(s => ({ start: s, best: (known && known.has(s.id) && walk(s.c, known.get(s.id), base, ctx)) || complete(s.c, base, ctx) })), seen = new Set(), all = [];
   for (const p of packs.sort((a, b) => value(b.best, base, ctx).worth - value(a.best, base, ctx).worth || (idOf(a.best) < idOf(b.best) ? -1 : 1))) { const id = JSON.stringify([p.best.buildings.filter(b => !base.buildings.includes(b)).map(b => [b.key, b.level, b.recipe.id]), p.best.routes.filter(r => { const o = base.routes0.get(r.id); return !o || !same(o.stops, r.stops) || String(o.vehicles) !== String(r.vehicles); }).map(r => [r.id, r.stops.map(s => [stopKey(s), s.load, s.unload]), r.vehicles])]); if (seen.has(id)) continue; seen.add(id); all.push({ ...describe(p.best, base, ctx), seed: p.start.id, seedAloneDay: Math.round(value(p.start.c, base, ctx).net), cfg: p.best }); }
   // one plan out of several packages: each is judged again in the company as the ones before leave it, so nothing is given out twice
-  let now = base; const plan = [], good = all.filter(p => p.worth > 0), rate = l => l.filter(c => c && c.spent <= ctx.capital).map(c => ({ c, v: value(c, now, ctx), id: idOf(c) })).filter(x => x.v.worth > ctx.rate * 1e4 && x.v.net > OPT.minGain).sort((a, b) => b.v.worth - a.v.worth || (a.id < b.id ? -1 : 1))[0];
-  for (let n = 0; n < 8; n++) {
+  let now = base; const plan = [], isNew = c => c.steps.slice(base.steps.length).some(s => /^new /.test(s.kind)), isUp = c => c.steps.slice(base.steps.length).some(s => s.kind === 'upgrade'), good = all.filter(p => p.worth > 0 && !isNew(p.cfg) && !isUp(p.cfg)), rate = l => l.filter(c => c && c.spent <= ctx.capital).map(c => ({ c, v: value(c, now, ctx), id: idOf(c) })).filter(x => x.v.worth > ctx.rate * 1e4 && x.v.net > OPT.minGain).sort((a, b) => b.v.worth - a.v.worth || (a.id < b.id ? -1 : 1))[0];
+  for (let n = 0; n < 12; n++) {
     let redo = rate(good.map(p => replay(p.cfg, base, now)));
     // what no longer fits as it was (its truck or slot is taken) is worked out anew from where the company is now
     if (!redo || redo.v.net < OPT.anew) { const left = good.filter(p => p.netDay > OPT.anew && !replay(p.cfg, base, now) && !p.cfg.buildings.some(b => !base.buildings.includes(b) && plan.length && now.buildings.find(q => q.key === b.key) !== base.buildings.find(q => q.key === b.key)) && !p.cfg.routes.some(r => base.routes0.has(r.id) && base.routes0.get(r.id) !== r && now.routes.find(q => q.id === r.id) !== base.routes0.get(r.id))).map(p => p.seed), fresh = left.length ? changes(now, now.sim, ctx, null) : [], again = rate(left.map(t => fresh.find(c => c.steps[c.steps.length - 1].what === t)).filter(Boolean).slice(0, 5).map(c => complete(c, now, ctx))); if (again && (!redo || again.v.worth > redo.v.worth)) redo = again; }
     if (!redo) break; value(redo.c, base, ctx); plan.push(describe(redo.c, now, ctx)); now = redo.c;
   }
-  return { at: src.now, baseline: base, end: now, notes: base.notes, packages: all, plan, planTotal: describe(now, base, ctx), alone: alone.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1)).map(x => ({ what: x.id, netDay: Math.round(value(x.c, base, ctx).net) })), ctx };
+  // Works: every building that stands or is being built has its place in the company by now, with its inputs, buyers and trucks. An upgrade, then a new building, is worth what it adds to THAT; judged beside the plan it would be given goods, buyers and trucks a second time (Dec 22: three cement works for one quarry)
+  const works = [];
+  for (const fits of [isUp, isNew]) { const seeds = all.filter(p => fits(p.cfg) && (fits === isNew || !isNew(p.cfg)) && (p.netDay > 0 || p.seedAloneDay > 0)).map(p => p.seed);
+    for (let n = 0; n < 6 && seeds.length; n++) { const fresh = changes(now, now.sim || (now.sim = simulate(now, ctx)), ctx, null), last = c => c.steps[c.steps.length - 1], pick = seeds.map(t => fresh.find(c => last(c).what === t)).concat(n || fits !== isNew ? [] : fresh.filter(c => /^new /.test(last(c).kind))).filter((c, i, l) => c && l.indexOf(c) === i).map(c => ({ c, v: value(c, now, ctx).worth })).sort((a, b) => b.v - a.v).slice(0, 8), x = rate(pick.map(q => complete(q.c, now, ctx))); if (!x) break; const p = describe(x.c, now, ctx); works.push(p); plan.push(p); now = x.c; } }
+  // a building that would stand still in the finished company, and what it lacks
+  const still = Object.entries((now.sim || (now.sim = simulate(now, ctx))).runs).filter(([, y]) => y.run < 0.02).map(([k, y]) => { const b = now.buildings.find(q => q.key === k); return { key: k, planned: !!b.planned, lacks: Object.keys(perHour(b, 'inputs')).filter(g => !now.routes.some(q => q.stops.some(s => s.at === k && s.unload.includes(g)))), input: y.input, output: y.output }; });
+  return { at: src.now, baseline: base, end: now, notes: base.notes, packages: all, works, still, plan, planTotal: describe(now, base, ctx), alone: alone.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1)).map(x => ({ what: x.id, netDay: Math.round(value(x.c, base, ctx).net) })), ctx };
 }
 // the difference of a package laid onto another company; null when both touch the same thing
 function replay(pkg, base, now) {
@@ -3456,7 +3463,9 @@ function contextOf(src) {
   return [...c.values()].map(t => ({ t, v: (price(t, g) || 0) - km(b.pos, t.pos) * 0.12 })).sort((x, y) => y.v - x.v || (stopKey(x.t) < stopKey(y.t) ? -1 : 1)).map(x => x.t); };
   const unlock = (b, node) => { if (!b.tree || b.tree.problem) return null; const got = b.tree.nodes.find(n => n.id === node); if (!got) return null; if (got.rank > 0) return { cost: 0, steps: [] }; const p = PLAN.skillPaths(b.tree).paths.find(q => q.steps[q.steps.length - 1].id === node); return p ? { cost: sum(p.steps, s => s.cost), steps: p.steps } : null; };
   // what the buyers read so far take of a good: used for a buyer that was not read, and named as an assumption
-  const usual = {}; for (const q of Object.values(src.buyers || {})) for (const [g, x] of Object.entries(q.goods)) if (x.perHour > 0) usual[g] = Math.min(usual[g] || Infinity, x.perHour);
+  const usual = { ...(facts.buyersTake || {}) }, readAny = new Set(); for (const q of Object.values(src.buyers || {})) for (const [g, x] of Object.entries(q.goods)) if (x.perHour > 0) { usual[g] = readAny.has(g) ? Math.min(usual[g], x.perHour) : x.perHour; readAny.add(g); }
+  // a good no buyer was read for: the least any buyer of that kind of cargo takes, never without a limit
+  const least = {}; for (const [g, x] of Object.entries(usual)) { const c = cargo[g]; least[c] = Math.min(least[c] || Infinity, x); } const any = Math.min(...Object.values(least)); for (const g of Object.keys(cargo)) if (!usual[g] && ok(least[cargo[g]] || any)) usual[g] = least[cargo[g]] || any;
   const ages = Object.entries(src.ages || {}).filter(([, h]) => !(ok(h) && h <= OPT.hoursStale)).map(([k, h]) => k + (ok(h) ? ' are ' + Math.round(h) + ' h old' : ': age unknown'));
   return { now: src.now, find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
 }
@@ -3605,15 +3614,17 @@ const WORKS = ['build', 'upgrade', 'depot'];
 function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [] }) {
   const ctx = plan.ctx, seen = new Set(), all = [];
   const put = (p, why) => { const id = p.what || p.steps.join(' + '); if (seen.has(id)) return; seen.add(id); all.push({ what: id, ops: p.ops, cost: p.cost, netDay: Math.round(p.netDay * (factor[(p.ops[0] || {}).op] || 1)), worth: p.worth, waitH: p.waitH || 0, why: why || p.why || [].concat(p.better.length ? 'better: ' + p.better.join('; ') : [], p.displaced.length ? 'worse: ' + p.displaced.join('; ') : [], p.assumptions.length ? 'assumed: ' + p.assumptions.slice(0, 3).join('; ') : []).join(' | ') }); };
-  const busy = new Set(); for (const p of plan.plan) { put(p); for (const o of p.ops) if (WORKS.includes(o.op)) busy.add(o.key); }
-  // no work that is worth anything stands idle: further upgrades and buildings the plan had no part for
-  for (const p of plan.packages) { const w = p.ops.filter(o => WORKS.includes(o.op)); if (p.netDay > 0 && w.length && !w.some(o => busy.has(o.key))) { w.forEach(o => busy.add(o.key)); put(p); } }
-  for (const p of fleetPackages(src, ctx)) put(p);
+  for (const p of plan.plan) put(p);
+  // what the plan needs a truck for is not swapped for something else meanwhile
+  const mine = new Set(plan.plan.flatMap(p => keysOf(p.ops)).filter(k => /^truck /.test(k)));
+  for (const p of fleetPackages(src, ctx)) if (!keysOf(p.ops).some(k => mine.has(k))) put(p);
   const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
   let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, failed = p => { const f = fails[failKey(p)]; return !f || src.now - f.at > 864e5 ? '' : f.n >= 3 ? 'failed three times, again tomorrow (' + f.why + ')' : src.now - f.at < 30 * 60000 ? 'failed, tried again after 30 min (' + f.why + ')' : ''; }, all1 = src.world.depots.flatMap(d => d.vehicles || []);
   for (const p of all) {
     const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), young = first.filter(o => o.op === 'route').flatMap(o => o.stops.map(s => s.at)).map(k => src.world.buildings && src.world.buildings.find(b => b.key === k && b.construction && !(b.level > 0) && b.construction.dueAt > src.now + 5 * 60000)).filter(Boolean), away = first.filter(o => o.op === 'truck' && o.replaces).map(o => all1.find(v => v.num === o.replaces)).filter(v => v && (v.onJob || v.inService)), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
-    const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > money ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
+    const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > Math.max(0, money) ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
+    // a better step that only waits for a truck to come home or a building to stand keeps its trucks and routes
+    if (why && (young.length || away.length) && !no.length) keys.filter(k => /^(truck|route) /.test(k)).forEach(k => taken.add(k));
     if (why) { wait.push({ ...p, wait: why }); continue; }
     money -= cost; keys.forEach(k => taken.add(k)); start.push({ ...p, first, later: now.length ? rest : [] });
   }
@@ -5083,6 +5094,8 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
     if (!load('bank', null) || Date.now() - load('bank', null).at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); engineAt = 0; log('Engine: loan room read, calculating again'); return; } catch (e) { if (!(e instanceof Abort)) throw e; log('Engine: bank not read, ' + e.message); } }
     await settleOps();
     if (openOps().some(o => o.kind === 'buy' || o.id === 'damaged')) { log('Engine: an unfinished purchase must be explained first: ' + openOps().filter(o => o.kind === 'buy' || o.id === 'damaged').map(o => o.target + ' (' + ((o.check || {}).why || o.stage) + ')').join(', ')); return; }
+    // what the buyers on the routes take an hour: goods nobody has read first, then each buyer every few days
+    { const have = load('buyers', {}), known = new Set(Object.values(have).flatMap(b => Object.keys(b.goods || {}))), ask = world.routes.data.routes.filter(r => r.kind !== 'passenger' && !r.paused && r.mode === 'loop').map(r => ({ r, s: r.stops.filter(s => s.actions.includes('sell')) })).filter(x => x.s.length === 1 && !(Date.now() - (have[sellKey(x.s[0])] || { at: 0 }).at < UPGRADE.buyerDays * 864e5)).sort((a, b) => a.r.goods.every(g => known.has(g)) - b.r.goods.every(g => known.has(g)) || a.r.number - b.r.number).map(x => x.r.number), seen = new Set(), first = ask.filter(n => { const g = world.routes.data.routes.find(r => r.number === n).goods.join(); return !seen.has(g) && seen.add(g); }), n = ask.length ? await readBuyers(first.concat(ask.filter(x => !first.includes(x)))) : 0; if (n) { engineAt = 0; log('Engine: ' + n + ' buyers read: ' + Object.entries(Object.values(load('buyers', {})).reduce((o, b) => { for (const [g, x] of Object.entries(b.goods)) o[g] = x.perHour; return o; }, {})).map(([g, x]) => g + ' ' + x).join(', ') + ' an hour'); } }
     // points nobody has a tree for: read a few trees a pass, then judge again
     const unread = world.buildings.data.buildings.filter(b => b.skillPoints > 0 && !treeOf(b.id)).slice(0, RUN.trees); let did = 0;
     for (const b of unread) { if (!await skillPause()) break; try { await openTree(b); did++; } catch (e) { if (!(e instanceof Abort)) throw e; trees[b.id] = { building: b.id, problem: 'its skill tree could not be read', at: Date.now() }; save('trees', trees); log('Engine: ' + e.message); } finally { await toMap(); } }
