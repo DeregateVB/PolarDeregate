@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.0
+- Why trucks stand idle is recorded every ten minutes, from the game's own calculation of each open offer: no truck of the type, too late (and by how much), loses money, would miss a night route.
+- The engine's workshop visits found no page ("wrong page"): the model name was missing in the check.
+
 ## 0.70.0
 - Buying buses and building stops are ranked with everything else. The bus depots are full, so a bigger bus takes the place of the most worn small one of a full line (off the line, home, sold, bought, on the line). Stops are ranked, not built by the engine yet.
 - A step whose result the game has not shown yet is looked at again later. It was taken back before (Line 11 stood, only the confirmation was late).

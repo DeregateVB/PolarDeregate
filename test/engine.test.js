@@ -110,3 +110,7 @@ test('buses: a bigger bus and one more stop are ranked with their price; a full 
   const l = E.busPackages({ ...busSrc(1), money: { rate: 0.015 } }), swap = n => l.find(p => p.ops[0].op === 'bus' && p.ops[0].line === n), stop = n => l.find(p => p.ops[0].op === 'stop' && p.ops[0].line === n);
   assert.equal(swap(10).ops[0].price, 22000); assert.ok(swap(10).cost > 7000 && swap(10).cost < 22000, 'less the sale of the old bus'); assert.ok(swap(10).netDay > (swap(8) ? swap(8).netDay : 0)); assert.equal(stop(10).cost, 15000); assert.deepEqual(E.keysOf(stop(10).ops), ['line 10']);
 });
+test('idle trucks: every offer left has one reason, lateness in minutes', () => {
+  const x = require('../polarlogix-dispatch-advisor.user.js').PLAN.whyIdle([{ cargo: 'Bulk', read: true, nobody: true }, { cargo: 'Bulk', read: true, spare: -4, profit: 100 }, { cargo: 'General cargo', read: true, spare: 20, profit: -5 }, { cargo: 'General cargo', read: false }], 8);
+  assert.equal(x.offers, 4); assert.equal(x.by.Bulk['too late'], 1); assert.equal(x.lateMin, 12); assert.equal(x.sum['loses money'], 1); assert.equal(x.sum['no free truck of this type or size'], 1); assert.match(x.text, /not looked at/);
+});

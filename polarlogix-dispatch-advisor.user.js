@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.70.0
+// @version      0.71.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.70.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.71.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.70.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.71.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3099,7 +3099,14 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { serviceLimit, PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  // offers -> how many are left for which reason, by cargo
+  function whyIdle(offers, minSpare) {
+    const by = {}, late = [], why = o => !o.read ? 'not looked at' : o.nobody ? 'no free truck of this type or size' : o.profit !== null && o.profit <= 0 ? 'loses money' : o.spare !== null && o.spare < minSpare ? 'too late' : o.route ? 'would miss a night route' : 'can be taken';
+    for (const o of offers) { const w = why(o), x = by[o.cargo] = by[o.cargo] || {}; x[w] = (x[w] || 0) + 1; if (w === 'too late') late.push(minSpare - o.spare); }
+    const sum = {}; for (const x of Object.values(by)) for (const [k, n] of Object.entries(x)) sum[k] = (sum[k] || 0) + n; late.sort((a, b) => a - b); const mid = late.length ? Math.round(late[Math.floor(late.length / 2)]) : null;
+    return { offers: offers.length, by, sum, lateMin: mid, text: Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k + (k === 'too late' ? ' (middle one by ' + mid + ' min)' : '')).join(', ') };
+  }
+  const PLAN = { whyIdle, serviceLimit, PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   // ================================================================== THE ENGINE: the model of the whole company (docs/engine-design.md, docs/company-model.md)
   // Pure: works on data only, runs in a worker of the page and in Node. Nothing in here clicks, sends or stores.
@@ -4006,6 +4013,10 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   // open only the front-runner until the front-runner has fresh numbers
   let jobsInPass = 0;   // ms of dispatch turns inside the running pass
   let planning = false;   // a planner is waiting for its turn back
+  // why the free trucks stand: every open offer with the reason it is not taken, from the game's own calculation
+  function idleReasons() { return PLAN.whyIdle(scan().map(o => { const e = book.get(o.key), c = e && e.c; return { cargo: o.cargo, units: o.units, pay: o.pay, km: o.km, min: o.deadline, read: !!e, nobody: !!e && !e.c, spare: c ? c.spare : null, profit: c ? c.profit : null, route: !!(e && e.fit && !e.fit.ok && c) }; }), S.minSpare); }
+  let idleSaid = 0;
+  function sayIdle(free) { if (Date.now() - idleSaid < 10 * 60000 || free.nums.length < 5) return; idleSaid = Date.now(); const x = idleReasons(); save('idleWhy', load('idleWhy', []).concat({ at: Date.now(), free: free.nums.length, ...x }).slice(-150)); log('Jobs: ' + free.nums.length + ' trucks free, ' + x.offers + ' offers: ' + x.text); }
   async function pickBest(free) {
     for (let reads = 0; ; reads++) {
       const top = scan().find(o => worthOpening(o, free));
@@ -4151,7 +4162,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   }
   async function payService(t, tag, page, dry) {
     try {
-      need(await waitFor(() => new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
+      need(await waitFor(() => new RegExp((t.model ? t.model + ' ' : '') + tag + '\\b').test(page())), 'wrong page for ' + tag);
       await nap(1500);
       // a truck in the workshop may have no Service button at all
       if (/In service/i.test(page())) return tag + ' is in the workshop';
@@ -7250,7 +7261,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     say(who + ', choosing a job');
     const best = await pickBest(free);
     if (!best) sampleIdle(free.pallets, free.t, offers);
-    if (!best) { say(who + ', no job right now that pays and arrives on time'); return followUp(free); }
+    if (!best) { sayIdle(free); say(who + ', no job right now that pays and arrives on time'); return followUp(free); }
     return take(best);
   }
   let lastHold = 0;
