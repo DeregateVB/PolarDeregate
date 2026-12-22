@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.0
+- Buying buses and building stops are ranked with everything else. The bus depots are full, so a bigger bus takes the place of the most worn small one of a full line (off the line, home, sold, bought, on the line). Stops are ranked, not built by the engine yet.
+- A step whose result the game has not shown yet is looked at again later. It was taken back before (Line 11 stood, only the confirmation was late).
+- Line changes survive an interruption: each half is on disk before the next click, and a line that already stands is not made twice.
+
 ## 0.69.0
 Buses are on the engine's scale. A line's fares come from the books (driving hours only) and grow with its places in the measure it is full, so buses go from empty lines to full ones: inside a bus depot by the line editor, from another depot as a second line on the same stops. Each change is confirmed in the game's data, has a way back, is measured over the first whole day (fares, less what the buses cost more) and taken back when it lost money. A changed line then rests until it is measured.
 

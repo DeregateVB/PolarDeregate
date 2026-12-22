@@ -56,8 +56,8 @@ test('a weak truck gives way only to a kind that clearly earns more than its own
   assert.ok(l[1].netDay < l[0].netDay); assert.equal(E.fleetPackages(src(3300), ctx).length, 0); assert.equal(E.fleetPackages(src(15000, { boughtAt: at(12) - 864e5 }), ctx).length, 0, 'too young to judge');
 });
 test('source guards: a vehicle is sold only as the first half of a replacement, and never with the money unknown', () => {
-  const calls = src.split('\n').filter(l => /await sellHere\(/.test(l)); assert.equal(calls.length, 2); const i = src.indexOf('async function truckDo'), j = src.indexOf('async function sellHere'); assert.ok(j > 0 && i > j);
-  assert.ok(calls.every(c => src.indexOf(c) > src.indexOf('if (o.replaces && !st.gone) {')), 'only inside the replacement'); assert.match(src, /allowedSell = t => \/\^Sell\( for €/); assert.match(src, /Math\.min\(shown\(\), spent\.left\)/);
+  const calls = src.split('\n').filter(l => /await sellHere\(/.test(l)); assert.equal(calls.length, 3); assert.ok(src.indexOf("await sellHere('#' + v.num + ' (' + v.model + ')', hook); }));\n        st.gone") > src.indexOf('async function busDo'), 'a bus only on the way to a bigger one'); const i = src.indexOf('async function truckDo'), j = src.indexOf('async function sellHere'); assert.ok(j > 0 && i > j);
+  assert.ok(calls.filter(c => !/p\.undo = \[\]; keepIt\(\); await sellHere/.test(c)).every(c => src.indexOf(c) > src.indexOf('if (o.replaces && !st.gone) {')), 'only inside the replacement'); assert.match(src, /allowedSell = t => \/\^Sell\( for €/); assert.match(src, /Math\.min\(shown\(\), spent\.left\)/);
 });
 test('production first: the plan names the trucks it uses or replaces, and only plans that are worth something claim any', () => {
   const route = (id, add) => ({ op: 'route', id, stops: [{ at: 'a 1' }], was: null, add, remove: [], goods: [] }), a = E.agenda(S(1e5, 0), plan([pack('A', [route(5, [7, -1])], 0, 900), pack('B', [route(6, [8])], 0, -5), pack('C', [{ op: 'truck', replaces: 9, cost: 10, name: 'x', depot: 1 }], 10, 50)]), { can: ['route', 'truck'] });
@@ -90,14 +90,14 @@ const busSrc = (depotFull = 1, o = {}) => {
   return { now: day(22, 20), world: { depots, routes: [line(10, depotFull, nums[0], ['a', 'b', 'c']), line(8, 1, nums[1], ['x', 'y', 'z'])] }, earnings: { routes: [{ number: 10, bus: true, fill: 63 }, { number: 8, bus: true, fill: 21 }] }, ledger: [{ t: day(22, 7), r: [[10, 1, 0, 0], [8, 1, 0, 0]] }, { t: day(22, 19), r: [[10, 1, 36000, 6000], [8, 1, 36000, 24000]] }], ...o };
 };
 test('buses: go from the empty line to the full one, inside a depot by a move, from another depot as a second line on the same stops', () => {
-  const same = E.busPackages(busSrc(1)); assert.equal(same.length, 1, 'never from the full line to the empty one'); const op = same[0].ops[0]; assert.equal(op.op, 'buses'); assert.equal(op.from, 8); assert.equal(op.to, 10); assert.ok(op.nums.length >= 1 && op.nums.length <= 4, 'at most 40 % at once'); assert.ok(same[0].netDay > 0 && same[0].cost === 0);
-  const other = E.busPackages(busSrc(2)); assert.equal(other.length, 1); assert.equal(other[0].ops[0].op, 'line'); assert.equal(other[0].ops[0].depot, 1); assert.deepEqual(other[0].ops[0].stops, ['a', 'b', 'c']); assert.ok(other[0].netDay < same[0].netDay, 'a second line counts less than buses on the line itself');
+  const moves = s => E.busPackages(s).filter(p => /^(buses|line)$/.test(p.ops[0].op)), same = moves(busSrc(1)); assert.equal(same.length, 1, 'never from the full line to the empty one'); const op = same[0].ops[0]; assert.equal(op.op, 'buses'); assert.equal(op.from, 8); assert.equal(op.to, 10); assert.ok(op.nums.length >= 1 && op.nums.length <= 4, 'at most 40 % at once'); assert.ok(same[0].netDay > 0 && same[0].cost === 0);
+  const other = moves(busSrc(2)); assert.equal(other.length, 1); assert.equal(other[0].ops[0].op, 'line'); assert.equal(other[0].ops[0].depot, 1); assert.deepEqual(other[0].ops[0].stops, ['a', 'b', 'c']); assert.ok(other[0].netDay < same[0].netDay, 'a second line counts less than buses on the line itself');
   assert.deepEqual(E.keysOf(same[0].ops).sort(), ['line 10', 'line 8']);
 });
 test('buses: a line without books or one still being measured is left alone', () => {
   assert.equal(E.busPackages(busSrc(1, { ledger: [] })).length, 0);
-  const at = new Date(2026, 11, 21, 21).getTime(); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 5).getTime()), false); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 20).getTime()), true); assert.equal(E.lineResting(at, new Date(2026, 11, 23, 9).getTime()), false);
-  assert.equal(E.busPackages(busSrc(1, { lineChanged: { 10: at } })).length, 0);
+  const at = new Date(2026, 11, 21, 21).getTime(); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 5).getTime()), true); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 20).getTime()), true); assert.equal(E.lineResting(at, new Date(2026, 11, 23, 9).getTime()), false);
+  assert.equal(E.busPackages(busSrc(1, { lineChanged: { 10: at } })).filter(p => p.ops[0].line !== 8).length, 0);
 });
 test('buses: a change is judged on the first whole day, less what the buses cost more, and taken back when it lost money', () => {
   const day = (d, h) => new Date(2026, 11, d, h).getTime(), step = { at: day(22, 21), what: 'move', netDay: 9000, undo: [{ op: 'buses', from: 10, to: 8, nums: [6] }], ops: [{ op: 'buses', from: 8, to: 10, nums: [6], costDay: 500 }] };
@@ -105,4 +105,8 @@ test('buses: a change is judged on the first whole day, less what the buses cost
   assert.equal(E.judge([{ ...step }], book(5000, day(23, 12)), [], day(23, 13)).done.length, 0, 'half a day is no verdict');
   const good = E.judge([{ ...step }], book(5000), [], day(24, 1)); assert.equal(good.done.length, 1); assert.equal(good.done[0].measured, 4500); assert.equal(good.undo.length, 0);
   const bad = E.judge([{ ...step }], book(-5000), [], day(24, 1)); assert.equal(bad.done[0].measured, -5500); assert.equal(bad.undo.length, 1);
+});
+test('buses: a bigger bus and one more stop are ranked with their price; a full line gains more than an empty one', () => {
+  const l = E.busPackages({ ...busSrc(1), money: { rate: 0.015 } }), swap = n => l.find(p => p.ops[0].op === 'bus' && p.ops[0].line === n), stop = n => l.find(p => p.ops[0].op === 'stop' && p.ops[0].line === n);
+  assert.equal(swap(10).ops[0].price, 22000); assert.ok(swap(10).cost > 7000 && swap(10).cost < 22000, 'less the sale of the old bus'); assert.ok(swap(10).netDay > (swap(8) ? swap(8).netDay : 0)); assert.equal(stop(10).cost, 15000); assert.deepEqual(E.keysOf(stop(10).ops), ['line 10']);
 });
