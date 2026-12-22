@@ -5,10 +5,10 @@ Authorised by the user: recipes of Quarries 2 and 4, Routes 67 and 68. Nothing e
 ## State of the change
 | Step | State |
 |---|---|
-| 1. Quarry 2: sand -> mix | INTENDED |
-| 2. Quarry 4: gravel -> mix | INTENDED |
-| 3. Route 67 | INTENDED |
-| 4. Route 68 | INTENDED |
+| 1. Quarry 2: sand -> mix | DONE 17:11:28, confirmed by the game |
+| 2. Quarry 4: gravel -> mix | DONE 17:11:28, confirmed by the game |
+| 3. Route 67 | DONE 17:12:06, read back as planned |
+| 4. Route 68 | DONE 17:12:15, read back as planned |
 
 **If this list is not finished (all DONE or all UNDONE), the package is incomplete: look at the four items in the game, then restore as below. Route 67 must never run changed alone, plant 3 would lack gravel.**
 Do not switch on Routes or the Director during the trial: they may rewrite Routes 67 and 68.
@@ -68,3 +68,12 @@ Last 7 days (game statistics, read Dec 22 07:43):
 | 68 | 5468 s | #36 | 15,743 | 8,961 | 6,782 | 40 % |
 
 These seven days contain earlier recipes and stands, so they are background, not the comparison. **Compared is the state right before the change: plant 2 stands, plant 3 runs, Quarry 2 sells raw sand.**
+
+## Open point found before the change
+How a truck loads several goods at one stop is not known; the model loads in proportion to stock. Quarry 4 starts with 326 of 338 gravel: if gravel goes first, little sand leaves Quarry 4 until that is worked off, and a full gravel store stops the mix. Decided by the first load of #36.
+
+## Comparison after the change (17:12:42)
+All other routes, vehicles, recipes and levels equal to the baseline.
+
+## Where the measurement is
+Page storage of the game browser: `trial6768.baseline`, `trial6768.samples` (stocks each minute, passive, from data the page loads anyway), `trial6768.state`. The samples stop when the page is reloaded.
