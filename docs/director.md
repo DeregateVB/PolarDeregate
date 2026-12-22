@@ -90,7 +90,7 @@ Method note: the body of `/api/routes` is only loaded at page start, before any 
 
 ## Financing, truck payback and night contracts (v0.52.0, user Dec 20)
 - Loan terms (Bank page): 1.5 % a day, fixed per loan, repayable any time; limit EUR 5,000 + 50 % of company value; the excess over a shrunk limit also costs 1.5 % a day.
-- A loan is taken only for a purchase already decided, only its shortfall, and only when the payback is at most 44 days (1 / (rate x 1.5)). Own cash may wait up to 60 days (buildings), 30 (depots, trucks). This replaces "always take the maximum" (newer user order).
+- Replaced by v0.57.0 (growth first, docs/growth-policy.md): payback limits are gone. Was: A loan is taken only for a purchase already decided, only its shortfall, and only when the payback is at most 44 days (1 / (rate x 1.5)). Own cash may wait up to 60 days (buildings), 30 (depots, trucks). This replaces "always take the maximum" (newer user order).
 - Night contracts: at least EUR 2,500 a night per reserved truck, best per truck first. Running contracts stay. The real lap of a saved route is kept in `laps`. A truck that is sold or reserved triggers an immediate repair (`nightAssign`).
 
 ## Chains, debt cost and measured results (v0.53.0, Dec 20)

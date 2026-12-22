@@ -22,14 +22,13 @@ test('an upgrade is worth what the chain can really take, nothing if it has nowh
   assert.strictEqual(PLAN.upgradeGains({ buildings: [forest, saw], routes, vehicles, prices, skip: ['forestry 2'] })['forestry 2'], undefined);
 });
 
-test('spare cash buys the best upgrade within the longer payback; a bus slot is valued at real fares', () => {
+test('spare cash buys the best upgrade (every feasible one); a bus slot is valued at real fares', () => {
   const buildings = [{ ...forest }, { ...mill }];
-  const p = PLAN.capitalPlan({ cash: 200000, depots: [], buildings, gains: { 'forestry 2': 4100, 'mill 1': 2500 }, spent: 0 });
-  assert.strictEqual(p.actions.length, 1);
-  assert.strictEqual(p.actions[0].depot, 'Forestry 2');
+  const p = PLAN.capitalPlan({ cash: 200000, depots: [], buildings, gains: { 'forestry 2': 4100, 'mill 1': 2500 }, spent: 0, loan: 100000, dayLimit: 600000 });
+  assert.deepStrictEqual(p.actions.map(a => a.depot), ['Forestry 2', 'Mill 1'], 'every feasible one, best first');
   const d = { number: 3, mode: 'passenger', slots: 10, used: 10, next: { level: 4, costEur: 200000, slots: 12 } };
   const plan = perSlot => PLAN.capitalPlan({ cash: 400000, depots: [d], waiting: 2000, perSlot, spent: 0, dayLimit: 300000 }).actions.length;
-  assert.strictEqual(plan({}), 0);
+  assert.strictEqual(plan({}), 1);   // v0.57.0: no payback limit; the waiting passengers are the demand test
   assert.strictEqual(plan({ passenger: 4000 }), 1);
 });
 

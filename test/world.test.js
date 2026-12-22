@@ -463,9 +463,9 @@ test('allowedCapital: the two upgrade buttons only, the price near the plan', ()
 });
 
 const d = (mode, number, slots, used, level, cost, more) => ({ mode, number, slots, used, next: level ? { level, costEur: cost, slots: more } : null, construction: null });
-test('capitalPlan: free slots first, then one upgrade that pays back', () => {
+test('capitalPlan: depot levels before vehicles', () => {
   const p = PLAN.capitalPlan({ cash: 200000, depots: [d('freight', 7, 9, 7, 4, 24000, 12), d('passenger', 3, 9, 9, 4, 24000, 12)], waiting: 1000, idle: 0 });
-  assert.deepStrictEqual(p.actions.map(a => [a.kind, a.depot]), [['vehicle', 'Depot 7'], ['vehicle', 'Depot 7'], ['upgrade', 'Depot 7']]);
+  assert.deepStrictEqual(p.actions.map(a => [a.kind, a.depot]), [['upgrade', 'Depot 7'], ['vehicle', 'Depot 7'], ['vehicle', 'Depot 7']]);
 });
 test('capitalPlan: the floor, the day cap, idle trucks and empty stops hold it back', () => {
   const depots = [d('freight', 7, 9, 7, 4, 24000, 12), d('passenger', 3, 9, 8, null)];
@@ -473,9 +473,9 @@ test('capitalPlan: the floor, the day cap, idle trucks and empty stops hold it b
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 200000, depots, waiting: 0, idle: 9 }).actions, []);
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 200000, depots, waiting: 1000, idle: 0, spent: PLAN.CAPITAL.perDay }).actions, []);
 });
-test('capitalPlan: an upgrade over the payback limit or under construction is not taken', () => {
-  const slow = PLAN.capitalPlan({ cash: 9e5, depots: [d('freight', 1, 9, 9, 3, 200000, 11)], idle: 0 });
-  assert.ok(!slow.actions.length && /payback/.test(slow.skipped[0].why));
+test('capitalPlan: a slow upgrade is taken, one under construction is not', () => {
+  const slow = PLAN.capitalPlan({ cash: 9e5, depots: [d('freight', 1, 9, 9, 3, 200000, 11)], idle: 0, dayLimit: 300000 });
+  assert.strictEqual(slow.actions.length, 1);
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [{ ...d('freight', 1, 9, 9, 3, 1000, 11), construction: {} }], idle: 0 }), { actions: [], skipped: [] });
 });
 

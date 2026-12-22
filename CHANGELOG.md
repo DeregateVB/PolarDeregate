@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.57.0
+Growth first (user, Dec 22): productive investment comes before voluntary repayment.
+- The 30, 44 and 60 day payback limits are gone. An investment is made when it can be used (at least half of the added output or capacity has somewhere to go) and covers its own upkeep and running costs.
+- A feasible investment borrows its shortfall, while a day's operating profit covers a day's interest.
+- Every feasible building upgrade starts in the same pass (before depot levels and vehicles); upgrades under construction count, so demand is not used twice; a producer and its factory that only pay off together are judged as one.
+- Repayment is unchanged, but also keeps the money for feasible investments that could not start.
+
 ## 0.56.3
 No night route for a contract that ends before it can be delivered (live Dec 22: Maple Ranch, last period, 12 h left, route set for 00:30).
 - A last-period contract needs every outstanding load home before the period ends; else no route is made or changed and the reason is shown. Unknown duration or end counts as not feasible.

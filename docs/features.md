@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.56.3.
+Keep it up to date with every change. Current version: 0.57.0.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
@@ -94,7 +94,7 @@ Both show under "Done by this check". Only on "check now".
 **Window:** Next step; Free to do now; Spend money on? (YES / NO / WAIT with cost, EUR/day, payback days, how sure, reason); Facts used.
 **Reads:** Routes and Buildings tabs, each production building (status, stock, skill points, level-2 table, "Ship <good>" buyers), the route editor price (then Cancel), Finances (profit and loss table), Bank (loans, rate), balance and level in the header, its own idle-truck samples.
 **Logic (`recommend`, pure, tested):**
-- Repaying loans (1.5 %/day, sure) is the bar; a purchase must clearly beat it (x1.5) to be the next step.
+- Repaying loans (1.5 %/day, sure) is the bar; a purchase must clearly beat it (x1.5) to be the next step. (This is the advice window only; what the Director buys follows docs/growth-policy.md.)
 - Box trucks: judged on how often one stood idle with no job (at least 45 samples): over 30 % NO, under 10 % YES, else WAIT; WAIT if hardly any offer is left over. Value = half of yesterday's contract profit per truck ("rough").
 - Tippers (v0.17.0, user Dec 12: more tippers to clear the bulk offers clogging the list): from every bulk offer seen (last 48 h, max 200): median profit per tipper load x loads in 12 h x 0.5, less upkeep; capped by how many tippers the arriving offers could feed (half counted). Tippers on goods routes are not counted as free; the count comes from the jobs button's service pass. NO if one already waits over half the time. Recommends one at a time.
 - Another quarry (+ tipper unless tippers stand idle): quarry output x the current buyer price minus running costs ("estimate": assumes it runs and sells all day).
@@ -117,8 +117,8 @@ Both show under "Done by this check". Only on "check now".
 - New routes try the depots in `ROUTING.depotFirst` (4, 6) first (v0.34.39); a depot with no free hauler of the rig is skipped.
 - New routes: loop without depot return, empty-lap pause "Never", named "Goods <building>"; the lap is read from the editor.
 - Reserved: every vehicle on a managed route is set to Reserved on its vehicle page (no contracts, no recurring), up to 6 per check.
-- Money (v0.52.0, user Dec 20): payback limit 30 days; a purchase may borrow its shortfall (1.5 % a day, 44-day limit), never more. Night contracts need EUR 2,500 a night per reserved truck.
-- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (gain/day x 5 days >= price (`ROUTING.paybackDays`, 5 since v0.34.14), cash after purchase >= EUR 20,000 (`ROUTING.cashReserve`), max 4 per check (`buyPerPass`), max 12 per 24 h (`buyPerDay`), up to 6 vehicles per route (`maxVehicles`) since v0.34.39), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
+- Money (v0.52.0, user Dec 20): (v0.57.0) no payback limit: what can be used is bought, upgrades first, and may borrow its shortfall while a day of profit covers a day of interest (docs/growth-policy.md). Night contracts need EUR 2,500 a night per reserved truck.
+- Buying (user, Dec 16): when a route needs more rigs than are free, the missing rig goes on a shopping list and is bought only if `mayBuy` agrees (at least half of the rig in use, cash after purchase >= EUR 20,000 (`ROUTING.cashReserve`), max 4 per check (`buyPerPass`), max 12 per 24 h (`buyPerDay`), up to 6 vehicles per route (`maxVehicles`) since v0.34.39), at the depot that parks the class and has the most free places (`pickDepot`; semis only at depots 1-3). Only "Buy vehicle" and "Buy for EUR x" (x <= 110 % of the shop's list price) are clickable (`allowedBuy`); the general `forbidden` check is unchanged. The trailer is coupled by size, and a second check runs 2 min later to give the new rig its route.
 - **Untested live** (written from the Dec 16 hand run): `fixLoop`, `topUp`, `reserveNums`, `buyRig`, `coupleTrailers`, `noReturn`. Anything unexpected throws and the button stops with a warning. `fixtures/depot-info.txt` and `fixtures/shop.txt` are rebuilt from what was read by hand; re-capture them on first use.
 - Dead for now: Dairy 1 (needs a Farm with Dairy herd) and the Cement works (needs a Quarry with Limestone face): no route is made for them.
 

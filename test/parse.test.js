@@ -857,11 +857,13 @@ test('a source that mostly feeds one factory gets a feed loop, a heavy log-to-ti
   assert.strictEqual(PLAN.pairFirst({ name: 'Forestry 2' }, [{ name: 'Sawmill 1' }, { name: 'Sawmill 2' }])[0].name, 'Sawmill 2');
 });
 
-test('buying: only with payback, reserve and limits', () => {
-  const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0 };
+test('buying: only what would be used, with reserve and limits', () => {
+  const ok = { cash: 400000, cost: 21000, perDay: 9000, boughtToday: 0, boughtPass: 0, used: 1 };
   assert.strictEqual(PLAN.mayBuy(ok), null);
   assert.ok(PLAN.mayBuy({ ...ok, cash: 30000 }), 'reserve');
-  assert.ok(PLAN.mayBuy({ ...ok, perDay: 600 }), 'payback over 30 days');
+  assert.strictEqual(PLAN.mayBuy({ ...ok, perDay: 600 }), null, 'a slow payback is allowed');
+  assert.ok(PLAN.mayBuy({ ...ok, used: 0.3 }), 'mostly empty');
+  assert.ok(PLAN.mayBuy({ ...ok, used: undefined }), 'use unknown');
   assert.strictEqual(PLAN.mayBuy({ ...ok, perDay: 3000 }), null, 'a week is fine');
   assert.strictEqual(PLAN.mayBuy({ ...ok, cash: 30000, loan: 50000 }), null, 'loan room counts');
   assert.ok(PLAN.mayBuy({ ...ok, perDay: 0 }), 'no gain');

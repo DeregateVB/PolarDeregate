@@ -1,20 +1,13 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
 const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-const ups = gain => ({ cash: 30000, depots: [], buildings: [{ key: 'mill 1', type: 'mill', next: { level: 2, costEur: 100000 } }], gains: { 'mill 1': gain }, spent: 0, loan: 200000, rate: 0.015 });
+const ups = gain => ({ cash: 30000, depots: [], buildings: [{ key: 'mill 1', type: 'mill', next: { level: 2, costEur: 100000 } }], gains: { 'mill 1': gain }, spent: 0, loan: 200000, rate: 0.015, dayLimit: 500000, debt: 2000000 });
 
-test('borrowing: the hurdle follows the loan rate', () => {
-  assert.strictEqual(Math.floor(PLAN.hurdleDays(0.015)), 44);
+test('borrowing: the shortfall of any feasible investment, however slow it pays back', () => {
   assert.ok(PLAN.allowedBorrow('Borrow'));
   assert.ok(!PLAN.allowedBorrow('Repay'));
-});
-test('borrowing: only what the purchase is short, and only when it beats the loan', () => {
-  const good = PLAN.capitalPlan(ups(4000)).actions[0];
-  assert.strictEqual(good.borrow, 90000);
-  const slow = PLAN.capitalPlan(ups(2000));
-  assert.strictEqual(slow.actions.length, 0);
-  assert.ok(/not worth borrowing/.test(slow.skipped[0].why));
-  assert.strictEqual(PLAN.capitalPlan({ ...ups(2000), cash: 200000 }).actions[0].borrow, 0, 'own money may wait longer');
+  for (const gain of [4000, 2000, 200]) assert.strictEqual(PLAN.capitalPlan(ups(gain)).actions[0].borrow, 90000);
+  assert.strictEqual(PLAN.capitalPlan({ ...ups(2000), cash: 200000 }).actions[0].borrow, 0);
   assert.strictEqual(PLAN.capitalPlan({ ...ups(4000), loan: 10000 }).actions.length, 0, 'loan room too small');
 });
 test('night contracts: must pay per reserved truck', () => {

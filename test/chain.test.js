@@ -27,10 +27,10 @@ test('learning: promised gains are scaled by what earlier works delivered', () =
 test('building limits are read and respected', () => {
   assert.deepStrictEqual(PARSE.caps('Mill\nGrain → Flour\n5/5\nDairy\nMilk → Dairy products\n2/4'), { mill: [5, 5], dairy: [2, 4] });
 });
-test('own cash must beat the loan while loans are open', () => {
+test('open loans no longer hold own cash back from a feasible upgrade (v0.57.0, growth first)', () => {
   const p = debt => PLAN.capitalPlan({ cash: 500000, depots: [], buildings: [{ key: 'cement_works 1', type: 'cement_works', next: { level: 2, costEur: 100000 } }], gains: { 'cement_works 1': 2000 }, spent: 0, rate: 0.015, debt, dayLimit: 500000 }).actions.length;
   assert.strictEqual(p(0), 1);
-  assert.strictEqual(p(1000000), 0);
+  assert.strictEqual(p(1000000), 1);
 });
 
 test('a raw route is never removed for a chain no single truck can run', () => {

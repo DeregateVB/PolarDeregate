@@ -108,7 +108,7 @@ test('version references in package.json, README and docs/features.md match the 
 
 test('the limits written in README and docs match the code', () => {
   const R = src.match(/const ROUTING = \{[\s\S]*?\n  \};/)[0], S = src.match(/const S = \{[^}]*\}/)[0];
-  assert.match(R, /cashReserve: 20000/); assert.match(R, /paybackDays: 30\b/); assert.match(R, /buyPerPass: 4\b/); assert.match(R, /buyPerDay: 12\b/); assert.match(R, /depotFirst: \[4, 6\]/);
+  assert.match(R, /cashReserve: 20000/); assert.doesNotMatch(R, /paybackDays/); assert.match(R, /buyPerPass: 4\b/); assert.match(R, /buyPerDay: 12\b/); assert.match(R, /depotFirst: \[4, 6\]/);
   assert.match(S, /serviceMaxEur: 1500/);
 });
 

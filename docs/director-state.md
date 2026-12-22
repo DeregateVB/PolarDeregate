@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## STATE Dec 22 ~08:10 (v0.56.3 on main, NOT deployed)
+## STATE Dec 22 ~09:00 (v0.57.0 growth-first on main, NOT deployed; docs/growth-policy.md)
 - Live: v0.56.1, Director running in the in-app browser since 07:41, started from the restored backup.
 - v0.56.2: an unknown, stale or unread idle-truck count never buys (live: 6 Cityliners bought with 33 free after a browser wipe). v0.56.3: no night route for a last-period contract that cannot be delivered in time (Maple Ranch). Both await review before deploy.
 - Open: route record Farm 4 unresolved (game refused the save); HTTP 429 about 33/min (683 in 21 min), bursts in the route editor, cause not established; Depot 8 ready about 09:45.
