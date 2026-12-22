@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.75.0
+// @version      0.75.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.75.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.75.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.75.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.75.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3919,9 +3919,9 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   async function deepRead(o) {
     await closeOffer(o);
     log('Jobs: checking ' + dest(o.route));
-    const since = Date.now();
-    if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return false;
-    if (!await waitFor(() => isOpen(findOffer(o)))) return false;
+    const since = Date.now(), shut = () => { unanswered.set(o.key, { n: ((unanswered.get(o.key) || {}).n || 0) + 1, until: Date.now() + 60000 }); return false; };   // cannot be opened: left alone for a minute, else the reading would go round it
+    if (!await click(() => { const li = findOffer(o); return li && li.querySelector('button'); })) return shut();
+    if (!await waitFor(() => isOpen(findOffer(o)))) return shut();
     // the game answers the page's own vehicle request when the offer opens; that answer holds the whole calculation (pay, costs, profit, delivery time)
     // v0.33.1: "No free vehicle can take this cargo now" comes with no vehicle answer: do not wait 10 s for one (reads took 9 s each, the good offers expired unread)
     const nofree = () => { const li = findOffer(o); return !!li && /No free vehicle can take this cargo now/i.test(li.innerText); };

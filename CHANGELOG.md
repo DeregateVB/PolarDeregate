@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.75.1
+An offer that cannot be opened is left alone for a minute.
+
 ## 0.75.0
 Trucks stood idle beside good offers. After eight reads a pass said "no job" although 54 of 88 offers were unread and three were known to be good: unread ones with a better estimate ranked above them. Now the best offer already found good is taken, and the reading goes on at once.
 
