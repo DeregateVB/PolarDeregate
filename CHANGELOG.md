@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.56.3
+No night route for a contract that ends before it can be delivered (live Dec 22: Maple Ranch, last period, 12 h left, route set for 00:30).
+- A last-period contract needs every outstanding load home before the period ends; else no route is made or changed and the reason is shown. Unknown duration or end counts as not feasible.
+- Contracts with further periods are planned as before.
+
 ## 0.56.2
 Unknown is never zero idle trucks (live Dec 22: after a browser wipe six box trucks were bought with 33 free).
 - A vehicle or depot slot is bought only on an idle count that was really read, is no older than fleet data may be (10 min) and is newer than the last purchase; else it is deferred and said so.
