@@ -18,7 +18,7 @@ EUR a day for the whole company: sales minus production, driving and upkeep, min
 33,322 was calculated without the skill trees and took #111 off route 66. With the skills of Sawmill 2 and Forestry 1 and a free low-loader: 42,000 to 46,082. The 48,196 of the acceptance test counts #166 as earning nothing elsewhere, so it is the upper end. Route 149 runs since 19:30; nothing is measured yet.
 
 ## Acceptance test, state of 15:10 (Depot 8 upgrade taken out of the data, it had been started by hand at 15:06)
-Wood rank 1, concrete ranks 2 and 3, Depot 8 found with +8,373 a day (rank 8). Data and script are kept outside the repo in history/acceptance.
+Wood rank 1, concrete ranks 2 and 3, Depot 8 found with +8,373 a day (rank 7). Data and script are kept outside the repo in history/acceptance.
 
 ## Mistake of the evening
 Cement works 3, 4 and 5 (EUR 95,997) were built for one quarry: 49.5 t of limestone an hour, Cement works 1 and 2 need 58, all five 130. Works under construction counted as needing nothing. Fixed in v0.64.1. Way out: another quarry on limestone (cement pays about 31 a tonne of limestone, gravel 15), to be judged by the engine when they stand.
