@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.56.2
+Unknown is never zero idle trucks (live Dec 22: after a browser wipe six box trucks were bought with 33 free).
+- A vehicle or depot slot is bought only on an idle count that was really read, is no older than fleet data may be (10 min) and is newer than the last purchase; else it is deferred and said so.
+- A free-truck list that was not read is no longer recorded as "0 free".
+- The routes pass buys a rig only when the depot's truck list was really shown.
+
 ## 0.56.1
 Startup check, two matching errors found in the live test.
 - Places: route data names a stop by town, contracts say "Business, Town" (17 of 20 were reported without a route). The business name and site type in the route data are now kept; a match needs the business, a town-only agreement is reported as such, not as covered.
