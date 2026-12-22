@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-const b = (key, inputs, outputs, stock = []) => ({ key, stock, placedAt: 0, recipe: { cycleSec: 900, inputs, outputs } });
+const b = (key, inputs, outputs, stock = []) => ({ key, stock, placedAt: 0, level: 1, terms: { batch: 1, sec: 900, inputs, outputs, cost: 0 }, recipe: { cycleSec: 900, inputs, outputs } });
 const forest = b('forestry 1', [], [{ good: 'logs', units: 12 }]);
 const saw = (logs = 0, timber = 0) => b('sawmill 1', [{ good: 'logs', units: 15 }], [{ good: 'timber', units: 9 }], [{ good: 'logs', amount: logs, capacity: 100 }, { good: 'timber', amount: timber, capacity: 100 }]);
 const truck = { num: 126, model: 'grubner_schwerzug', tractor: true, trailer: { model: 'low', body: 'lowloader', cap: 35 } };

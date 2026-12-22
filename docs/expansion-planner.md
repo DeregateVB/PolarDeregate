@@ -20,7 +20,7 @@ Files: `tools/expansion-planner.js` (pure logic), `tools/expansion-report.js` (r
 |---|---|---|
 | Read the game's answers | `PARSE.world`, `PARSE.skillTree` | upkeep, cycle cost and recipe lock per type |
 | What is allowed | limits in the building and depot lists | `unlocks` |
-| Inputs | rates with works under way, `routeFlows` | `balance`: every tonne given out once over all routes |
+| Inputs | rates with works under way, `routeFlows` | - (`PLAN.materials` since v0.58.2) |
 | Trucks | `RIGS`, `canHaul`, `sizeOf` | `truckPool`: spare truck time, a truck's own earnings, new trucks and their slot |
 | Lap times | real laps | `lapModel`, fitted to simple loop routes |
 | Output, buyer, gain | `upgradeLook`, `chainOf` | - |
@@ -39,8 +39,8 @@ No building type is named in the planner.
 - **Time:** gain / cost, discounted by the loan rate for each day until it runs. No payback limit. The order hardly depends on it, except for slow works.
 - **Depots:** judged with the vehicles and levels they need; refused while trucks stand idle, slots are empty or no level parks a useful vehicle.
 
-## Found on the way
-`upgradeLook` counts only the takers on the *same route* as "already using" a supplier. Two factories fed by separate routes from one quarry are both promised the rest. The planner checks this itself (`balance`); the script should get the same check. A test shows the case.
+## Found on the way, fixed in v0.58.2
+`upgradeLook` promised a supplier's rest to factories on separate routes. The script now has one ledger (`PLAN.materials`, docs/building-model.md) and this planner uses it too.
 
 ## Limits
 - Lap times have a mean error of 15 % (16 routes).

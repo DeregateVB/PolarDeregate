@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.58.2
+A raw material is given out once, over all routes (docs/building-model.md, "One ledger for materials").
+- `upgradeLook` counted only the takers on the same route as users of a supplier: two factories on separate routes of one quarry were both promised the rest. New shared `materials()`: every other factory is served first, whichever route feeds it. Counted as demand: paused routes, factories under construction, upgrades under way, steps already planned.
+- Unknown is no supply: an unknown demand, an unknown supplier, a supply stop at a place that was not read, or buildings/routes read more than an hour ago give "unknown". A supplier that stands for its own inputs supplies nothing. Stock is never counted.
+- Raw goods sold today that an upgrade would use are taken off its gain.
+- The goods planner (`allot`) remembers what a source already gives away on its other routes. A trial needs goods nobody else gets. A recipe switch leaves the inputs of factories being built.
+- The expansion planner uses the same ledger; its own copy and its extra check are gone. forbidden() and allowedBuy() unchanged. Not run live yet.
+
 ## 0.58.1
 Spending needs its own permission, and what is unknown never repays a loan (activation check of Dec 22).
 - Three permissions, all off by default and not in the backup: `permit('skills', ['Mill 3'] | true | false)`, `permit('invest', true)`, `permit('repay', true)`. Every click that spends asks again. The panel shows them. `true` for skills means production buildings; depots, bus depots and HQ only by name.

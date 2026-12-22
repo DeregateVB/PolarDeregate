@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## STATE Dec 22 15:30: v0.58.0 runs LIVE with ONLY jobs on; v0.58.1 is on main, NOT deployed
+## STATE Dec 22 15:30: v0.58.0 runs LIVE with ONLY jobs on; v0.58.2 is on main, NOT deployed
 - Live since 15:17 (in-app browser, Imprint page, loaded with `/resume`, then `G().start()`). Director, recurring, bus, routes off. First 10 minutes: 22 jobs accepted and sent, 0 refused requests, no service paid, no loan, skill, purchase or route change.
 - Service: semis cost EUR 30 a point, so #38, #53, #102 (idle, below 40 %, get no jobs) and #130 are refused by the EUR 1,500 limit. The estimate of EUR 9,590 in the check below was wrong for semis. Open decision for the user: a higher limit for semis.
 - v0.58.1 (CHANGELOG): permissions off by default, no repayment on unknowns, whole-chain skills, budgeted skill pages, depot parking. Tests 494/494; forbidden() and allowedBuy() unchanged. The new fetch sharing of equal skill-tree reads and the permissions were never run live.
@@ -9,7 +9,7 @@
 
 ## Expansion planner, Dec 22: report-only tool on main, NOT part of the script
 - docs/expansion-planner.md (how), docs/expansion-report-2026-12-22.md (first result: Cement works 2 unresolved, EUR 1,700-12,600 a day depending on price and trucks if a buyer takes 19 t an hour; nothing ready).
-- Next: read what the cement buyer and routes 60, 61, 63, 65, 66, 70 take an hour; sand for Concrete plants 2 and 4; use `balance` in `upgradeLook` (a supplier is promised twice when its takers are on separate routes).
+- Next: read what the cement buyer and routes 60, 61, 63, 65, 66, 70 take an hour; sand for Concrete plants 2 and 4.
 
 ## Activation check v0.58.0, Dec 22 15:15: jobs switch alone GO, full Director NO-GO (nothing started)
 - `/deploy` ends with startDirector() = every switch on. For a controlled start use `/resume`, then `G().start()` (jobs only). Skills, investment, borrowing for them and repayment run only with the Director flag; the "check now"/advise() call also learns skills. The routes switch alone can buy rigs.

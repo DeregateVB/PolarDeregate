@@ -53,27 +53,12 @@ function unlocks(w) {
 }
 
 // ---------------------------------------------------------------- who makes and takes what. Every unit is given out once
-const boost = b => b.construction && b.level !== 0 && b.terms && b.next && b.next.batch ? b.next.batch / b.terms.batch : 1;
-const rate = (b, side, good) => b.terms && b.terms.sec ? sum(b.terms[side].filter(x => x.good === good), x => x.units) * 3600 / b.terms.sec * boost(b)
-  : b.recipe && b.recipe.cycleSec ? sum((b.recipe[side] || []).filter(x => x.good === good), x => x.units) * 3600 / b.recipe.cycleSec : 0;
-const made = (b, g) => b.terms && b.level !== 0 ? rate(b, 'outputs', g) : 0, takes = (b, g) => rate(b, 'inputs', g);
+// the script's own ledger (PLAN.materials, v0.58.2): the live evaluator and this report cannot disagree about what is left
+const made = PLAN.makesOf, takes = PLAN.takesOf;
 const inputsOf = b => ((b.recipe || {}).inputs || []).map(x => x.good), outputsOf = b => ((b.recipe || {}).outputs || []).map(x => x.good);
-// last = served after everybody else (what is being judged must not push out what already runs)
-function balance({ buildings, routes, vehicles }, good, last = null) {
-  const flows = PLAN.routeFlows(routes, buildings, vehicles).filter(f => f.operational && f.goods.includes(good)), left = new Map(buildings.filter(b => made(b, good) > 0).map(b => [b.key, made(b, good)]));
-  const takers = buildings.filter(b => takes(b, good) > 0).map(b => ({ key: b.key, need: takes(b, good), from: [...new Set(flows.filter(f => f.takers.includes(b.key)).flatMap(f => f.sources))].filter(k => left.has(k)) }));
-  const users = {}, unmet = {};
-  for (const t of takers.sort((a, b) => (a.key === last) - (b.key === last) || a.from.length - b.from.length)) {
-    let need = t.need;
-    for (const k of t.from) { const got = Math.min(need, left.get(k)); left.set(k, left.get(k) - got); need -= got; if (got > 0) (users[k] = users[k] || []).push({ who: t.key, perHour: r1(got) }); }
-    unmet[t.key] = need;
-  }
-  const sold = {};
-  for (const f of flows) if ((routes.find(r => r.number === f.number) || { stops: [] }).stops.some(s => s.actions.includes('sell'))) for (const k of f.sources) {
-    if (!left.has(k)) continue;
-    const n = Math.min(left.get(k), f.capPerRig ? f.capPerRig * f.suitable.length : Infinity); left.set(k, left.get(k) - n); if (n > 0) sold[k] = (sold[k] || 0) + n;
-  }
-  return { spare: Object.fromEntries(left), users, unmet, sold };
+function balance(w, good) {
+  const l = PLAN.materials(w, good);
+  return { spare: l.left, users: Object.fromEntries(Object.entries(l.users).map(([k, list]) => [k, list.map(u => ({ ...u, perHour: r1(u.perHour) }))])), unmet: l.unmet, sold: l.sold };
 }
 
 // pure: factories that stand for want of a good, and whether somebody in the company has it to spare
@@ -285,7 +270,7 @@ function planExpansion(input) {
   let w = { ...W, vehicles: vehicles0 }, buyers = { ...(src.buyers || {}) }, busy = new Map(), taken = new Map();
   const laps = lapModel(w), wait = d => Math.pow(1 + rateDay, -d);   // money that waits for d days costs the loan rate: the one price of time that is known
   const rankOf = i => i.gain / i.cost * wait((i.minutes || 0) / 1440);
-  const chosen = [], veto = {}, results = new Map(), limits = unlocks(W); let skills = [], states = {}, ask = [], early = null, held = new Set();
+  const chosen = [], results = new Map(), limits = unlocks(W); let skills = [], states = {}, ask = [], early = null, held = new Set();
   const look = () => W.types.flatMap(t => {
     const lim = limits.find(l => l.what === t.type), count = w.buildings.filter(b => b.type === t.type).length, free = lim.max === null ? null : lim.max - count;
     if (count - lim.owned >= OPT.maxPerType) return [];
@@ -302,10 +287,7 @@ function planExpansion(input) {
       skills = q.learn; states = q.states; ask = q.ask; held = new Set(Object.entries(q.states).filter(([, s]) => s.held || /waits until/.test(s.why || '')).map(([k]) => k));
       for (const s of q.learn) w = { ...w, buildings: w.buildings.map(b => b.key === s.key ? PLAN.withSkills(b, s.steps) : b) };
     }
-    // the shared evaluator counts a supplier's takers on the same route only: what it gives to others by separate routes is checked here
     const ups = q.queue.filter(u => !u.needsEarlier && !u.keys.some(k => held.has(k))).map(u => {
-      const after = { ...w, buildings: w.buildings.map(b => u.keys.includes(b.key) ? { ...b, construction: { toLevel: b.next.level } } : b) };
-      for (const k of u.keys) { const b = w.buildings.find(x => x.key === k), a = after.buildings.find(x => x.key === k); for (const g of inputsOf(b)) { const more = takes(a, g) - takes(b, g), gap = balance(after, g, k).unmet[k] - balance(w, g, k).unmet[k]; if (more > 0 && gap > more * (1 - PLAN.GROWTH.usable)) { veto[k] = 'its ' + g + ' is already used by others (' + r1(more - gap) + ' of ' + r1(more) + ' more an hour are left)'; return null; } } }
       return { kind: 'upgrade', keys: u.keys, gain: u.gain, cost: u.cost, minutes: Math.max(...u.keys.map(k => w.buildings.find(b => b.key === k).next.minutes || 0)), evidence: u.evidence, skills: u.skills };
     }).filter(Boolean);
     const seen = look(); for (const c of seen) if (!results.has(c.key) || results.get(c.key).state !== 'ready') results.set(c.key, c);
@@ -323,7 +305,7 @@ function planExpansion(input) {
   }
   // --- the existing capital planner spends the same money on everything: buildings, vehicles for free slots, depot levels and the new ones
   const planned = chosen.filter(c => c.kind === 'new').map(c => c.c.apply.b), queue = chosen.map(c => ({ keys: c.keys, gain: c.gain * wait((c.minutes || 0) / 1440), cost: c.cost, needsEarlier: c.needsEarlier }));
-  const cp = PLAN.capitalPlan({ cash: money.cash, loan: money.loan, rate: rateDay, debt: money.debt, dayLimit: money.profit, spent: money.spent || 0, idle: src.idle, waiting: W.stops && W.stops.waiting, depots: W.depots, buildings: W.buildings.concat(planned), queue, states: { ...states, ...Object.fromEntries(Object.entries(veto).map(([k, why]) => [k, { why }])) }, perSlot: { passenger: src.faresPerBus || 0 } });
+  const cp = PLAN.capitalPlan({ cash: money.cash, loan: money.loan, rate: rateDay, debt: money.debt, dayLimit: money.profit, spent: money.spent || 0, idle: src.idle, waiting: W.stops && W.stops.waiting, depots: W.depots, buildings: W.buildings.concat(planned), queue, states, perSlot: { passenger: src.faresPerBus || 0 } });
   const mine = k => chosen.find(c => c.keys.includes(k)), keyOf = a => a.kind === 'upgrade' ? a.depot.toLowerCase().replace(/ (?=[a-z])/g, '_') : null;
   const ranking = cp.actions.map(a => { const c = keyOf(a) && mine(keyOf(a)), isNew = !!c && c.kind === 'new'; return { what: isNew ? 'New: ' + a.depot : a.kind === 'vehicle' ? a.model + ' for ' + a.depot : a.depot + ' to level ' + a.level, kind: isNew ? 'new' : a.kind, costEur: a.cost, netPerDay: c ? r0(c.gain * a.cost / c.cost) : a.perDay || null, days: c ? r1((c.minutes || 0) / 1440) : null, shortfallEur: a.borrow || 0, affordable: true }; });
   const waiting = cp.skipped.filter(x => x.cost).map(x => ({ what: x.what, costEur: x.cost, why: x.why }));

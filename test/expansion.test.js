@@ -109,15 +109,15 @@ test('works under way count: an upgrade in progress already uses its input', () 
 });
 
 test('what an upgrade needs is not given to it when another route already uses the same supplier', () => {
-  // the shared evaluator looks at one route's takers only; two factories on separate routes of one quarry would both be promised the rest
+  // v0.58.2: the shared evaluator does this itself now; the report only repeats its answer
   const o = { stone: 50, more: [b('cement_works 2', ['limestone', 24], ['cement', 19.2], { pos: at(0.09, 0) })], types: [type('cement_works', ['limestone', 24], ['cement', 19.2], { max: 2 })],
     routes: [route(3, 'limestone', [stop('quarry 3', ['collect'], at(0, 0)), stop('cement_works 2', ['supply'], at(0.09, 0))], [5]), route(4, 'cement', [stop('cement_works 2', ['collect'], at(0.09, 0)), stop('Site B', ['sell'], null)], [6])] };
   const i = input(o); i.buyers.Site.goods.cement.perHour = 90; i.buyers['Site B'] = { at: NOW, goods: { cement: { perHour: 90 } } };
   const plain = PLAN.upgradeQueue({ buildings: i.world.buildings, routes: i.world.routes, vehicles: i.world.depots[0].vehicles, prices: i.prices, buyers: i.buyers, now: NOW }).queue.map(u => u.keys.join('+'));
-  assert.ok(plain.includes('cement_works 1') && plain.includes('cement_works 2'), 'the evaluator alone: ' + plain);
+  assert.ok(!plain.some(k => /cement_works/.test(k)), 'the evaluator alone: ' + plain);
   const r = P.planExpansion(i);
   assert.ok(!r.ranking.some(x => /^Cement works/.test(x.what)), JSON.stringify(r.ranking));
-  assert.ok(r.notBought.some(x => /limestone is already used by others/.test(x.why)));
+  assert.ok(r.notBought.some(x => /too little spare limestone/.test(x.why)));
 });
 
 test('unknown recipe, buyer, price, cost, limit or truck figures never approve anything', () => {

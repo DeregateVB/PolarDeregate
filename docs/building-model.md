@@ -23,3 +23,25 @@ An investment is the same building afterwards: `upgraded(b)` or `withSkills(b, s
 
 ## When the game adds something
 - New building type or tree: nothing to do. New cargo: not carried until `CARGO_RIG` names a rig. New effect type: reported; add one line to `EFFECTS` once its meaning is known.
+
+## One ledger for materials (v0.58.2)
+Question: may this building count on more of a good? `PLAN.materials(input, good).to(key)` answers for everybody.
+
+| Who asks | Before | Now |
+|---|---|---|
+| `upgradeLook`: levels, skills, producer + factory pairs, and so `upgradeQueue` and `capitalPlan` | takers on the same route only | ledger |
+| `trialChecks` | never asked | ledger, with the trial's source added |
+| Expansion planner | own copy plus an extra check | ledger |
+| Goods planner `allot` | each route started with the full source | remembers what the source gave away |
+| `recipeSwitch` | whole company, without what is being built | also counts that |
+| `feedPairs`, `rawToChain` | one producer, one factory | unchanged, cannot promise twice |
+| `chains`, `surplusNotes` | company totals, promise nothing | `surplusNotes` ignores unfinished producers |
+
+Rules
+- All other factories come first with their full need. Order plays no part: a factory with two suppliers moves to the other one if that frees goods.
+- Demand counts on any route, also paused or without a fitting truck. Supply needs a route that runs.
+- Works under way count on both sides with their new batch (v0.57.1). A new building takes from the start and supplies only when finished. Planned steps are in the list of buildings, so the next step sees them.
+- Unknown demand or supply near the same sources: "unknown". The same for data older than `UPGRADE.dataMin` (60 min).
+- The room of a buyer or taker (`exitOf`) is still worked out separately. It counts every supplier in full, so it can only be too careful.
+
+Limits: the ledger works with hourly rates. It does not know the order in which trucks load, or whether a route brings its share evenly; the trucks are checked separately (`feedSpare`).
