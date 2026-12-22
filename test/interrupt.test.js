@@ -35,3 +35,13 @@ test('the game refuses a step: everything before it is taken back, also when the
   for (const k of [1, 2]) { const disk = {}, game = fresh(); await assert.rejects(company(disk, game, { refuse: k }).carry(plan()), /says no/); assert.match(disk.pending, /undo: p/); await finish(disk, game); assert.equal(state(game), was, 'refused at ' + k); }
   for (const when of ['before', 'after']) for (const j of [0, 1]) { const disk = {}, game = fresh(); await assert.rejects(company(disk, game, { refuse: 2 }).carry(plan()), /says no/); const c = company(disk, game, { crash: [j, when] }); await assert.rejects(c.carry(c.pending()[0]), Off); await finish(disk, game); assert.equal(state(game), was, 'undo cut ' + when + ' ' + j); }
 });
+test('the 24 h check finds a loss: the whole step is taken back to where it started, wherever the PC goes off meanwhile; a gain stays', async () => {
+  const E = require('../polarlogix-dispatch-advisor.user.js').ENGINE, H = 36e5, T = Date.now() - 48 * H, was = state(fresh());
+  const book = after => [[-24, 0], [0, 10000], [24, 10000 + after]].map(([h, sales]) => ({ t: T + h * H, b: [['Quarry 1', sales, 0]], r: [] })), routes = [{ number: 5, stops: [{ at: 'quarry 1' }] }];
+  for (const [after, back] of [[2000, true], [30000, false]]) for (const crash of [null, [0, 'before'], [0, 'after'], [1, 'after'], [2, 'before'], [2, 'after']]) {
+    const game = fresh(), p = { ...plan(), what: 'x' }; await company({}, game).carry(p); assert.notEqual(state(game), was);
+    const step = { at: T, what: 'x', netDay: 5000, ops: p.ops, undo: p.undo.slice().reverse() }, res = E.judge([step], book(after), routes, Date.now()); assert.equal(res.done.length, 1); assert.equal(res.undo.length, back ? 1 : 0, 'measured ' + res.done[0].measured);
+    if (!back) continue; const disk = { pending: JSON.stringify([{ what: 'undo: x', ops: res.undo[0].undo, i: 0, at: Date.now(), refs: {}, held: [], keys: [], isUndo: true, netDay: 0 }]) };
+    if (crash) { const c = company(disk, game, { crash }); await assert.rejects(c.carry(c.pending()[0]), Off); } await finish(disk, game); assert.equal(state(game), was, 'cut ' + crash); assert.equal(disk.pending, '[]');
+  }
+});
