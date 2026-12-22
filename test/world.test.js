@@ -700,3 +700,8 @@ test('only what the game limits is counted: no tiles, program files or the histo
   for (const u of ['/api/depots', 'https://polarlogix.de/api/lessons', '/en/play/fleet?_rsc=1']) assert.ok(PLAN.countsForLimit(u), u);
   for (const u of ['/tiles/basemap.pmtiles', 'https://polarlogix.de/_next/static/a.js', 'http://127.0.0.1:8765/history', 'https://example.org/polarlogix.de/']) assert.ok(!PLAN.countsForLimit(u), u);
 });
+
+test('a bus check that made way for the engine goes on with the next line and starts over at the end', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js'), l = [7, 8, 11].map(number => ({ number })), n = d => PLAN.linesLeft(l, d).map(x => x.number);
+  assert.deepStrictEqual([n(0), n(7), n(8), n(11)], [[7, 8, 11], [8, 11], [11], [7, 8, 11]]);
+});

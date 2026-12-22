@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.3
+The bus check makes way between two lines when the engine has steps ready, and goes on with the next line after them. Before, a check with the jobs' turns in it kept them waiting for more than five minutes.
+
 ## 0.78.2
 A bus pass ends after the line it is at when the bus button is switched off. An update had to wait up to three minutes for it, with every button off.
 
