@@ -129,3 +129,9 @@ test('a route goes to another buyer when its own one is full or served by anothe
   const o = C.opsOf(l.b, c[0], l.ctx).find(x => x.op === 'route'); assert.ok(o.id > 0 && o.was && o.stops.some(s => s.sell && s.prices.sand === 10)); assert.deepEqual([o.add, o.remove], [[], []]); assert.equal(o.was.find(s => s.sell).prices.sand, 10, 'the way back knows its price');
   const free = look(third(src([9, 'Other'], {}))); assert.ok(!C.changes(free.b, free.sim, free.ctx, null).some(x => /: sell at/.test(x.steps[0].what)), 'both sell all they make');
 });
+
+test('the buyer is looked up by the good that brings the most money, not by leftovers', () => {
+  const p = pit(1, 0), q = plant(1, 1), s = world([p, q], [route(1, ['sand', 'concrete'], [1], [stop(p, ['sand']), stop(q, ['concrete'], ['sand']), sell(5)])], [tipper(1)], { prices: { Concrete: 1 } }), l = look(s), r = l.b.routes[0];
+  const next = { ...l.b, routes: [{ ...r, stops: r.stops.map(x => x.sell ? { ...x, label: 'Else', pos: [7.2, 51] } : x) }] }; next.sim = C.simulate(next, l.ctx);
+  const o = C.opsOf(l.b, next, l.ctx).find(x => x.op === 'route'); assert.ok(r.goods.includes('sand') && r.goods.includes('concrete')); assert.equal(Object.keys(o.stops.find(x => x.sell).prices)[0], 'sand'); assert.equal(Object.keys(o.was.find(x => x.sell).prices)[0], 'sand');
+});

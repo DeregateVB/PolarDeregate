@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.5
+A sale is looked up by the good that brings the most money on that route. Route 140 (timber with a few logs left over) was refused because nobody near paid the planned price for logs.
+
 ## 0.78.4
 Page changes wait from 250 requests a minute on (was 215) and at most 10 s (was 45 s). Measured: minutes with 232-267 requests had 0-3 refusals, while the old limit held the engine up to 45 s before every page.
 
