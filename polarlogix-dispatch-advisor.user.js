@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.78.6
+// @version      0.79.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.78.6'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.79.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.78.6: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.79.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,7 +1719,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.78.6: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.79.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -3699,7 +3699,11 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   for (const p of fleetPackages(src, ctx)) if (!keysOf(p.ops).some(k => mine.has(k))) put(p);
   const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
   let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, failed = p => { const f = fails[failKey(p)]; return !f || src.now - f.at > 864e5 ? '' : f.n >= 3 ? 'failed three times, again tomorrow (' + f.why + ')' : src.now - f.at < 30 * 60000 ? 'failed, tried again after 30 min (' + f.why + ')' : ''; }, all1 = src.world.depots.flatMap(d => d.vehicles || []);
-  for (const p of all) {
+  // the truck that shall be replaced is out: one of the same kind that stands at home in the same depot goes in its place
+  const onRoad = new Set(src.world.routes.flatMap(r => r.vehicles || [])), homeOf = n => src.world.depots.find(d => (d.vehicles || []).some(v => v.num === n)), standFor = (p, used) => {
+    let q = p; for (const o of p.ops.filter(o => o.op === 'truck' && o.replaces)) { const v = all1.find(x => x.num === o.replaces); if (!v || !(v.onJob || v.inService)) continue; const hit = homeOf(v.num).vehicles.find(x => x.num !== v.num && kindName(x) === kindName(v) && !x.onJob && !x.inService && !x.reserved && !onRoad.has(x.num) && !used.has('truck ' + x.num) && !p.ops.some(z => z.replaces === x.num || (z.add || []).includes(x.num))); if (hit) q = { ...q, what: q.what.split('#' + v.num).join('#' + hit.num), ops: q.ops.map(z => z.op === 'truck' && z.replaces === v.num ? { ...z, replaces: hit.num } : z) }; } return q; };
+  for (const p0 of all) {
+    const p = Object.assign(p0, standFor(p0, new Set([...taken, ...mine])));
     const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), young = first.filter(o => o.op === 'route' || o.op === 'move').flatMap(o => o.op === 'move' ? [o.key] : o.stops.map(s => s.at)).map(k => src.world.buildings && src.world.buildings.find(b => b.key === k && b.construction && !(b.level > 0) && b.construction.dueAt > src.now + 5 * 60000)).filter(Boolean), away = first.filter(o => o.op === 'truck' && o.replaces).map(o => all1.find(v => v.num === o.replaces)).filter(v => v && (v.onJob || v.inService)), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
     const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > Math.max(0, money) ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
     // a better step that only waits for a truck to come home or a building to stand keeps its trucks and routes
@@ -3886,6 +3890,8 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
   // v0.37.0: answers that arrived before the script's runtime started
   const takeEarly = () => { for (const [kind, j, at] of early.splice(0)) { const d = PARSE.world(kind, j); if (d) worldNote(world, kind, kind === 'buildings' ? skilledBuildings(d, load('rates', {})) : d, at); } };
+  // what another version of the script could not do says nothing about this one
+  if (load('engineFailsBy', '') !== VERSION) { save('engineFails', {}); save('engineFailsBy', VERSION); }
   const trees = load('trees', {});   // v0.58.0: building id -> its skill tree as last seen
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;

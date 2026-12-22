@@ -114,3 +114,8 @@ test('idle trucks: every offer left has one reason, lateness in minutes', () => 
   const x = require('../polarlogix-dispatch-advisor.user.js').PLAN.whyIdle([{ cargo: 'Bulk', read: true, nobody: true }, { cargo: 'Bulk', read: true, spare: -4, profit: 100 }, { cargo: 'General cargo', read: true, spare: 20, profit: -5 }, { cargo: 'General cargo', read: false }], 8);
   assert.equal(x.offers, 4); assert.equal(x.by.Bulk['too late'], 1); assert.equal(x.lateMin, 12); assert.equal(x.sum['loses money'], 1); assert.equal(x.sum['no free truck of this type or size'], 1); assert.match(x.text, /not looked at/);
 });
+test('the truck to replace is out: one of its kind at home in the same depot goes in its place, never one that works, is reserved or taken', () => {
+  const rig = (num, o = {}) => ({ num, model: 'norrig_zugpferd', tractor: true, trailer: { body: 'box', cap: 33 }, onJob: false, ...o }), run = (others, routes = []) => E.agenda(S(1e5, 0, { world: { depots: [{ number: 7, vehicles: [rig(157, { onJob: true })].concat(others) }, { number: 8, vehicles: [rig(9)] }], routes } }), plan([pack('new one in the place of #157', [{ op: 'truck', replaces: 157, cost: 10, name: 'x', depot: 7 }], 10, 900)]), { can: ['truck'] });
+  const a = run([rig(156)]); assert.equal(a.start[0].first[0].replaces, 156); assert.equal(a.start[0].what, 'new one in the place of #156'); assert.equal(a.ranking[0].state, 'starts now');
+  for (const bad of [rig(156, { onJob: true }), rig(156, { reserved: true }), rig(156, { inService: true }), rig(156, { trailer: { body: 'tipper', cap: 27 } })]) assert.match(run([bad]).wait[0].wait, /#157 is on a job/); assert.match(run([rig(156)], [{ vehicles: [156] }]).wait[0].wait, /#157/); assert.equal(run([]).start.length, 0);
+});
