@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.72.0
+// @version      0.73.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.72.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.73.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.72.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.73.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3101,7 +3101,7 @@
   }
   // offers -> how many are left for which reason, by cargo
   function whyIdle(offers, minSpare) {
-    const by = {}, late = [], why = o => !o.read ? 'not looked at' : o.nobody ? 'no free truck of this type or size' : o.profit !== null && o.profit <= 0 ? 'loses money' : o.spare !== null && o.spare < minSpare ? 'too late' : o.route ? 'would miss a night route' : 'can be taken';
+    const by = {}, late = [], why = o => !o.read ? o.why || 'not looked at' : o.nobody ? 'no free truck of this type or size' : o.profit !== null && o.profit <= 0 ? 'loses money' : o.spare !== null && o.spare < minSpare ? 'too late' : o.route ? 'would miss a night route' : 'can be taken';
     for (const o of offers) { const w = why(o), x = by[o.cargo] = by[o.cargo] || {}; x[w] = (x[w] || 0) + 1; if (w === 'too late') late.push(minSpare - o.spare); }
     const sum = {}; for (const x of Object.values(by)) for (const [k, n] of Object.entries(x)) sum[k] = (sum[k] || 0) + n; late.sort((a, b) => a - b); const mid = late.length ? Math.round(late[Math.floor(late.length / 2)]) : null;
     return { offers: offers.length, by, sum, lateMin: mid, text: Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k + (k === 'too late' ? ' (middle one by ' + mid + ' min)' : '')).join(', ') };
@@ -4014,9 +4014,10 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   let jobsInPass = 0;   // ms of dispatch turns inside the running pass
   let planning = false;   // a planner is waiting for its turn back
   // why the free trucks stand: every open offer with the reason it is not taken, from the game's own calculation
-  function idleReasons() { return PLAN.whyIdle(scan().map(o => { const e = book.get(o.key), c = e && e.c; return { cargo: o.cargo, units: o.units, pay: o.pay, km: o.km, min: o.deadline, read: !!e, nobody: !!e && !e.c, spare: c ? c.spare : null, profit: c ? c.profit : null, route: !!(e && e.fit && !e.fit.ok && c) }; }), S.minSpare); }
+  function idleReasons(free) { return PLAN.whyIdle(scan().map(o => { const e = book.get(o.key), c = e && e.c; return { cargo: o.cargo, units: o.units, pay: o.pay, km: o.km, min: o.deadline, read: !!e, why: e ? '' : unread(o, free), nobody: !!e && !e.c, spare: c ? c.spare : null, profit: c ? c.profit : null, route: !!(e && e.fit && !e.fit.ok && c) }; }), S.minSpare); }
+  const unread = (o, free) => { const nf = noFree[o.cargo]; return o.trucks > CARGO[o.unit].maxTrucks ? 'needs more trucks than one job may take' : !freeCarry(o, free) ? 'no free truck of this type or size' : o.expiresMin !== null && o.expiresMin <= 1 ? 'expires at once' : Date.now() < ((unanswered.get(o.key) || {}).until || 0) ? 'the game did not answer' : nf && nf.freed === freed && Date.now() - nf.at < 150000 && o.units >= nf.units && o.deadline <= nf.deadline ? 'skipped: the game had no truck for an easier one' : !(o.estProfit > -60) ? 'would lose money by the estimate' : 'waits to be read'; };
   let idleSaid = 0;
-  function sayIdle(free) { if (Date.now() - idleSaid < 10 * 60000 || free.nums.length < 5) return; idleSaid = Date.now(); const x = idleReasons(); save('idleWhy', load('idleWhy', []).concat({ at: Date.now(), free: free.nums.length, ...x }).slice(-150)); log('Jobs: ' + free.nums.length + ' trucks free, ' + x.offers + ' offers: ' + x.text); }
+  function sayIdle(free) { if (Date.now() - idleSaid < 10 * 60000 || free.nums.length < 5) return; idleSaid = Date.now(); const x = idleReasons(free); save('idleWhy', load('idleWhy', []).concat({ at: Date.now(), free: free.nums.length, ...x }).slice(-150)); log('Jobs: ' + free.nums.length + ' trucks free, ' + x.offers + ' offers: ' + x.text); }
   async function pickBest(free) {
     for (let reads = 0; ; reads++) {
       const top = scan().find(o => worthOpening(o, free));

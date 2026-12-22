@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.73.0
+Idle trucks: an offer that was never opened now says which filter skipped it (type or size, estimate, the game's answer to an easier offer, still waiting to be read).
+
 ## 0.72.0
 A step survives an interruption at any moment. It is written down before its first click; when it is taken up again it first looks whether the game already shows the result (recipe, upgrade, building, move, route), so nothing is done twice and the way back is never lost. A saved route the game has not listed yet is looked at again later, not given up.
 
