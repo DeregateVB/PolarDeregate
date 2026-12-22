@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.80.2
+// @version      0.81.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.80.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.81.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.80.2: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.81.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.80.2: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.81.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -5376,10 +5376,15 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   }
   // the buyer the plan means: same name and price; else the best other one that is worth nearly as much
   // which of the offered buyers a planned sale goes to: the planned one by name; else one like it that no other own route sells this good to. A buyer takes a fixed amount an hour, a second route to it sells nothing more (Dec 22: Routes 154 and 155 went to the shop Route 72 already filled)
+  // entries for goods this list does not show stay as they were
+  const freshList = (old, list) => { const now = list.filter(x => Object.keys(x.prices).length), goods = new Set(now.flatMap(x => Object.keys(x.prices))); return !now.length ? null : now.concat((old || []).map(x => ({ ...x, prices: Object.fromEntries(Object.entries(x.prices || {}).filter(([g]) => !goods.has(g))) })).filter(x => Object.keys(x.prices).length)); };
   const noNews = (was, stops, chosen) => chosen.length === 1 && was.length === stops.length && stops.every((s, i) => s.sell ? was[i].sell && placeGrade(chosen[0].name, was[i]) === 'yes' : s.at === was[i].at && ['load', 'unload'].every(k => String(s[k]) === String(was[i][k])));
   const buyerNames = (routes, good, but) => new Set(routes.filter(r => r.number !== but && r.kind !== 'passenger').flatMap(r => r.stops.filter(x => x.actions.includes('sell') && (r.goods || []).includes(good)).map(x => (x.site ? x.site + ', ' : '') + x.label)));
-  async function pickBuyer(s, from, but) {
-    const list = await openOptions(), worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = goods[0];
+  async function pickBuyer(s, from, but, maker) {
+    const list = await openOptions();
+    // the list is what the buyers pay right now: it takes the place of the older one, so the next plan does not reckon with prices that are gone
+    if (maker) { const at = placeName(maker), had = load('probes', {})[at], now = freshList(had && had.list, list); if (now) save('probes', { ...load('probes', {}), [at]: { ...had, at: Date.now(), list: now } }); }
+    const worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = goods[0];
     // a stop put back by an undo of an older step carries no price: the same place again, by its name and how far it is
     if (!g) { const way = kmBetween(from, s.pos), is = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), back = need(list.filter(x => is(x) || placeGrade(x.name, s) !== 'no').sort((a, b) => is(b) - is(a) || Math.abs(a.km - way) - Math.abs(b.km - way))[0], 'the buyer ' + s.label + ' is not offered any more'); await pickStop(t => sameBuyer(PARSE.option(t), back), back.name, back); return back; }
     const plan = s.prices[g] - kmBetween(from, s.pos) * 0.12;
@@ -5405,7 +5410,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
       if (o.changed) {
         let keep = 0; while (route && keep < o.stops.length && keep < o.was.length && like(o.was[keep], o.stops[keep])) keep++;
         if (route) await cutStops(keep);
-        for (let i = keep; i < o.stops.length; i++) { const s = o.stops[i]; if (s.at) await pickStop(t => t === names[i], names[i]); else chosen.push(await pickBuyer(s, (o.stops[i - 1] || s).pos, o.id)); await dressStop(stopRows().length - 1, s); }
+        for (let i = keep; i < o.stops.length; i++) { const s = o.stops[i]; if (s.at) await pickStop(t => t === names[i], names[i]); else chosen.push(await pickBuyer(s, (o.stops[i - 1] || s).pos, o.id, (o.stops[i - 1] || {}).at)); await dressStop(stopRows().length - 1, s); }
         // the best buyer there is now is the one it has: nothing to save, and no gain to be counted
         if (route && !vs.length && !o.remove.length && noNews(o.was, o.stops, chosen)) throw new Abort('the best buyer now is the one it has: ' + chosen[0].name);
       }

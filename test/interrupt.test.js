@@ -47,7 +47,7 @@ test('the 24 h check finds a loss: the whole step is taken back to where it star
 });
 test('a planned sale never goes to a buyer another own route already fills, unless the plan names it', async () => {
   const PLACE = cut('  function placeGrade(name, stop) {', '\n  PARSE.sameBuyer') .split('\n  }')[0] + '\n  }', body = cut('  const buyerNames = (routes', '    await pickStop(t => sameBuyer');
-  const pick = (list, s, routes, but) => new Function('list', 's', 'world', 'but', `const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}, openOptions = async () => list, goodName = g => g, kmBetween = () => 1, need = (x, w) => { if (!x) throw new Error(w); return x; }; const pickStop = async () => {}, PARSE = {}, sameBuyer = () => true; ${PLACE}\n${body} return hit; }\n return pickBuyer(s, [0, 0], but);`)(list, s, { routes: { data: { routes } } }, but);
+  const pick = (list, s, routes, but) => new Function('list', 's', 'world', 'but', `const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}, openOptions = async () => list, goodName = g => g, kmBetween = () => 1, need = (x, w) => { if (!x) throw new Error(w); return x; }; const pickStop = async () => {}, PARSE = {}, probes = {}, load = () => probes, save = (k, v) => Object.assign(probes, v), placeName = x => x, sameBuyer = () => true; ${PLACE}\n${body} return hit; }\n return pickBuyer(s, [0, 0], but);`)(list, s, { routes: { data: { routes } } }, but);
   const aldi = { name: 'ALDI Süd, Hilden', km: 1, prices: { flour: 24.4 } }, shop = { name: 'Tabak, Hilden', km: 1.2, prices: { flour: 24.2 } }, far = { name: 'Netto, Haan', km: 9, prices: { flour: 23.9 } }, plan = { label: 'Tabak, Hilden', pos: [0, 0], prices: { flour: 24.2 } };
   const sells = (number, site, label) => ({ number, kind: 'freight', goods: ['flour'], stops: [{ actions: ['sell'], site, label }] }), r72 = sells(72, 'ALDI Süd', 'Hilden');
   assert.equal((await pick([aldi, shop, far], plan, [r72])).name, 'Tabak, Hilden'); assert.equal((await pick([aldi, far], plan, [r72])).name, 'Netto, Haan', 'the planned one is not offered: another free one');
@@ -60,4 +60,9 @@ test('a sale that ends at the buyer it has is no change; another buyer, load or 
   const mill = { at: 'mill 2', load: ['flour'], unload: [] }, shop = site => ({ at: null, site, label: 'Hilden', sell: true, load: [], unload: [] }), penny = [{ name: 'Penny, Hilden' }];
   assert.equal(no([mill, shop('Penny')], [mill, shop('Mira Markt')], penny), true); assert.equal(no([mill, shop('Aldi')], [mill, shop('Mira Markt')], penny), false);
   assert.equal(no([mill, shop('Penny')], [{ ...mill, load: ['bran'] }, shop('X')], penny), false); assert.equal(no([mill, shop('Penny')], [mill, { ...mill, at: 'mill 3' }, shop('X')], penny), false);
+});
+test('the list seen while a buyer is picked replaces the older prices of those goods only', () => {
+  const fresh = new Function(cut('  const freshList = ', '\n') + '\n return freshList;')(), old = [{ name: 'A', km: 1, prices: { Timber: 29, Logs: 8 } }, { name: 'B', km: 2, prices: { Timber: 25 } }];
+  assert.deepEqual(fresh(old, [{ name: 'B', km: 2, prices: { Timber: 20 } }, { name: 'Mill 1', km: 3, prices: {} }]), [{ name: 'B', km: 2, prices: { Timber: 20 } }, { name: 'A', km: 1, prices: { Logs: 8 } }]);
+  assert.equal(fresh(old, []), null); assert.equal(fresh(undefined, [{ name: 'B', km: 2, prices: { Timber: 20 } }]).length, 1);
 });

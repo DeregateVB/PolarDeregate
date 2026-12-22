@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.81.0
+Every time a buyer is picked, the prices in the list are kept for that building. The engine planned with prices up to a day old and proposed a buyer for Route 141 again that no longer paid them.
+
 ## 0.80.2
 When the best buyer on offer is the one the route already has, nothing is saved and no gain is recorded. Route 63 was "moved" from Penny to Penny with a forecast of +1,286.
 
