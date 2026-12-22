@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.62.2
+- Forecast against measured: the engine reads the game's statistics every 3 hours by itself (until now only the Director did, so its figures were 12 hours old), compares every step with what its buildings and routes really earned a day later, corrects its forecasts per kind of step, and takes back route and recipe changes that lost money.
+- One more truck of a kind is worth less when many of them share the contracts: tippers were valued at 15,287 a day from the figures of two trucks while three new ones already competed with them.
+- Only a tested script is deployed: tools/check.js writes the script's fingerprint, tools/deploy.js refuses any other; a commit hook runs the tests.
+
 ## 0.62.1
 A building spot was taken for rejected whenever the cash was lower than the price: the game greys out "Build here" until the money is there, and the script borrowed only afterwards. Now the price on the page decides, the missing sum is borrowed, then the button is pressed.
 

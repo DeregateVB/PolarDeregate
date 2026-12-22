@@ -49,3 +49,12 @@ test('no swapping back and forth: a truck changed lately or away is not replaced
   const op = { op: 'truck', replaces: 9, cost: 10, name: 'x', depot: 1 }, w = o => ({ world: { depots: [{ vehicles: [{ num: 9, onJob: true, ...o }] }], routes: [] } }), a = E.agenda(S(1e5, 0, w()), plan([pack('A', [op], 10, 900)]), { can: ['truck'] }); assert.equal(a.start.length, 0); assert.match(a.wait[0].wait, /#9 is on a job/);
   const b = E.agenda(S(1e5, 0, w({ onJob: false })), plan([pack('A', [op], 10, 900)]), { can: ['truck'], holds: { 'truck 9': at(20) }, under: ['truck 9'] }); assert.match(b.wait[0].wait, /part of a step under way/);
 });
+test('forecast against measured: a day before against a day after, shared among the steps there, wrong ones taken back, the model corrected', () => {
+  const H = 36e5, day = 24 * H, T = 1e12, R = [{ number: 5, stops: [{ at: 'sawmill 1' }, { label: 'X' }] }], rd = (h, sales, cost) => ({ t: T + h * H, b: [['Sawmill 1', sales, 0], ['Farm 1', h * 1000, 0]], r: [[5, 0, 0, cost]] });
+  const L = [rd(-24, 0, 0), rd(0, 10000, 1000), rd(24, 25000, 2000)], step = o => ({ at: T, what: 'x', ops: [{ op: 'route', id: 5, stops: [{ at: 'sawmill 1' }], add: [], remove: [] }], netDay: 5000, undo: [{ op: 'route', id: 5, stops: [], add: [], remove: [] }], ...o });
+  const a = E.judge([step()], L, R, T + 2 * day); assert.equal(a.done[0].measured, 5000); assert.equal(a.factor.route, 1); assert.equal(a.undo.length, 0);
+  const b = E.judge([step({ netDay: 7500 }), step({ netDay: 2500 })], L, R, T + 2 * day); assert.deepEqual(b.done.map(d => d.measured), [3750, 1250]);
+  const c = E.judge([step({ taken: 7000 })], L, R, T + 2 * day); assert.equal(c.done[0].measured, -2000); assert.equal(c.undo.length, 1); assert.ok(c.factor.route < 1);
+  assert.equal(E.judge([step({ ready: T + 2 * H })], L, R, T + 2 * day).done.length, 0, 'works not finished a day ago: later'); assert.equal(E.judge([step({ verdict: { measured: 1 } })], L, R, T).done.length, 0, 'judged once');
+  assert.equal(E.judge([{ at: T - 3 * day, what: 't', ops: [{ op: 'truck', replaces: 1 }], truck: 9, fresh: true, before: 1000, netDay: 3000 }], [{ t: T, v: { 9: 6000 } }], [], T).done[0].measured, 1000);
+});

@@ -4,6 +4,8 @@
 // Order: (1) everything that can fail is checked BEFORE the Director is stopped (the copy can be fetched, parses, names its version; a frame exists),
 // (2) stop, then wait for the running pass to end (never cut a pass; if it does not end in time nothing is removed, call again),
 // (3) reload the script, (4) put back exactly the switches that were on before (v0.58.1: nothing ran = nothing is started) and verify them; a failed load is tried once more.
+const TESTED = '670705-2d131173-1c420309';
+function fingerprint(s) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 13) continue; a = Math.imul(a ^ c, 16777619) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; } return s.replace(/\r/g, '').length + '-' + a.toString(16) + '-' + b.toString(16); }
 async function plaDeploy(env = {}) {
   const w = env.window || (typeof window !== 'undefined' ? window : {}), doc = env.document || w.document;
   const sleep = env.sleep || (ms => new Promise(r => setTimeout(r, ms))), now = env.now || Date.now;
@@ -19,6 +21,8 @@ async function plaDeploy(env = {}) {
   let src, want;
   try { src = JSON.parse(m[1]); new Function(src); want = (/const VERSION = '([^']+)'/.exec(src) || [])[1]; } catch (e) { return 'ABORT before stopping: the script copy does not parse (' + e.message + ')'; }
   if (!want) return 'ABORT before stopping: the script copy names no version';
+  // only a script whose tests passed: tools/check.js writes its fingerprint after a run without a failure
+  const ok = env.tested !== undefined ? env.tested : TESTED; if (ok !== null && fingerprint(src) !== ok) return 'ABORT before stopping: this script copy was not tested (run node tools/check.js)';
   if (!doc || !doc.body) return 'ABORT before stopping: no page to load the script into';
   const old = adv();
   if (old && !(old.state && old.stop && old.history)) return 'ABORT before stopping: the running copy lacks stop/state/history';
@@ -58,4 +62,4 @@ async function plaDeploy(env = {}) {
   delete w.deployWas;
   return 'OK: version ' + v + ' running, on: ' + list(is) + ', ' + (a.queue ? a.queue().length : '?') + ' queued, at ' + new Date(now()).toLocaleTimeString('de-DE');
 }
-if (typeof module !== 'undefined') module.exports = { plaDeploy };
+if (typeof module !== 'undefined') module.exports = { plaDeploy, fingerprint };

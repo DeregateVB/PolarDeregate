@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.62.1
+// @version      0.62.2
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.62.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.62.2'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -581,7 +581,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.62.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.62.2: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3514,8 +3514,8 @@ function midnightNeed({ pnl, debt, rate, now }) {
 }
 // what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
 function marginal(src, ctx) {
-  const by = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (v.reserved || v.changedAt || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
-  return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n]; }));
+  const by = {}, pool = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (!src.world.routes.some(r => r.vehicles.includes(v.num))) pool[kindName(v)] = (pool[kindName(v)] || 0) + 1; if (v.reserved || v.changedAt || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
+  return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n * Math.min(1, l.length / (pool[k] || l.length))]; }));
 }
 const MODEL_CLASS = m => m.class;
 function swapPrice(m, old) { return old && old.tractor && m.trailer && old.model === m.model && ok(m.trailerPrice) ? m.trailerPrice : m.price; }
@@ -3534,6 +3534,35 @@ function fleetPackages(src, ctx) {
   const more = {}, have = k => src.world.depots.flatMap(d => d.vehicles || []).filter(v => kindName(v) === k && !onRoute.has(v.num)).length;
   for (const x of weak.slice(0, 12)) { const b0 = models.filter(q => (x.d.parks || []).includes(q.class) && (!q.trailer || x.d.trailerRoom + (x.v.trailer ? 1 : 0) > 0) && q.kind !== kindName(x.v)).map(q => ({ x: q, day: m[q.kind] * have(q.kind) / (have(q.kind) + (more[q.kind] || 0) + 1) - swapPrice(q, x.v) * rate })).sort((a, c) => c.day - a.day)[0], own = m[kindName(x.v)] || 0, b = b0 && b0.day > x.day + OPT.minGain && b0.day > own * OPT.kindEdge ? b0 : null; if (b) more[b.x.kind] = (more[b.x.kind] || 0) + 1; if (b) add('replace #' + x.v.num + ' (' + kindName(x.v) + ') with ' + b.x.name, [{ ...truck(b.x, x.d.number, x.v.num), was: kindName(x.v), cost: swapPrice(b.x, x.v) }], swapPrice(b.x, x.v), b.day - x.day, 0, '#' + x.v.num + ' adds ' + Math.round(x.day) + ' a day; the weakest quarter of ' + b.x.name + ' earns ' + Math.round(m[b.x.kind]) + ', counted lower for every further one'); }
   return out;
+}
+// Forecast against measured. A reading of the ledger holds the game's all-time totals, so two readings give exactly what happened between them, browser open or not.
+// A step is judged on the buildings and routes it belongs to: a day before it against a day after its works are finished. Several steps on the same buildings share the result by their forecasts
+const JUDGE = { beforeH: 12, afterH: 23, prior: 10000, min: 0.3, max: 1.3, loss: 500 };
+function chainOf(keys, routes) {
+  const out = new Set(keys); for (let n = -1; n !== out.size;) { n = out.size; for (const r of routes) { const l = r.stops.map(s => s.at || s.label).filter(k => /^[a-z_]+ \d+$/.test(k || '')); if (out.has('route ' + r.number) || l.some(k => out.has(k))) { out.add('route ' + r.number); l.forEach(k => out.add(k)); } } } return out;
+}
+function netBetween(a, z, keys) {
+  const key = n => String(n).toLowerCase().replace(/ (?=.* )/g, '_'), days = (z.t - a.t) / 864e5, of = (l, id) => new Map((l || []).map(x => [id(x), x])), b0 = of(a.b, x => key(x[0])), r0 = of(a.r, x => 'route ' + x[0]); let net = 0;
+  for (const x of z.b || []) if (keys.has(key(x[0]))) { const o = b0.get(key(x[0])) || [0, 0, 0]; net += x[1] - o[1] - (x[2] - o[2]); }
+  for (const x of z.r || []) if (!x[1] && keys.has('route ' + x[0])) { const o = r0.get('route ' + x[0]) || [0, 0, 0, 0]; net -= Math.max(0, x[3] - o[3]); }
+  return net / days;
+}
+// steps = what was done with its forecast; returns the judged ones and the correction per kind of step
+function judge(steps, ledger, routes, now) {
+  const L = (ledger || []).filter(x => (x.b || []).length).sort((a, b) => a.t - b.t), done = [];
+  for (const s of steps) {
+    if (s.verdict || !s.at || s.undone) continue; const ready = Math.max(s.at, s.ready || 0), only = s.ops.every(o => o.op === 'truck');
+    if (only) { const last = (ledger || []).filter(x => x.v).pop(), n = s.truck, age = last ? (last.t - s.at) / 864e5 : 0; if (!n || s.before === undefined || age < (s.fresh ? 2 : 7) || last.v[n] === undefined) continue; const gain = Math.round(last.v[n] / Math.min(7, age) - s.before); done.push({ step: s, measured: gain, forecast: s.netDay, others: 0 }); continue; }
+    const z = L.find(x => x.t >= ready), e = z && L.find(x => x.t - z.t >= JUDGE.afterH * 36e5), pre = L.filter(x => x.t <= s.at), b = pre[pre.length - 1], a = b && pre.filter(x => b.t - x.t >= JUDGE.beforeH * 36e5).pop(); if (!e || !a) continue;
+    const keys = chainOf(keysOf(s.ops).filter(k => !/^truck /.test(k)), routes), mates = steps.filter(q => q.at >= b.t && Math.max(q.at, q.ready || 0) <= z.t && !q.undone && keysOf(q.ops).some(k => keys.has(k)));
+    const hope = q => q.netDay + (q.taken || 0), want = sum(mates.concat(mates.includes(s) ? [] : s), hope), got = netBetween(z, e, keys) - netBetween(a, b, keys);
+    done.push({ step: s, measured: Math.round((want > 0 ? got * hope(s) / want : got) - (s.taken || 0)), forecast: s.netDay, others: mates.length - 1 });
+  }
+  const all = steps.filter(s => s.verdict && s.verdict.measured !== undefined && now - s.at < 30 * 864e5).map(s => ({ op: s.ops[0].op, m: s.verdict.measured, f: s.netDay })).concat(done.map(d => ({ op: d.step.ops[0].op, m: d.measured, f: d.forecast }))), factor = {};
+  for (const op of uniq(all.map(x => x.op))) { const l = all.filter(x => x.op === op); factor[op] = +Math.min(JUDGE.max, Math.max(JUDGE.min, (JUDGE.prior + sum(l, x => x.m)) / (JUDGE.prior + sum(l, x => x.f)))).toFixed(2); }
+  // taken back is only what can be: route and recipe changes that lose money, untouched since
+  const undo = done.filter(d => d.measured < -JUDGE.loss && (d.step.undo || []).length && d.step.ops.every(o => o.op === 'route' || o.op === 'recipe' || o.op === 'skill') && !steps.some(q => q.at > d.step.at && keysOf(q.ops).some(k => keysOf(d.step.undo).includes(k)))).map(d => d.step);
+  return { done, factor, undo };
 }
 // the list of what to do, best first, and what of it can start now. can = kinds of operations the script can carry out; holds = { key: until }; fails = { what: { n, at } }
 // Works run beside each other and take hours, so of a package that is worth it the works start first, its routes follow
@@ -3556,7 +3585,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   const wanted = uniq(all.filter(p => p.netDay > 0).flatMap(p => p.ops).flatMap(o => o.op === 'route' ? (o.add || []).filter(n => n > 0) : o.op === 'truck' && o.replaces ? [o.replaces] : []));
   return { at: src.now, wanted, marginal: marginal(src, ctx), start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
 }
-return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
   }
 
   if (typeof document === 'undefined') { // Node (tests)
@@ -4949,7 +4978,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   }
   // packages under way: their next step waits for a truck to come home. They survive a reload and are finished before anything new
   const pending = () => load('enginePending', []), savePending = p => save('enginePending', p), later = why => Object.assign(new Abort(why), { wait: true });
-  let pendAt = 0; const engineDue = () => runEngine && ((engineResult && !engineResult.acted) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
+  let pendAt = 0; const engineDue = () => runEngine && (Date.now() - ((load('earnings', null) || {}).at || 0) > MEASURE.everyMin * 60000 || (engineResult && !engineResult.acted) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
   // carries a package out as far as it goes now; true = finished
   async function carry(p) {
     while (p.i < p.ops.length) {
@@ -5000,8 +5029,16 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   async function settleOps() {
     for (const r of reconcile().results || []) { const o = openOps().find(x => x.id === r.id); if (!o || !/^(completed|incomplete)$/.test(r.outcome) || Date.now() - o.at < SAFE.settleMs) continue; await opsLog.close(r.id, 'resolved', 'the game shows: ' + r.why); log('Safety: ' + r.kind + ' ' + r.target + ' settled: ' + r.why); }
   }
+  // what was done against what was forecast; what lost money and can be taken back is taken back
+  function judgeSteps() {
+    const steps = load('engineSteps', []), res = ENGINE.judge(steps, load('ledger', []), world.routes.data.routes, Date.now()); if (!res.done.length) return;
+    for (const d of res.done) { d.step.verdict = { at: Date.now(), measured: d.measured }; log('Engine: measured: ' + d.step.what.slice(0, 110) + ': EUR ' + d.measured + ' a day, forecast ' + d.forecast + (d.others > 0 ? ' (shared with ' + d.others + ' other steps there)' : '')); }
+    for (const s of res.undo) { s.undone = true; log('Engine: it lost money and is taken back: ' + s.what.slice(0, 110)); savePending(pending().concat({ what: 'undo: ' + s.what.slice(0, 160), ops: s.undo, i: 0, at: Date.now() + res.undo.indexOf(s), refs: {}, held: [], keys: ENGINE.keysOf(s.undo), isUndo: true, netDay: 0 })); }
+    save('engineSteps', steps); save('engineFactor', res.factor); log('Engine: forecasts corrected: ' + Object.entries(res.factor).map(([k, v]) => k + ' x' + v).join(', '));
+  }
   async function enginePass() {
     pendAt = Date.now();
+    { const t = (load('earnings', null) || {}).at || 0; await measure(); if (((load('earnings', null) || {}).at || 0) > t) { judgeSteps(); engineAt = 0; } }
     { const all = pending(), keep = all.filter(p => p.i > 0 || p.isUndo || !p.ops.every(o => o.op === 'truck' && o.replaces) || Object.values(p.truck || {}).some(t => t.gone || t.trailerGone)); if (keep.length < all.length) { savePending(keep); log('Engine: ' + (all.length - keep.length) + ' waiting truck swaps dropped, they start when the truck is home'); } }
     for (const p of pending()) { try { if (await carry(p)) { log('Engine: finished: ' + p.what.slice(0, 140)); recordStep({ ...p, first: p.ops }); engineAt = 0; } } catch (e) { if (!(e instanceof Abort)) throw e; failed(p, e.message); } if (!runEngine) return; }
     if (load('engineHeld', []).concat(load('reservedOk', [])).length) await release({ at: 0, held: [] });
@@ -5018,7 +5055,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     for (const p of res.start) {
       if (!runEngine) return;
       const job = { what: p.what, ops: p.first, later: p.later, netDay: p.netDay, why0: p.why, i: 0, at: Date.now() + did, refs: {}, held: [], keys: ENGINE.keysOf(p.first) };
-      try { if (await carry(job)) { const f = load('engineFails', {}); delete f[ENGINE.failKey(p.first)]; save('engineFails', f); recordStep(p); } did++; }
+      try { if (await carry(job)) { const f = load('engineFails', {}); delete f[ENGINE.failKey(p.first)]; save('engineFails', f); recordStep({ ...job, first: p.first }); } did++; }
       catch (e) { if (!(e instanceof Abort) && !(e instanceof Unsafe)) { log('!! Engine: fault in ' + p.what.slice(0, 80) + ': ' + String(e && e.message).slice(0, 160)); } failed(p, e.message); }
       finally { await toMap(); }
     }
@@ -5026,7 +5063,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   }
   function failed(p, why) { const what = p.what, id = ENGINE.failKey(p.ops || p.first), f = Object.fromEntries(Object.entries(load('engineFails', {})).filter(([, x]) => Date.now() - x.at < 864e5)), old = f[id]; f[id] = { n: (old ? old.n : 0) + 1, at: Date.now(), why: String(why).slice(0, 200) }; save('engineFails', f); log('Engine: not done: ' + what.slice(0, 120) + ': ' + why); }
   // forecast and what was started, for the check against the measured result
-  function recordStep(p) { save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), what: p.what, ops: p.first, later: (p.later || []).length, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: String(p.why0 || p.why || '').slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
+  function recordStep(p) { if (p.isUndo) return; const worth = n => n > 0 ? bestUse(n) : 0, due = p.first.filter(o => ENGINE.WORKS.includes(o.op)).map(o => ((world.buildings.data.buildings.find(b => b.key === o.key) || world.depots.data.depots.find(d => 'Depot ' + d.number === o.key) || {}).construction || {}).dueAt || 0), swap = p.first.find(o => o.op === 'truck'), got = swap && Object.values(p.truck || {})[0], e = load('earnings', null), old = swap && e && (e.vehicles || []).find(v => v.num === swap.replaces), oldV = swap && truckNow(swap.replaces), age = oldV && oldV.boughtAt && e ? Math.min(7, (e.at - oldV.boughtAt) / 864e5) : 7;
+    save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), ready: Math.max(0, ...due), taken: Math.round(p.first.filter(o => o.op === 'route').reduce((n, o) => n + o.add.reduce((a, t) => a + worth(t), 0) - o.remove.reduce((a, t) => a + worth(t), 0), 0)), undo: (p.undo || []).slice().reverse(), truck: got ? got.num : null, fresh: !!(got && swap && got.num !== swap.replaces), before: old ? Math.round(old.profit / Math.max(1, age)) : undefined, what: p.what, ops: p.first, later: (p.later || []).length, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: String(p.why0 || p.why || '').slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
   // cash that is missing for a decided step is borrowed, exactly the shortfall
   let spent = { at: 0, left: 0 };
   async function engineDo(o, p) {

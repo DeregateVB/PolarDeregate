@@ -1,0 +1,4 @@
+#!/bin/sh
+# a failing test blocks the commit
+node tools/check.js || exit 1
+git add tools/deploy.js
