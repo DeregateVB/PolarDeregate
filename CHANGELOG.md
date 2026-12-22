@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.69.0
+Buses are on the engine's scale. A line's fares come from the books (driving hours only) and grow with its places in the measure it is full, so buses go from empty lines to full ones: inside a bus depot by the line editor, from another depot as a second line on the same stops. Each change is confirmed in the game's data, has a way back, is measured over the first whole day (fares, less what the buses cost more) and taken back when it lost money. A changed line then rests until it is measured.
+
 ## 0.68.0
 Worn buses and route trucks go to the workshop. 28 of 39 buses stood below 30 % and broke down up to five times a day (63 repairs, EUR 45,200 on Dec 22): a repair brings a vehicle back to about 30 % only, a service to 100 %, and the game's automatic service is left out when the balance does not cover it.
 - The engine services them while they stand at home, the worst first, four a pass, paid from cash above the night's other bills; checked in the game's data.

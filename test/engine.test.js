@@ -81,3 +81,28 @@ test('workshop: worn buses and route trucks, the worst first; not those on contr
   const l = E.serviceList(depots, routes); assert.deepEqual(l.map(x => x.num), [2, 6, 1], 'truck 5 is on no route: the jobs button looks after it'); assert.equal(l[0].cost, 1800); assert.equal(l[1].home, false); assert.ok(l[0].netDay > 0);
   const m = E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(23), services: 30000 }); assert.equal(m.parts.service, 30000); assert.equal(m.keep - m.bare, 30000);
 });
+// two lines, one full and one empty, in the same or another bus depot; the ledger holds [number, isBus, profit, costs]
+const busSrc = (depotFull = 1, o = {}) => {
+  const v = (num, cond = 80) => ({ num, id: 'v' + num, model: 'stoltra_stadtbus', class: 'solo_bus', cond, onJob: false, inService: false }), day = (d, h) => new Date(2026, 11, d, h).getTime();
+  const nums = depotFull === 1 ? [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]] : [[21, 22, 23, 24, 25], [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]];
+  const depots = [{ number: 1, mode: 'passenger', vehicles: (depotFull === 1 ? nums.flat() : nums[1]).map(n => v(n)) }].concat(depotFull === 1 ? [] : [{ number: 2, mode: 'passenger', vehicles: nums[0].map(n => v(n)) }]);
+  const line = (number, depot, vehicles, stops) => ({ number, kind: 'passenger', mode: 'interval', depot, vehicles, stops: stops.map(label => ({ label })) });
+  return { now: day(22, 20), world: { depots, routes: [line(10, depotFull, nums[0], ['a', 'b', 'c']), line(8, 1, nums[1], ['x', 'y', 'z'])] }, earnings: { routes: [{ number: 10, bus: true, fill: 63 }, { number: 8, bus: true, fill: 21 }] }, ledger: [{ t: day(22, 7), r: [[10, 1, 0, 0], [8, 1, 0, 0]] }, { t: day(22, 19), r: [[10, 1, 36000, 6000], [8, 1, 36000, 24000]] }], ...o };
+};
+test('buses: go from the empty line to the full one, inside a depot by a move, from another depot as a second line on the same stops', () => {
+  const same = E.busPackages(busSrc(1)); assert.equal(same.length, 1, 'never from the full line to the empty one'); const op = same[0].ops[0]; assert.equal(op.op, 'buses'); assert.equal(op.from, 8); assert.equal(op.to, 10); assert.ok(op.nums.length >= 1 && op.nums.length <= 4, 'at most 40 % at once'); assert.ok(same[0].netDay > 0 && same[0].cost === 0);
+  const other = E.busPackages(busSrc(2)); assert.equal(other.length, 1); assert.equal(other[0].ops[0].op, 'line'); assert.equal(other[0].ops[0].depot, 1); assert.deepEqual(other[0].ops[0].stops, ['a', 'b', 'c']); assert.ok(other[0].netDay < same[0].netDay, 'a second line counts less than buses on the line itself');
+  assert.deepEqual(E.keysOf(same[0].ops).sort(), ['line 10', 'line 8']);
+});
+test('buses: a line without books or one still being measured is left alone', () => {
+  assert.equal(E.busPackages(busSrc(1, { ledger: [] })).length, 0);
+  const at = new Date(2026, 11, 21, 21).getTime(); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 5).getTime()), false); assert.equal(E.lineResting(at, new Date(2026, 11, 22, 20).getTime()), true); assert.equal(E.lineResting(at, new Date(2026, 11, 23, 9).getTime()), false);
+  assert.equal(E.busPackages(busSrc(1, { lineChanged: { 10: at } })).length, 0);
+});
+test('buses: a change is judged on the first whole day, less what the buses cost more, and taken back when it lost money', () => {
+  const day = (d, h) => new Date(2026, 11, d, h).getTime(), step = { at: day(22, 21), what: 'move', netDay: 9000, undo: [{ op: 'buses', from: 10, to: 8, nums: [6] }], ops: [{ op: 'buses', from: 8, to: 10, nums: [6], costDay: 500 }] };
+  const book = (gain, last = day(23, 23)) => [{ t: day(22, 7), r: [[10, 1, 0, 0], [8, 1, 0, 0]] }, { t: day(22, 20), r: [[10, 1, 13000, 0], [8, 1, 13000, 0]] }, { t: day(22, 23), r: [[10, 1, 15000, 0], [8, 1, 15000, 0]] }, { t: last, r: [[10, 1, 15000 + 16000 + gain, 0], [8, 1, 15000 + 16000, 0]] }];
+  assert.equal(E.judge([{ ...step }], book(5000, day(23, 12)), [], day(23, 13)).done.length, 0, 'half a day is no verdict');
+  const good = E.judge([{ ...step }], book(5000), [], day(24, 1)); assert.equal(good.done.length, 1); assert.equal(good.done[0].measured, 4500); assert.equal(good.undo.length, 0);
+  const bad = E.judge([{ ...step }], book(-5000), [], day(24, 1)); assert.equal(bad.done[0].measured, -5500); assert.equal(bad.undo.length, 1);
+});
