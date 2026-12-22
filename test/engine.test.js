@@ -119,3 +119,12 @@ test('the truck to replace is out: one of its kind at home in the same depot goe
   const a = run([rig(156)]); assert.equal(a.start[0].first[0].replaces, 156); assert.equal(a.start[0].what, 'new one in the place of #156'); assert.equal(a.ranking[0].state, 'starts now');
   for (const bad of [rig(156, { onJob: true }), rig(156, { reserved: true }), rig(156, { inService: true }), rig(156, { trailer: { body: 'tipper', cap: 27 } })]) assert.match(run([bad]).wait[0].wait, /#157 is on a job/); assert.match(run([rig(156)], [{ vehicles: [156] }]).wait[0].wait, /#157/); assert.equal(run([]).start.length, 0);
 });
+test('a buyer in a list is the one a route drives to by name and distance; its own price counts, two shops of a chain are two', () => {
+  const NOW = 1.8e12;
+  const at = (x, y = 0) => [7 + x / 69.96, 51 + y / 111.2], sell = (site, label, x) => ({ pos: at(x), label, site, siteType: site ? 'retail' : 'construction', actions: ['sell'], takes: [], gives: [] });
+  const w = { buildings: { buildings: [{ id: 'm', key: 'mill 4', type: 'mill', pos: at(0), level: 1 }], types: [], cargo: {} }, depots: { depots: [] }, routes: { routes: [{ number: 64, goods: ['flour'], vehicles: [], stops: [sell('Netto', 'Erkrath', 4)] }, { number: 65, goods: ['flour'], vehicles: [], stops: [sell(null, 'Mettmann', 6)] }] }, company: { cash: 0 } };
+  const list = [{ name: 'Netto, Erkrath', km: 4, prices: { Flour: 24 } }, { name: 'Netto, Erkrath', km: 7.5, prices: { Flour: 26 } }, { name: 'Construction site near Mettmann', km: 6.1, prices: { Flour: 20 } }, { name: 'Construction site near Mettmann', km: 7, prices: { Flour: 21 } }];
+  const go = st => E.engineInput(w, { probes: { 'Mill 4': { at: NOW, list } }, ...st }, NOW, {}), s = go({}), key = i => require('../polarlogix-dispatch-advisor.user.js').PLAN.sellKey(w.routes.routes[i].stops[0]);
+  assert.deepEqual(s.sites.flour.map(x => !!x.inUse), [true, false, true, false]); assert.equal(s.sitePrices[key(0)].flour, 24); assert.equal(s.sitePrices[key(1)].flour, 20);
+  assert.equal(go({ soldAt: { [key(0)]: { at: NOW, prices: { flour: 23.5 } } } }).sitePrices[key(0)].flour, 23.5, 'the price seen when the route was set comes first');
+});
