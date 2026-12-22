@@ -1,14 +1,14 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.82.4.
+Keep it up to date with every change. Current version: 0.83.0.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
 ## Rules that apply to everything (user)
 - The developer allows scripts that are not hyper-automated: slow, few server requests, a 2-4.5 s pause between clicks that load the server (never over 5 s).
 - Click pacing (user, Dec 16): none. Clicks wait only for the game's reply; settle sleeps are scaled by `S.settle` (0.25). Audit: `__plaAdvisor.clicks()`. Learning: `__plaAdvisor.models()` (shop models, classes, loads, prices), learned goods (`plaAdvisor.goods`), strange vehicle models logged once.
-- Panel stays minimal: **four buttons** (jobs, recurring, bus, routes), no settings. New functions go under an existing button or run by themselves.
+- Panel stays minimal: **one Start/Stop button** (user, Dec 22 2026): Start = engine, jobs, recurring, bus; Stop = everything off. The single buttons are behind "Details", warnings always show. No settings. New functions go under an existing button or run by themselves.
 - Starting point (user, Dec 12, 0.17.3): every button gets to the map with the Contracts list itself (`goHome`): closes editors and pickers, leaves other pages, resets the depot filter. After a press at once; afterwards only when you have been idle 1 min (5 min with an editor or picker open), so it does not fight you.
 - Both windows move by their title line (0.19.0), are kept on screen, and remember their place (`plaAdvisor.boxPos`, `advicePos`); double-click the title to reset.
 - Every action shows in the log within seconds. Silence after a press is a bug.

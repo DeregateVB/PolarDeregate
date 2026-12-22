@@ -71,3 +71,8 @@ test('a package in which a sale needs no change is recorded without it, or not a
   assert.deepEqual(go({ first: [sale, other], none: [141] }).first, [other]); assert.equal(go({ first: [sale, other], none: [141] }).partial, true);
   assert.equal(go({ first: [skill, sale], none: [141] }), undefined); assert.deepEqual(go({ first: [sale] }).first, [sale]);
 });
+test('one button: Start puts on the four that are needed, Stop puts off whatever is on', () => {
+  const f = new Function(cut('  const ALL_ON = ', '\n  let details') + '\n return mainButton;')(), off = { director: false, engine: false, jobs: false, recurring: false, bus: false, routes: false }, on = { ...off, engine: true, jobs: true, recurring: true, bus: true };
+  assert.deepEqual(f(off).press, { engine: true, jobs: true, recurring: true, bus: true }); assert.equal(f(off).on, false); assert.equal(f({}).on, false);
+  assert.deepEqual(f(on).press, {}); assert.equal(f(on).text, 'Running'); assert.deepEqual(f({ ...off, routes: true }).press, {}); assert.equal(f({ ...off, jobs: true }).text, 'Only on: jobs');
+});

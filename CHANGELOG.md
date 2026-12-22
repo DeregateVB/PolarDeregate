@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.83.0
+One Start/Stop button. Start puts on engine, jobs, recurring and bus; Stop puts off everything. The single buttons are behind "Details"; warnings always show.
+
 ## 0.82.4
 Routes the engine set up itself in the last 24 hours count as changed today too.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.82.4
+// @version      0.83.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.82.4'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.83.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.82.4: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.83.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.82.4: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.83.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -7477,25 +7477,35 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
   box.style.cssText = 'position:fixed;left:56px;top:52px;z-index:99999;width:270px;font:12px/1.35 ui-monospace,Consolas,monospace;background:#fff;color:#111;border:2px solid #111;box-shadow:3px 3px 0 #111;padding:6px 8px;';
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   let shown = '', otherTab = !!navigator.locks;
+  // one button for everything: Start puts on what is needed, Stop puts off whatever is on. The director and routes switches stay off, the engine does their work
+  const ALL_ON = { engine: true, jobs: true, recurring: true, bus: true };
+  const mainButton = on => { const names = Object.keys(on).filter(k => on[k]), missing = Object.keys(ALL_ON).filter(k => !on[k]); return { on: names.length > 0, press: names.length ? {} : ALL_ON, text: !names.length ? 'Stopped (routes, lines and night contracts keep driving)' : !missing.length && names.length === Object.keys(ALL_ON).length ? 'Running' : 'Only on: ' + names.join(', ') }; };
+  let details = load('panelDetails', false);
   function render() {
     let h = '<div data-drag style="font-weight:700;cursor:move">Dispatch Advisor v' + VERSION + '</div>';
     if (!leaseGo) h += '<div style="font-weight:700">Resting: another copy acts</div>';
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
-    h += button('engine', runEngine, 'engine') + '<div>' + esc(runEngine ? engineBusy ? 'Calculating' : engineNote || 'Running' : 'Stopped') + '</div>';
-    h += button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div><div style="font-size:11px">' + esc(permitLine(permits())) + '</div>';
+    const main = mainButton(window.__plaAdvisor ? window.__plaAdvisor.switches() : {});
+    h += button('all', main.on, '').replace(/(Start|Stop) </, '$1<') + '<div>' + esc(main.text) + '</div>';
+    // the texts of the single functions stay readable without their buttons; warnings are always shown
+    if (!details && main.on) h += '<div style="font-size:11px">' + esc([runEngine && 'Engine: ' + (engineBusy ? 'calculating' : engineNote || 'running'), runDay && 'Jobs: ' + status].filter(Boolean).join(' | ')) + '</div>';
+    const full = h => details ? h : '';
+    h += full(button('engine', runEngine, 'engine') + '<div>' + esc(runEngine ? engineBusy ? 'Calculating' : engineNote || 'Running' : 'Stopped') + '</div>');
+    h += full(button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div><div style="font-size:11px">' + esc(permitLine(permits())) + '</div>');
     if (recon.line) h += '<div style="font-size:11px;margin:2px 0">' + esc('Startup check (read only): ' + recon.line) + '</div>';
     for (const n of safetyNotes().slice(0, 4)) h += '<div style="color:#c00;font-weight:700">' + esc('Safety: ' + n) + '</div>';
-    h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
+    h += full(button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>');
     if (serviceNote) h += '<div>Service: ' + esc(serviceNote) + '</div>';
     if (jobWarn) h += '<div style="color:#c00;font-weight:700">' + esc(jobWarn) + '</div>';
-    h += button('night', runNight, 'recurring') + '<div>' + esc(runNight ? nightNote || 'Running' : 'Stopped') + '</div>';
+    h += full(button('night', runNight, 'recurring') + '<div>' + esc(runNight ? nightNote || 'Running' : 'Stopped') + '</div>');
     if (nightWarn) h += '<div style="color:#c00;font-weight:700">' + esc(nightWarn) + '</div>';
-    h += button('bus', runBus, 'bus') + '<div>' + esc(runBus ? busNote || 'Running' : 'Stopped (a line keeps driving)') + '</div>';
+    h += full(button('bus', runBus, 'bus') + '<div>' + esc(runBus ? busNote || 'Running' : 'Stopped (a line keeps driving)') + '</div>');
     if (busWarn) h += '<div style="color:#c00;font-weight:700">' + esc(busWarn) + '</div>';
-    h += button('goods', runGoods, 'routes') + '<div>' + esc(runGoods ? goodsNote || 'Running' : 'Stopped (routes keep driving)') + '</div>';
+    h += full(button('goods', runGoods, 'routes') + '<div>' + esc(runGoods ? goodsNote || 'Running' : 'Stopped (routes keep driving)') + '</div>');
     if (goodsWarn) h += '<div style="color:#c00;font-weight:700">' + esc(goodsWarn) + '</div>';
+    h += '<a href="#" data-b="details" style="font-size:11px;color:#444">' + (details ? 'Hide details' : 'Details') + '</a>';
     box.style.borderColor = alarmed || jobWarn || busWarn || nightWarn || goodsWarn ? '#c00' : '#111';
     if (logLines.length) h += '<div style="border-top:1px solid #ccc;margin-top:4px;padding-top:2px;color:#444;font-size:11px">' + logLines.slice(0, 8).map(l => {
       const t = esc(logText(l)).replace(/"/g, '&quot;');
@@ -7507,7 +7517,9 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
   box.addEventListener('click', e => {
     const a = e.target.closest('a'); if (!a) return;
     e.preventDefault();
-    if (a.dataset.b === 'engine') setEngine(!runEngine); else if (a.dataset.b === 'director') setDirector(!runDirector); else if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
+    if (a.dataset.b === 'details') { details = !details; save('panelDetails', details); render(); }
+    else if (a.dataset.b === 'all') { const api = window.__plaAdvisor; api.switches({ engine: false, ...mainButton(api.switches()).press }); }
+    else if (a.dataset.b === 'engine') setEngine(!runEngine); else if (a.dataset.b === 'director') setDirector(!runDirector); else if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
   });
   // both windows move by their title line; the place is remembered, a double-click on the title puts them back
   function movable(el, key) {

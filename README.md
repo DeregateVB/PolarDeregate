@@ -9,12 +9,13 @@ it accepts the best-paying offer that arrives on time and sends the truck, runs 
 2. Allow it to run scripts: right-click its icon -> Manage extension -> turn on **Allow User Scripts** (older Chrome: turn on **Developer mode** on `chrome://extensions`).
 3. Tampermonkey icon -> **Create a new script** -> delete the template -> paste all of `polarlogix-dispatch-advisor.user.js` -> Ctrl+S.
 4. Log in at https://polarlogix.de, open the map and the **Contracts** tab. The panel appears top-left (reload once if not).
+5. Press **Start**, once. The browser remembers it: after a reload or a restart just open the game. **Stop** puts everything off. "Details" shows the single buttons; leave director and routes off there.
 
-Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.82.4**).
+Update: paste the new file over the old script and save, then reload the game. The panel title shows the version (current: **0.83.0**).
 
 **Spending and service limits (v0.34.20):** the routes button buys a rig only if cash stays at or above EUR 20,000 (`ROUTING.cashReserve`), at least half of the rig would be in use and it covers its running costs (v0.57.0, growth first), and at most 4 per check (`buyPerPass`, was 2 until v0.34.38) and 12 per 24 h (`buyPerDay`, was 4); one route may get up to 6 vehicles (`maxVehicles`, was 3). The jobs button leaves a truck whose service costs more than EUR 1,500 (`S.serviceMaxEur`) to its own auto-service rule and skips it for 6 h.
 
-**Moving from another browser:** stop every button there first. Button states, journal and offer log are per browser; press the buttons you want in the new one. Night routes, bus lines and goods routes keep running in the game.
+**Moving from another browser:** stop every button there first. Button states, journal and offer log are per browser; press **Start** in the new one. Night routes, bus lines and goods routes keep running in the game.
 
 Run it in **one browser only**: two browsers would accept and send everything twice. Keep the tab open; if the browser puts idle tabs to sleep, exclude polarlogix.de (Chrome: Settings -> Performance).
 
