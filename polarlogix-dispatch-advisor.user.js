@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.82.2
+// @version      0.82.3
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.82.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.82.3'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.82.2: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.82.3: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.82.2: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.82.3: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -3123,7 +3123,7 @@
   const FACTS = { buyersTake: { concrete: 36, flour: 30, timber: 60, cement: 24 }, anyBuild: { costEur: 27500, hours: 12 }, spacingKm: 5.05, vehicles: [{"model":"stoltra_kiesel","name":"Kiesel","kind":"tipper","class":"rigid","size":10,"price":12000,"perKm":0.65,"upkeepEur":40,"trailer":null},{"model":"norrig_zugpferd","name":"Zugpferd with tipper trailer","kind":"tipper","class":"semi","size":27,"price":15000,"perKm":0.85,"upkeepEur":57,"trailer":{"model":"norrig_kippauflieger","body":"tipper","cap":27},"tractorPrice":9000,"trailerPrice":6000},{"model":"stoltra_cityliner","name":"Cityliner","kind":"box","class":"box_truck","size":15,"price":7500,"perKm":0.45,"upkeepEur":25,"trailer":null},{"model":"grubner_schwerzug","name":"Schwerzug with low-loader","kind":"heavy","class":"semi","size":35,"price":21000,"perKm":1,"upkeepEur":80,"trailer":{"model":"grubner_tieflader","body":"low_loader","cap":35},"tractorPrice":12000,"trailerPrice":9000}] };
   function engineModel(PLAN) {
 const freightKind = m => m.replace(/^\w+?_/, ''), kindName = v => v ? freightKind(v.model) + (v.trailer ? '+' + v.trailer.body : '') : '';
-const OPT = { rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, kindEdge: 1.25, moveEur: 3000, moveKm: 2, moveLeadH: 1, moveHours: 48, anew: 2000, hoursStale: 24, busyShare: 0.95 };
+const OPT = { again: 1000, rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, kindEdge: 1.25, moveEur: 3000, moveKm: 2, moveLeadH: 1, moveHours: 48, anew: 2000, hoursStale: 24, busyShare: 0.95 };
 const ok = Number.isFinite, sum = (l, f) => l.reduce((n, x) => n + f(x), 0), by = f => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0), uniq = l => [...new Set(l)].sort();
 const km = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111, isLoop = r => r.kind !== 'passenger' && r.mode === 'loop' && !r.paused && r.goods.length > 0;
 const label = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
@@ -3263,7 +3263,10 @@ const stopName = s => String(s.at || (s.site && s.site !== s.label ? s.site + ',
 function takesBack(n, cfg, recent) {
   return recent.some(o => {
     if (o.op === 'recipe') { const a = cfg.buildings.find(b => b.key === o.key), b = n.buildings.find(x => x.key === o.key); return !!a && !!b && a !== b && a.recipe && b.recipe && a.recipe.id === o.to && b.recipe.id === o.from; }
-    const a = cfg.routes.find(x => x.id === o.id), b = n.routes.find(x => x.id === o.id); return !!a && !!b && a.stops !== b.stops && wayOf(b.stops) === wayOf(carried(o.was)) && wayOf(a.stops) !== wayOf(b.stops);
+    const a = cfg.routes.find(x => x.id === o.id), b = n.routes.find(x => x.id === o.id); if (!a || !b || a.stops === b.stops) return false;
+    // a building the route got today is not dropped again either
+    const at = l => l.map(s => s.at).filter(Boolean), had = at(o.was), will = at(b.stops); if (at(o.stops || []).some(k => !had.includes(k) && at(a.stops).includes(k) && !will.includes(k))) return true;
+    return wayOf(b.stops) === wayOf(carried(o.was)) && wayOf(a.stops) !== wayOf(b.stops);
   });
 }
 function changes(cfg, sim, ctx, focus) {
@@ -3713,6 +3716,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   for (const p of busPackages(src)) put(p);
   for (const p of fleetPackages(src, ctx)) if (!keysOf(p.ops).some(k => mine.has(k))) put(p);
   const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
+  const today = new Set((src.recent || []).map(o => o.op === 'route' ? 'route ' + o.id : o.key));
   let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, failed = p => { const f = fails[failKey(p)]; return !f || src.now - f.at > 864e5 ? '' : f.n >= 3 ? 'failed three times, again tomorrow (' + f.why + ')' : src.now - f.at < 30 * 60000 ? 'failed, tried again after 30 min (' + f.why + ')' : ''; }, all1 = src.world.depots.flatMap(d => d.vehicles || []);
   // the truck that shall be replaced is out: one of the same kind that stands at home in the same depot goes in its place
   const onRoad = new Set(src.world.routes.flatMap(r => r.vehicles || [])), homeOf = n => src.world.depots.find(d => (d.vehicles || []).some(v => v.num === n)), standFor = (p, used) => {
@@ -3720,7 +3724,8 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   for (const p0 of all) {
     const p = Object.assign(p0, standFor(p0, new Set([...taken, ...mine])));
     const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), young = first.filter(o => o.op === 'route' || o.op === 'move').flatMap(o => o.op === 'move' ? [o.key] : o.stops.map(s => s.at)).map(k => src.world.buildings && src.world.buildings.find(b => b.key === k && b.construction && !(b.level > 0) && b.construction.dueAt > src.now + 5 * 60000)).filter(Boolean), away = first.filter(o => o.op === 'truck' && o.replaces).map(o => all1.find(v => v.num === o.replaces)).filter(v => v && (v.onJob || v.inService)), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
-    const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > Math.max(0, money) ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
+    const fresh = p.netDay < OPT.again && keys.some(k => today.has(k));
+    const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : fresh ? 'changed today and measured first; a further change must bring EUR ' + OPT.again + ' a day' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > Math.max(0, money) ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
     // a better step that only waits for a truck to come home or a building to stand keeps its trucks and routes
     if (why && (young.length || away.length) && !no.length) keys.filter(k => /^(truck|route) /.test(k)).forEach(k => taken.add(k));
     // one that waits only for a step under way (minutes) keeps its money too, weaker purchases do not take it

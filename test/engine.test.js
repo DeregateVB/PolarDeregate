@@ -29,6 +29,7 @@ test('works outside the plan are not started: they were judged as if the plan di
 test('a step that costs nothing starts also when the midnight money is not together yet', () => {
   const a = E.agenda(S(1000, 0, { reserve: { keep: 40000 } }), plan([pack('free', [up('a 1', 0)], 0, 5), pack('paid', [up('b 1', 10)], 10, 9)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['free']); assert.match(a.wait[0].wait, /EUR 0 may be used/);
   const u = w => E.agenda(S(100, 0, { reserve: { keep: 0 } }), plan([pack('strong', [up('a 1', 90)], 90, 90), pack('weak', [up('b 1', 50)], 50, 5)]), { can: E.WORKS, holds: { 'a 1': at(20) + 864e5 }, under: w }).start.map(x => x.what); assert.deepEqual(u(['a 1']), [], 'the money of a step that waits for a running one is kept'); assert.deepEqual(u([]), ['weak'], 'a long hold keeps no money');
+  const go = n => E.agenda(S(100, 0, { recent: [{ op: 'recipe', key: 'a 1' }] }), plan([pack('again', [up('a 1', 0)], 0, n)]), { can: E.WORKS }).start.length; assert.equal(go(300), 0); assert.equal(go(1500), 1);
 });
 test('a better step that waits for its truck keeps it; a worse one does not take it', () => {
   const t = n => ({ op: 'route', id: n, stops: [{ at: 'a ' + n }], was: null, add: [7], remove: [], goods: [] }), old = { op: 'truck', replaces: 7, model: 'x', cost: 0 }, s = S(1e6, 0, { world: { depots: [{ vehicles: [{ num: 7, onJob: true }] }], routes: [], buildings: [] } });
@@ -138,6 +139,7 @@ test('collect at a farm lists all it could make; the route carries only what is 
   assert.equal(E.takesBack(back, b, [op]), true); assert.equal(E.takesBack(back, b, []), false); assert.equal(E.takesBack({ ...b }, b, [op]), false);
   const longer = { ...b, routes: [{ ...b.routes[0], stops: b.routes[0].stops.concat({ at: 'dairy 2', label: 'dairy 2', load: [], unload: ['milk'] }) }] }, route = { op: 'route', id: 156, was: b.routes[0].stops };
   assert.equal(E.takesBack(b, longer, [route]), true, 'the stop added today stays'); assert.equal(E.takesBack(longer, b, [route]), false);
+  const two = { ...longer, routes: [{ ...longer.routes[0], stops: longer.routes[0].stops.concat({ at: 'dairy 3', label: 'dairy 3', load: [], unload: ['milk'] }) }] }; assert.equal(E.takesBack(longer, two, [{ op: 'route', id: 156, was: b.routes[0].stops, stops: two.routes[0].stops }]), true, 'one of two added stops'); assert.equal(E.takesBack(two, longer, [{ op: 'route', id: 156, was: b.routes[0].stops, stops: longer.routes[0].stops }]), false, 'one more is fine');
 });
 test('every truck model that can be bought has a load size once it is owned', () => {
   const P = require('../polarlogix-dispatch-advisor.user.js').PLAN; for (const [m, n] of Object.entries({ stoltra_cityliner: 15, stoltra_cityliner_frost: 12, velmar_pendler: 5, velmar_pendler_frost: 4, stoltra_kiesel: 10, grubner_schwerzug: 35, norrig_zugpferd: 27 })) assert.equal(P.sizeOf({ model: m }), n, m);
