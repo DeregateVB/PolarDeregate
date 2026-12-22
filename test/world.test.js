@@ -532,7 +532,7 @@ test('v0.44.0 request budget: jobs never wait, planning waits above its ceiling 
   assert.strictEqual(PLAN.budgetWait(reqs, [now - 1000], now, 'job'), 0);
   assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'run'), 0);
   assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'plan'), reqs[25] + 60000 - now);
-  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'step'), reqs[10] + 60000 - now, 'own page changes wait too');
+  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'step'), 0); assert.ok(PLAN.budgetWait(reqs.concat(reqs.slice(0, 30)).sort((a, b) => a - b), [], now, 'step') > 0, 'own page changes wait too');
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'read'), 15000, 'no reading on right after a refusal');
   assert.strictEqual(PLAN.budgetWait(reqs.slice(0, 199), [], now, 'plan'), 0);
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'plan'), 15000);

@@ -432,7 +432,7 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - **Resale of a bus:** #133, 3 days and 9,292 km old: 80.52 % (EUR 12,078 of 15,000), less 2 % per 1,000 km and 0.3 % a day, never under 15 %. The condition does not matter.
 - **Two lines may share all their stops**; a line only takes buses of its own depot. The game sends its line list again only when a page needs it: a missing confirmation is not a failure.
 - **Lines, measured** Dec 22 07:43-19:53, EUR an hour of driving, fares / costs / profit a bus: Line 7 6,908 / 1,874 / 387; Line 8 5,047 / 3,093 / 150; Line 9 3,744 / 1,543 / 275; Line 10 3,484 / 785 / 540. Line 8 earns least per bus in every stretch since Dec 20.
-- **Requests:** opening a depot page makes the game load a page for every vehicle in it. Eight depots in a row = 54 refusals (429) in a minute. The game takes about 230 own requests a minute (up to 252 went through, 219 with 107 refused in a burst); map tiles and program files do not count.
+- **Requests:** opening a depot page makes the game load a page for every vehicle in it. Eight depots in a row = 54 refusals (429) in a minute. Minutes with 232-267 own requests had 0-3 refusals; about 80 within 10 s brought 73-107 refusals; map tiles and program files do not count.
 - **Offers:** about 60-90 are open at a time and a read takes 1-2 s.
 - **A buyer takes a fixed amount an hour for all routes together.** Three routes to the same shop sell what one sells. Route 72 already filled ALDI Süd in Hilden (30 flour an hour); Routes 154 and 155 were sent there too on Dec 22 and brought nothing. Since v0.78.0 the engine moves such a route to a free buyer.
 - **Buyers differ in price for the same good:** timber 22.35-29.15 within 5 km of Sawmill 3.

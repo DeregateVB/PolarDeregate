@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.78.3
+// @version      0.78.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.78.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.78.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.78.3: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.78.4: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,12 +1719,12 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.78.3: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  // v0.78.4: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
   const linesLeft = (lines, done) => { const l = lines.filter(x => x.number > done); return l.length ? l : lines; };
-  const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 215, read: 170, quietMs: 20000, maxWaitMs: 90000 };
+  const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 250, read: 190, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
     const recent = (reqs || []).filter(t => now - t >= 0 && now - t < o.windowMs);
@@ -4343,7 +4343,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     const t0 = Date.now();
     let why = '';
     for (let w = PARSE.gateWait(hits429, navs, Date.now(), GATE); w.ms > 0 && Date.now() - t0 < (w.why === 'flood' ? GATE.flood.maxMs : GATE.maxTotalMs); w = PARSE.gateWait(hits429, navs, Date.now(), GATE)) { why = why || w.why; await sleep(Math.min(w.ms, 500)); }
-    for (let w; (w = budgetWait(reqs, hits429, Date.now(), 'step')) > 0 && Date.now() - t0 < 45000;) { why = why || 'budget'; await sleep(Math.min(w, 500)); }
+    for (let w; (w = budgetWait(reqs, hits429, Date.now(), 'step')) > 0 && Date.now() - t0 < 10000;) { why = why || 'budget'; await sleep(Math.min(w, 500)); }
     navs.push(Date.now()); navs.splice(0, navs.length - 200);
     const ms = Date.now() - t0;
     if (ms > 0) { gateTotal.ms += ms; gateTotal.waits++; if (why) gateTotal[why === 'flood' ? 'burst' : why]++; }

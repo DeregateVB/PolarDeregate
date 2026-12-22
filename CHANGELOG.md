@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.4
+Page changes wait from 250 requests a minute on (was 215) and at most 10 s (was 45 s). Measured: minutes with 232-267 requests had 0-3 refusals, while the old limit held the engine up to 45 s before every page.
+
 ## 0.78.3
 The bus check makes way between two lines when the engine has steps ready, and goes on with the next line after them. Before, a check with the jobs' turns in it kept them waiting for more than five minutes.
 
