@@ -30,3 +30,14 @@ test('source guards: only "Build here" builds, coins and demolition stay out of 
   assert.match(live, /allowedBuild = t => \/\^Build here\$\//); assert.doesNotMatch(live, /coins?['")]|Demolish|Finish now['"/]|fetch\(|\/api\//i);
   assert.match(src, /switches: o => \{ if \(!o\) return/, 'reading the switches must never change them');
 });
+test('a weak truck gives way only to a kind that clearly earns more than its own kind, and every further one counts less', () => {
+  const v = (n, model, body) => ({ num: n, model, class: model === 'norrig_zugpferd' ? 'semi_tractor' : 'box_truck', tractor: model === 'norrig_zugpferd', boughtAt: at(12) - 9 * 864e5, trailer: body ? { num: n + 100, body, cap: 33 } : null });
+  const list = [v(1, 'norrig_zugpferd', 'box'), v(2, 'norrig_zugpferd', 'box'), v(3, 'norrig_zugpferd', 'box'), v(4, 'norrig_zugpferd', 'tipper'), v(5, 'norrig_zugpferd', 'tipper')], parks = [...new Set(FACTS.vehicles.map(x => x.class))];
+  const src = (tip, o) => S(1e6, 0, { world: { depots: [{ number: 1, mode: 'freight', used: 5, slots: 5, free: 0, parks, trailerRoom: 0, vehicles: list.map(x => ({ ...x, ...o })) }], routes: [] }, earnings: { at: at(12), vehicles: list.map(x => ({ num: x.num, profit: 7 * (x.trailer.body === 'tipper' ? tip : 3000) })) } }), ctx = { rate: 0.015, daily: n => 3000 };
+  const l = E.fleetPackages(src(15000), ctx).filter(p => /^replace #[123] /.test(p.what)); assert.ok(l.length >= 2, 'found ' + l.length); assert.ok(l.every(p => p.ops[0].cost === FACTS.vehicles.find(x => x.trailer && x.trailer.body === 'tipper').trailerPrice), 'only the trailer is bought');
+  assert.ok(l[1].netDay < l[0].netDay); assert.equal(E.fleetPackages(src(3300), ctx).length, 0); assert.equal(E.fleetPackages(src(15000, { boughtAt: at(12) - 864e5 }), ctx).length, 0, 'too young to judge');
+});
+test('source guards: a vehicle is sold only as the first half of a replacement, and never with the money unknown', () => {
+  const calls = src.split('\n').filter(l => /await sellHere\(/.test(l)); assert.equal(calls.length, 2); const i = src.indexOf('async function truckDo'), j = src.indexOf('async function sellHere'); assert.ok(j > 0 && i > j);
+  assert.ok(calls.every(c => src.indexOf(c) > src.indexOf('if (o.replaces && !st.gone) {')), 'only inside the replacement'); assert.match(src, /allowedSell = t => \/\^Sell\( for €/); assert.match(src, /Math\.min\(shown\(\), spent\.left\)/);
+});

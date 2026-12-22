@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.60.0
+The decision engine, stage 2: routes and trucks.
+- One route executor for every case: new route, other stops, other goods at a stop, trucks added or taken off. It picks the planned buyer or one worth at least 90 % of it, checks the lap before saving and the saved route afterwards.
+- One truck executor: buys into a free place, or replaces a truck. A semi that stays only changes its trailer. A sale is always the first half of a replacement and is remembered, so an interrupted replacement is finished, not repeated.
+- A package waits for a truck that is still out: the truck is kept from new contracts and the package goes on when it is home. Packages under way survive a reload, come first, and hold what they touch.
+- A truck can only join a route of its own depot (the game's rule, seen Dec 22); trucks younger than a day count like the mean of their kind instead of being ignored.
+- A route to a building that does not stand yet waits for it. New buildings keep the distance to their kind and learn it from the game's refusal.
+- Right after a purchase the page still shows the old balance: the engine now counts with what is left and never clicks "Build" without the money (seen Dec 22 18:15, Farm 3; nothing was paid).
+- A record of an interrupted step closes itself as soon as newer game data proves what happened. Only what stays unclear blocks buying.
+- What a truck adds: idle trucks of its kind can take over the work of the first that leaves, less for every further one. A kind without figures is unknown, not worthless; a truck younger than two days is never replaced.
+
 ## 0.59.0
 The decision engine, stage 1 (docs/engine-design.md). New switch "engine", off until pressed.
 - Sees the live data, simulates the whole company, builds packages, ranks all actions on one scale (EUR a day after interest, upkeep and displaced work) and starts what can start: upgrades, new buildings (it places them itself), depot levels, recipes, free skill points. The calculation runs in workers of the page.
