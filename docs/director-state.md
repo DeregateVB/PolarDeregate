@@ -1,5 +1,13 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## Depot 8: level 2 building, baseline Dec 22 15:06 (user decision: stays in Essen; level 3 only on evidence)
+- Started 15:06:29 local, EUR 7,500 from cash, ready 21:06:29. Site 7.0137/51.4512, chosen over Krefeld, Kaarst, Dormagen, Hagen, Dortmund W (empty km over 417 finished jobs). Movable until Dec 24 09:45. Relocate is NOT offered while an upgrade runs (seen live).
+- Level 1 -> 2: slots 6 -> 8, one-off offers 6 -> 8, recurring offers 1 -> 2, recurring contracts 2 -> 3, upkeep EUR 50 -> 80 a day, box trucks allowed (no trailer spaces).
+- Measured, Depot 8's own offers from its opening (Dec 22 09:45) to the last finished job (12:03): 16 delivered (12 general, 4 refrigerated), EUR 8,623 pay, average EUR 539, 42.1 loaded km; all driven by other depots' trucks. Open at 15:06: 5-6 of 6 one-off, 0 of 2 recurring running, 0 vehicles.
+- Measured, company at 15:06 with nobody dispatching: 95 of 95 slots full in Depots 1-7; 31 vehicles busy, 31 reserved, 0 one-off contracts running, 18 recurring running, 82 one-off offers open; 37 vehicles free (no job, no route, not reserved): 15 general box trucks, 5 refrigerated box trucks, 3 rigid tippers, 14 semis.
+- Earlier samples: idle share per depot 29-54 % (710 min, script running); 7-day contract revenue per depot in the Dec 22 depot report; 500 finished jobs Dec 21 18:21 - Dec 22 10:35 UTC.
+- Evaluate after 24 h of dispatching at level 2, not before: Depot 8 jobs offered / accepted / delivered per dispatching hour, pay minus running costs and empty km, and whether company-wide jobs rose and idle share fell (else the offers only replaced others). Extra upkeep to cover: EUR 30 a day plus the EUR 7,500. Without dispatching (Director off) nothing is measured.
+
 ## STATE Dec 22 afternoon: v0.58.0 on main, NOT deployed (docs/building-model.md)
 - Generic production buildings and skill trees. Never run live: the learning step is tested on a fake page only. First run: watch one building learn before leaving it alone.
 - Dry run on the 14:30 data with 9 of 30 trees read: Mill 3 best (Milling rhythm, Stone dressing, Roller speed: 4 points, about +EUR 2,060/day); no level upgrade is feasible, buyers and raw material are the limit.
