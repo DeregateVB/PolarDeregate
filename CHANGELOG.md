@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.0
+Worn buses and route trucks go to the workshop. 28 of 39 buses stood below 30 % and broke down up to five times a day (63 repairs, EUR 45,200 on Dec 22): a repair brings a vehicle back to about 30 % only, a service to 100 %, and the game's automatic service is left out when the balance does not cover it.
+- The engine services them while they stand at home, the worst first, four a pass, paid from cash above the night's other bills; checked in the game's data.
+- The cash kept for midnight counts the services that are really due (every bus below 60 %), not those of yesterday.
+- Reading a buyer opens the Routes tab first (it failed with "route not found").
+
 ## 0.67.0
 A building that stands without work and can still be moved is also tried beside every place that makes what it needs, or could make it with another recipe. Until now only buildings with a route were moved, so the idle ones were never seen. Works under construction count with the two days they can be moved after they stand; the move waits until then. On live data: Cement works 3 beside Quarry 4, which changes to limestone, +14,768 a day for EUR 3,000 (calculated).
 

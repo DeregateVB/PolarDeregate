@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.67.0
+// @version      0.68.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.67.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.68.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.67.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.68.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3536,7 +3536,7 @@ function engineInput(w, st, now, facts) {
   // how much of a truck's contract work others of its kind would do: the share of time they stand idle
   const takeOver = {}, share = {}; for (const v of depots.flatMap(d => d.vehicles)) { const u = ((st.usage || {}).v || {})[v.num]; if (!u) continue; const k = kindName(v), x = share[k] = share[k] || { idle: 0, job: 0 }; x.idle += u.idle || 0; x.job += u.job || 0; } for (const [k, x] of Object.entries(share)) if (x.idle + x.job > 600) takeOver[k] = x.idle / (x.idle + x.job);
   const bank = st.bank || {}, day = ((st.earnings || {}).pnl || {}).yesterday || {};
-  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, ledger: st.ledger, at: (st.earnings || {}).at }),
+  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, services: sum(serviceList(raw, routes, SERVICE.auto).filter(x => x.bus || x.cond < SERVICE.below), x => x.cost), ledger: st.ledger, at: (st.earnings || {}).at }),
     money: { cash: w.company.cash, loan: bank.available || 0, debt: bank.open || 0, rate: bank.rate > 0 ? bank.rate : PLAN.FINANCE.rate, profit: day['Operating profit'] || 0 } };
 }
 // What comes in by itself, with the PC off: goods routes and buses run in the game. Learned from the books: between two readings the sales of the buildings less their and the goods routes' costs (all hours), and the profit of the lines (only the hours they drive).
@@ -3552,11 +3552,19 @@ function offlineRates(ledger) {
 }
 const offlineIncome = (ledger, from, to) => { const x = offlineRates(ledger); return x.goods * (to - from) / 36e5 + x.bus * driveHours(from, to); };
 // What must be in the account at midnight, when the game books a day's interest (on the day's average debt), upkeep, the alliance share (a fixed share of the day's operating profit) and the automatic services ("when your balance covers it": without money they are left out and vehicles break down later), less what surely comes in until then with the PC off
-function midnightNeed({ pnl, debt, rate, now, ledger, at }) {
+// Vehicles that run by themselves (buses on lines, trucks on goods routes) wear out: below about 30 % they break down again and again. A repair brings one back to about 30 % only (63 repairs on Dec 22, the same bus up to five times), a service to 100 %.
+// EUR a point by vehicle, read in the game's ledger (articulated: 25 is worked out from its repair price)
+const SERVICE = { below: 40, auto: 60, risk: 30, point: { stoltra_stadtbus: 20, stoltra_gelenkbus: 25, stoltra_cityliner: 12.5, stoltra_cityliner_frost: 12.5, norrig_zugpferd: 30, grubner_schwerzug: 30, stoltra_kiesel: 20 }, repair: { solo_bus: 700, articulated_bus: 850 }, repairPerDay: 1.5, wearPerDay: 35 };
+const serviceCost = v => Math.max(0, 100 - v.cond) * (SERVICE.point[v.model] || 25);
+function serviceList(depots, routes, below = SERVICE.below) {
+  const on = new Map(); for (const r of routes) if (!r.paused) for (const n of r.vehicles) if (r.kind === 'passenger' || r.mode === 'loop') on.set(n, r.number);
+  return depots.flatMap(d => (d.vehicles || []).filter(v => (on.has(v.num) || d.mode === 'passenger') && v.cond < below && !v.inService).map(v => { const cost = serviceCost(v), rate = SERVICE.point[v.model] || 25, repair = SERVICE.repair[v.class] || rate * 34; return { num: v.num, id: v.id, model: v.model, cond: v.cond, home: !v.onJob, depot: d.number, bus: d.mode === 'passenger', route: on.get(v.num) || null, cost: Math.round(cost), netDay: Math.round(v.cond < SERVICE.risk + 5 ? repair * SERVICE.repairPerDay - rate * SERVICE.wearPerDay * 0.5 : 0) }; })).sort((a, b) => a.cond - b.cond);
+}
+function midnightNeed({ pnl, debt, rate, now, ledger, at, services = 0 }) {
   const p = pnl || {}, y = p.yesterday || {}, t = p.today || {}, most = k => Math.max(0, -(y[k] || 0), -(t[k] || 0)), d = new Date(now), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), income = Math.max(0, offlineIncome(ledger, now, end));
   const fresh = at && new Date(at).toDateString() === d.toDateString(), share = y['Operating profit'] > 0 && t.Alliance < 0 ? -t.Alliance / y['Operating profit'] : 0, earned = fresh && share ? share * (Math.max(0, t['Operating profit'] || 0) * Math.min(3, Math.max(1, (now - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / Math.max(36e5, at - new Date(d.getFullYear(), d.getMonth(), d.getDate())))) + income) : 0;
-  const parts = { interest: debt * rate, upkeep: most('Upkeep'), alliance: Math.max(most('Alliance') * (fresh && share ? 0 : 1), earned), service: most('Service') }, bills = Object.values(parts).reduce((a, b) => a + b, 0), round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
-  return { bills: Math.round(bills), income: Math.round(income), keep: Math.round(Math.max(5000, bills - income)), parts: round(parts) };
+  const parts = { interest: debt * rate, upkeep: most('Upkeep'), alliance: Math.max(most('Alliance') * (fresh && share ? 0 : 1), earned), service: Math.max(services, services ? 0 : most('Service')) }, bills = Object.values(parts).reduce((a, b) => a + b, 0), round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
+  return { bills: Math.round(bills), income: Math.round(income), keep: Math.round(Math.max(5000, bills - income)), bare: Math.round(Math.max(5000, bills - parts.service - income)), parts: round(parts) };
 }
 // what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
 function marginal(src, ctx) {
@@ -3637,7 +3645,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   const wanted = uniq(all.filter(p => p.netDay > 0).flatMap(p => p.ops).flatMap(o => o.op === 'route' ? (o.add || []).filter(n => n > 0) : o.op === 'truck' && o.replaces ? [o.replaces] : []));
   return { at: src.now, wanted, marginal: marginal(src, ctx), start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
 }
-return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, offlineIncome, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+return { serviceList, SERVICE, judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, offlineIncome, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
   }
 
   if (typeof document === 'undefined') { // Node (tests)
@@ -4095,6 +4103,9 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
     need(await click(() => depotButtons().find(b => txt(b).startsWith('Depot ' + t.depot + ' ·'))), 'cannot open depot ' + t.depot);
     need(await waitFor(() => truckLink(t)), tag + ' not listed');
     need(await click(() => truckLink(t)), 'cannot open the page of ' + tag);
+    return payService(t, tag, page, dry);
+  }
+  async function payService(t, tag, page, dry) {
     try {
       need(await waitFor(() => new RegExp(t.model + ' ' + tag + '\\b').test(page())), 'wrong page for ' + tag);
       await nap(1500);
@@ -5030,7 +5041,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
   }
   // packages under way: their next step waits for a truck to come home. They survive a reload and are finished before anything new
   const pending = () => load('enginePending', []), savePending = p => save('enginePending', p), later = why => Object.assign(new Abort(why), { wait: true });
-  let pendAt = 0; const engineDue = () => runEngine && (Date.now() - ((load('earnings', null) || {}).at || 0) > MEASURE.everyMin * 60000 || (engineResult && !engineResult.acted) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
+  let pendAt = 0; const engineDue = () => runEngine && (Date.now() - ((load('earnings', null) || {}).at || 0) > MEASURE.everyMin * 60000 || (engineResult && !engineResult.acted) || (engineResult && Date.now() - servAt > 3 * 60000 && serviceNow().length > 0) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
   // carries a package out as far as it goes now; true = finished
   async function carry(p) {
     while (p.i < p.ops.length) {
@@ -5095,11 +5106,13 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
     for (const p of pending()) { try { if (await carry(p)) { log('Engine: finished: ' + p.what.slice(0, 140)); recordStep({ ...p, first: p.ops }); engineAt = 0; } } catch (e) { if (!(e instanceof Abort)) throw e; failed(p, e.message); } if (!runEngine) return; }
     if (load('engineHeld', []).concat(load('reservedOk', [])).length) await release({ at: 0, held: [] });
     await repairTractors();
-    const res = engineResult; if (!res || res.acted) return; res.acted = true;
+    const res = engineResult; if (!res || res.acted) return serviceStep(); res.acted = true;
     if (Date.now() - res.at > RUN.freshMin * 60000) { engineAt = 0; return; }
     if (!load('bank', null) || Date.now() - load('bank', null).at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); engineAt = 0; log('Engine: loan room read, calculating again'); return; } catch (e) { if (!(e instanceof Abort)) throw e; log('Engine: bank not read, ' + e.message); } }
     await settleOps();
     if (openOps().some(o => o.kind === 'buy' || o.id === 'damaged')) { log('Engine: an unfinished purchase must be explained first: ' + openOps().filter(o => o.kind === 'buy' || o.id === 'damaged').map(o => o.target + ' (' + ((o.check || {}).why || o.stage) + ')').join(', ')); return; }
+    // the buyers are read below, the workshop comes first: nothing pays back faster
+    await serviceStep();
     // what the buyers on the routes take an hour: goods nobody has read first, then each buyer every few days
     { const have = load('buyers', {}), known = new Set(Object.values(have).flatMap(b => Object.keys(b.goods || {}))), ask = world.routes.data.routes.filter(r => r.kind !== 'passenger' && !r.paused && r.mode === 'loop').map(r => ({ r, s: r.stops.filter(s => s.actions.includes('sell')) })).filter(x => x.s.length === 1 && !(Date.now() - (have[sellKey(x.s[0])] || { at: 0 }).at < UPGRADE.buyerDays * 864e5)).sort((a, b) => a.r.goods.every(g => known.has(g)) - b.r.goods.every(g => known.has(g)) || a.r.number - b.r.number).map(x => x.r.number), seen = new Set(), first = ask.filter(n => { const g = world.routes.data.routes.find(r => r.number === n).goods.join(); return !seen.has(g) && seen.add(g); }), n = ask.length ? await readBuyers(first.concat(ask.filter(x => !first.includes(x)))) : 0; if (n) { engineAt = 0; log('Engine: ' + n + ' buyers read: ' + Object.entries(Object.values(load('buyers', {})).reduce((o, b) => { for (const [g, x] of Object.entries(b.goods)) o[g] = x.perHour; return o; }, {})).map(([g, x]) => g + ' ' + x).join(', ') + ' an hour'); } }
     // points nobody has a tree for: read a few trees a pass, then judge again
@@ -5114,6 +5127,23 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
       finally { await toMap(); }
     }
     engineAt = did ? 0 : Date.now();   // something changed: look again from the new state
+  }
+  // Buses and route trucks that are worn out go to the workshop while they stand at home, the worst first, as far as the cash allows without touching the night's other bills
+  let servAt = 0;
+  const serviceNow = () => { if (!world.depots || !world.routes) return []; const m = ((engineResult || {}).money || {}).reserve || {}, bare = Number.isFinite(m.bare) ? m.bare : m.keep || 5000, skip = load('svcSkip', {}); let left = (world.company ? world.company.data.cash : 0) - bare; const out = []; for (const x of ENGINE.serviceList(world.depots.data.depots, world.routes.data.routes)) { if (!x.home || Date.now() - (booked.get(x.num) || 0) < 36e5 || Date.now() - (skip[x.num] || 0) < 216e5 || x.cost > left) continue; left -= x.cost; out.push(x); } return out; };
+  async function serviceStep() {
+    servAt = Date.now(); if (!engineResult) return;
+    for (const x of serviceNow().slice(0, 4)) {
+      if (!runEngine) return; const tag = '#' + x.num, page = () => (document.querySelector('main') || document.body).innerText;
+      try {
+        await openPlace((x.bus ? 'Bus depot ' : 'Depot ') + x.depot); const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet/' + x.id);
+        need(await waitFor(link, 6000), tag + ' is not listed'); need(await click(link), 'cannot open the page of ' + tag); need(await waitFor(() => page().includes(tag) && (serviceButton() || /In service/i.test(page())), 8000), 'wrong page for ' + tag);
+        const had = world.company.data.cash, said = await payService({ num: x.num, condition: x.cond }, tag, page, false); if (!/^servicing/.test(said)) { log('Engine: ' + said); continue; }
+        // the game's own data must show it: in the workshop, or the money gone
+        const seen = await waitFor(() => { const v = world.depots.data.depots.flatMap(d => d.vehicles || []).find(q => q.num === x.num); return (v && (v.inService || v.cond > x.cond + 5)) || world.company.data.cash < had - x.cost * 0.5; }, 15000);
+        log('Engine: ' + said + (seen ? '' : ' (the game data do not show it yet)')); recordAct('service', tag + ' at ' + x.cond + ' %', x.cost, tag, x.netDay);
+      } catch (e) { if (!(e instanceof Abort)) throw e; log('Engine: ' + tag + ' not serviced: ' + e.message); booked.set(x.num, Date.now() - 30 * 60000); } finally { await toMap(); }
+    }
   }
   function failed(p, why) { const what = p.what, id = ENGINE.failKey(p.ops || p.first), f = Object.fromEntries(Object.entries(load('engineFails', {})).filter(([, x]) => Date.now() - x.at < 864e5)), old = f[id]; f[id] = { n: (old ? old.n : 0) + 1, at: Date.now(), why: String(why).slice(0, 200) }; save('engineFails', f); log('Engine: not done: ' + what.slice(0, 120) + ': ' + why); }
   // forecast and what was started, for the check against the measured result
@@ -6331,6 +6361,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, of
       const r = world.routes.data.routes.find(x => x.number === n), at = r ? r.stops.findIndex(x => x.actions.includes('sell')) : -1;
       if (at < 0) continue;
       try {
+        await toRoutes(); need(await waitFor(() => rowByNumber(n), 6000), 'route ' + n + ' is not in the list');
         await openEditor(n);
         const row = await openStop(at);
         if (await waitFor(() => row() && Object.keys(PARSE.buyerRoom(row().innerText)).length, 6000) && noteBuyer(n, row().innerText)) got++;

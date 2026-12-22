@@ -76,3 +76,8 @@ test('forecast against measured: a day before against a day after, shared among 
   assert.equal(E.judge([step({ ready: T + 2 * H })], L, R, T + 2 * day).done.length, 0, 'works not finished a day ago: later'); assert.equal(E.judge([step({ verdict: { measured: 1 } })], L, R, T).done.length, 0, 'judged once');
   assert.equal(E.judge([{ at: T - 3 * day, what: 't', ops: [{ op: 'truck', replaces: 1 }], truck: 9, fresh: true, before: 1000, netDay: 3000 }], [{ t: T, v: { 9: 6000 } }], [], T).done[0].measured, 1000);
 });
+test('workshop: worn buses and route trucks, the worst first; not those on contracts, in the workshop or fresh', () => {
+  const v = (num, cond, o) => ({ num, id: 'v' + num, model: 'stoltra_stadtbus', class: 'solo_bus', cond, onJob: false, inService: false, ...o }), depots = [{ number: 1, mode: 'passenger', vehicles: [v(1, 25), v(2, 10), v(3, 90), v(4, 5, { inService: true })] }, { number: 1, mode: 'freight', vehicles: [v(5, 20, { model: 'norrig_zugpferd', class: 'semi' }), v(6, 20, { model: 'norrig_zugpferd', class: 'semi', onJob: true })] }], routes = [{ number: 7, kind: 'passenger', mode: 'interval', vehicles: [1, 2, 3, 4] }, { number: 60, kind: 'freight', mode: 'loop', vehicles: [6] }];
+  const l = E.serviceList(depots, routes); assert.deepEqual(l.map(x => x.num), [2, 6, 1], 'truck 5 is on no route: the jobs button looks after it'); assert.equal(l[0].cost, 1800); assert.equal(l[1].home, false); assert.ok(l[0].netDay > 0);
+  const m = E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(23), services: 30000 }); assert.equal(m.parts.service, 30000); assert.equal(m.keep - m.bare, 30000);
+});
