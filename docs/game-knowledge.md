@@ -418,3 +418,9 @@ Each vehicle page has a SERVICE block: checkbox "Auto-service", "Service below N
 - **Route editor:** each stop has "Collect for / Supply for / Sell for": "All goods that apply here" or "Only these goods" (then a tick per good). A route takes only trucks that are idle at the route's own depot.
 - **Skills:** "can be learned, picks a branch": the first skill of a branch closes the other branch.
 - Right after a purchase the header shows the old balance for a moment.
+
+## Midnight (read in the game's ledger, Dec 22 2026)
+- Every amount in Profit and loss, Table, opens the ledger rows behind it (`/play/ledger?category=interest&from=...&to=...`).
+- Booked at 00:00: interest per loan = the day's AVERAGE open amount x 1.5 % (money borrowed at 18:00 costs a quarter of a day), upkeep per building, stop, depot and vehicle by its hours, the alliance share = exactly 2 % of the day's operating profit (865,216.20 -> 17,304.32), and the automatic services.
+- An automatic service starts only when the balance covers it. Breakdown repair rose from 700 a day (Dec 16, 17) to 45,200 (Dec 22).
+- Short of cash: on Dec 21 at 00:00 the account held EUR 21,105 and interest, upkeep and alliance were EUR 44,286, so it went about EUR 23,000 below zero. Nothing was refused and no penalty line appears that day (measured from the books; the balance itself was not seen).

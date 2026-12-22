@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.64.1
+// @version      0.65.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.64.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.65.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.64.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.65.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3521,13 +3521,27 @@ function engineInput(w, st, now, facts) {
   // how much of a truck's contract work others of its kind would do: the share of time they stand idle
   const takeOver = {}, share = {}; for (const v of depots.flatMap(d => d.vehicles)) { const u = ((st.usage || {}).v || {})[v.num]; if (!u) continue; const k = kindName(v), x = share[k] = share[k] || { idle: 0, job: 0 }; x.idle += u.idle || 0; x.job += u.job || 0; } for (const [k, x] of Object.entries(share)) if (x.idle + x.job > 600) takeOver[k] = x.idle / (x.idle + x.job);
   const bank = st.bank || {}, day = ((st.earnings || {}).pnl || {}).yesterday || {};
-  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now }),
+  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, ledger: st.ledger, at: (st.earnings || {}).at }),
     money: { cash: w.company.cash, loan: bank.available || 0, debt: bank.open || 0, rate: bank.rate > 0 ? bank.rate : PLAN.FINANCE.rate, profit: day['Operating profit'] || 0 } };
 }
-// what must be in the account at midnight: a day's interest, upkeep, alliance share and service, less half of what is usually earned until then. What the PC-off night brings is not counted
-function midnightNeed({ pnl, debt, rate, now }) {
-  const p = pnl || {}, most = k => Math.max(0, -((p.yesterday || {})[k] || 0), -((p.today || {})[k] || 0)), bills = debt * rate + most('Upkeep') + most('Alliance') + most('Service'), d = new Date(now), left = 24 - d.getHours() - d.getMinutes() / 60, hour = Math.max(0, ((p.yesterday || {})['Operating profit'] || 0) / 24);
-  return { bills: Math.round(bills), income: Math.round(hour * 0.5 * left), keep: Math.round(Math.max(5000, bills - hour * 0.5 * left)) };
+// What comes in by itself, with the PC off: goods routes and buses run in the game. Learned from the books: between two readings the sales of the buildings less their and the goods routes' costs (all hours), and the profit of the lines (only the hours they drive).
+// The lowest of the last three stretches counts, so a good day does not raise it. Contracts are left out: day jobs stop with the PC, night contracts pay after midnight.
+const LINES = { from: 6, to: 22 };
+function driveHours(a, b) { let h = 0; for (let t = a; t < b;) { const d = new Date(t), next = Math.min(b, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime()); if (d.getHours() >= LINES.from && d.getHours() < LINES.to) h += (next - t) / 36e5; t = next; } return h; }
+function offlineRates(ledger) {
+  const l = (ledger || []).filter(x => x && x.r && x.b).slice(-6), out = [], grew = (a, z, f, keep) => z.filter(keep || (() => true)).reduce((n, x) => { const y = a.find(q => q[0] === x[0]); return y ? n + f(x) - f(y) : n; }, 0);
+  for (let i = 1; i < l.length; i++) { const a = l[i - 1], z = l[i], all = (z.t - a.t) / 36e5, drive = driveHours(a.t, z.t); if (all < 2 || all > 40) continue;
+    out.push({ goods: (grew(a.b, z.b, x => (x[1] || 0) - (x[2] || 0)) - grew(a.r, z.r, x => x[3] || 0, x => !x[1])) / all, bus: drive >= 1 ? grew(a.r, z.r, x => x[2] || 0, x => x[1]) / drive : null }); }
+  const last = out.slice(-3), low = k => { const v = last.map(x => x[k]).filter(Number.isFinite); return v.length ? Math.max(0, Math.min(...v)) : 0; };
+  return { goods: low('goods'), bus: low('bus'), n: last.length };
+}
+const offlineIncome = (ledger, from, to) => { const x = offlineRates(ledger); return x.goods * (to - from) / 36e5 + x.bus * driveHours(from, to); };
+// What must be in the account at midnight, when the game books a day's interest (on the day's average debt), upkeep, the alliance share (a fixed share of the day's operating profit) and the automatic services ("when your balance covers it": without money they are left out and vehicles break down later), less what surely comes in until then with the PC off
+function midnightNeed({ pnl, debt, rate, now, ledger, at }) {
+  const p = pnl || {}, y = p.yesterday || {}, t = p.today || {}, most = k => Math.max(0, -(y[k] || 0), -(t[k] || 0)), d = new Date(now), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), income = Math.max(0, offlineIncome(ledger, now, end));
+  const fresh = at && new Date(at).toDateString() === d.toDateString(), share = y['Operating profit'] > 0 && t.Alliance < 0 ? -t.Alliance / y['Operating profit'] : 0, earned = fresh && share ? share * (Math.max(0, t['Operating profit'] || 0) * Math.min(3, Math.max(1, (now - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / Math.max(36e5, at - new Date(d.getFullYear(), d.getMonth(), d.getDate())))) + income) : 0;
+  const parts = { interest: debt * rate, upkeep: most('Upkeep'), alliance: Math.max(most('Alliance') * (fresh && share ? 0 : 1), earned), service: most('Service') }, bills = Object.values(parts).reduce((a, b) => a + b, 0), round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
+  return { bills: Math.round(bills), income: Math.round(income), keep: Math.round(Math.max(5000, bills - income)), parts: round(parts) };
 }
 // what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
 function marginal(src, ctx) {
@@ -3606,7 +3620,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   const wanted = uniq(all.filter(p => p.netDay > 0).flatMap(p => p.ops).flatMap(o => o.op === 'route' ? (o.add || []).filter(n => n > 0) : o.op === 'truck' && o.replaces ? [o.replaces] : []));
   return { at: src.now, wanted, marginal: marginal(src, ctx), start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
 }
-return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+return { judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, offlineIncome, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
   }
 
   if (typeof document === 'undefined') { // Node (tests)
@@ -4971,7 +4985,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
   function engineInputNow() {
     const miss = ['company', 'depots', 'routes', 'buildings'].filter(k => !world[k]); if (miss.length) return { miss };
     const w = Object.fromEntries(['company', 'depots', 'routes', 'buildings', 'stops'].map(k => [k, world[k] ? world[k].data : null]));
-    return ENGINE.engineInput(w, { probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null), swapped: load('swapped', {}) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
+    return ENGINE.engineInput(w, { probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null), swapped: load('swapped', {}), ledger: load('ledger', []) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
   }
   // the search is split over a few workers of the page; the page itself stays free
   function engineCompute() {

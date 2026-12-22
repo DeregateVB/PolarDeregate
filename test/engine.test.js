@@ -4,10 +4,19 @@ const { ENGINE: E, FACTS } = require('../polarlogix-dispatch-advisor.user.js'), 
 const at = h => new Date(2026, 11, 22, h).getTime(), pnl = { yesterday: { Upkeep: -10000, Alliance: -12000, Service: -8000, 'Operating profit': 240000 }, today: { Upkeep: -11000 } };
 const plan = (list, extra) => ({ plan: list, packages: extra || [], ctx: { rate: 0.015, daily: () => null } }), pack = (what, ops, cost, netDay) => ({ steps: [what], ops, cost, netDay, worth: netDay / 0.015 - cost, waitH: 0, better: [], displaced: [], assumptions: [] });
 const S = (cash, loan, o) => ({ now: at(12), money: { cash, loan }, reserve: { keep: 5000 }, facts: FACTS, world: { depots: [], routes: [] }, ...o }), up = (key, cost) => ({ op: 'upgrade', key, level: 2, cost });
-test('midnight: the bills of a day, less half of what usually comes in until then, never under the small buffer', () => {
-  assert.deepEqual(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(23) }), { bills: 46000, income: 5000, keep: 41000 });
-  assert.equal(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(1) }).keep, 5000);
-  assert.equal(E.midnightNeed({ pnl: null, debt: 1e6, rate: 0.015, now: at(12) }).keep, 15000, 'without figures nothing is counted as income');
+// two readings: goods 10,000 an hour less 2,000 costs all day, buses 10,000 an hour while they drive
+const book = (list) => { let g = 0, c = 0, b = 0; return list.map(([t, goods, bus], i) => { const h = i ? (t - list[i - 1][0]) / 36e5 : 0; let drive = 0; if (i) for (let x = list[i - 1][0]; x < t; x += 36e5) { const k = new Date(x).getHours(); if (k >= 6 && k < 22) drive++; } g += goods * h; c += 1000 * h; b += bus * drive; return { t, b: [['Mill 1', g, c]], r: [[7, 1, b, 0], [60, 0, 0, c]] }; }); };
+test('midnight: only what comes in with the PC off counts, learned from the books; buses only while they drive; the lowest of three stretches', () => {
+  const l = book([[at(0), 0, 0], [at(8), 10000, 10000], [at(12), 12000, 10000], [at(18), 10000, 15000]]), near = (a, b) => assert.ok(Math.abs(a - b) < 2, a + ' is not ' + b);
+  near(E.offlineRates(l).goods, 8000); near(E.offlineRates(l).bus, 10000); near(E.offlineIncome(l, at(20), at(24)), 4 * 8000 + 2 * 10000); near(E.offlineIncome(l, at(23), at(24)), 8000);
+  const m = E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(23), ledger: l }); assert.equal(m.bills, 46000); near(m.income, 8000); near(m.keep, 38000);
+  assert.equal(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(1), ledger: l }).keep, 5000);
+  assert.equal(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(12) }).income, 0, 'nothing learned: nothing counted, day jobs least of all');
+  assert.equal(E.midnightNeed({ pnl: null, debt: 1e6, rate: 0.015, now: at(12) }).keep, 15000);
+});
+test('midnight: the alliance share follows the profit of the day that ends', () => {
+  const p = { yesterday: { 'Operating profit': 865216.2, Alliance: -11822.7 }, today: { 'Operating profit': 700000, Alliance: -17304.32 } }, m = E.midnightNeed({ pnl: p, debt: 0, rate: 0.015, now: at(20), at: at(20) });
+  assert.equal(m.parts.alliance, 14000, '2 % of today, not the largest share so far');
 });
 test('works of a package start first, its routes follow; what cannot be done, paid or touched waits and says why', () => {
   const route = { op: 'route', id: 5, stops: [{ at: 'a 1' }], was: null, add: [7], remove: [], goods: [] }, a = E.agenda(S(100000, 0), plan([pack('A', [up('a 1', 50000), route], 50000, 900), pack('B', [route], 0, 500), pack('C', [up('c 1', 80000)], 80000, 600), pack('D', [up('d 1', 1000)], 1000, 10)]), { can: E.WORKS, holds: { 'd 1': at(20) } });

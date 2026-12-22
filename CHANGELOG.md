@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.65.0
+The cash kept for midnight counts only what comes in with the PC off: goods routes all night, buses while they drive, both learned from the last three stretches in the books (the lowest counts). Until now half of a whole day's profit was counted, day jobs included. The alliance share is worked out from today's profit (it is 2 % of the day before). Backtest on four stretches: 42-81 % of what really came in, never more.
+
 ## 0.64.1
 The engine built Cement works 3, 4 and 5 (EUR 95,997) although Quarry 3 gives 49.5 t of limestone an hour and Cement works 1 and 2 already need 58: works under construction have no route yet, so they counted as needing nothing and every further one was judged as if the limestone were free. Now nothing new is planned for an input as long as a building that needs it is not connected.
 
