@@ -35,3 +35,7 @@ test('server: hands out only a tested script, and answers a beat only for the ga
   assert.equal((await ask('/script', 'GET'))[0], 409); fs.writeFileSync(path.join(root, 'tools/deploy.js'), "const TESTED = '" + require('../tools/deploy.js').fingerprint('x()') + "';"); assert.equal(JSON.parse((await ask('/script', 'GET'))[1]).src, 'x()');
   assert.deepEqual(JSON.parse((await ask('/beat', 'POST', '{"id":"a"}'))[1]), { go: true }); assert.equal((await ask('/beat', 'POST', 'x'))[0], 400); assert.equal((await ask('/beat', 'POST', '{"id":"a"}', 'https://evil.example'))[0], 403); s.close(); fs.rmSync(dir, { recursive: true });
 });
+test('watchdog: a worker that ended is started again, until the watching ends', async () => {
+  const { supervise } = require('../tools/watchdog.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pla-')), f = path.join(dir, 'n'), stop = supervise(['-e', 'require("fs").appendFileSync(' + JSON.stringify(f) + ', "x")'], { quick: 20 }), n = () => { try { return fs.readFileSync(f, 'utf8').length; } catch (e) { return 0; } };
+  for (let i = 0; i < 100 && n() < 3; i++) await new Promise(r => setTimeout(r, 50)); stop(); assert.ok(n() >= 3, 'started ' + n() + ' times'); await new Promise(r => setTimeout(r, 300)); const m = n(); await new Promise(r => setTimeout(r, 300)); assert.equal(n(), m);
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.63.0
+// @version      0.63.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.63.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.63.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.63.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.63.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3517,19 +3517,23 @@ function midnightNeed({ pnl, debt, rate, now }) {
 // what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
 function marginal(src, ctx) {
   const by = {}, pool = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (!src.world.routes.some(r => r.vehicles.includes(v.num))) pool[kindName(v)] = (pool[kindName(v)] || 0) + 1; if (v.reserved || v.changedAt || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
-  return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n * Math.min(1, l.length / (pool[k] || l.length))]; }));
+  return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n * Math.min(1, l.length / (pool[k] || l.length)) * (1 - ((src.takeOver || {})[k] || 0))]; }));   // a kind that stands idle half of the time gains only half from one more, as it loses only half with one less
 }
 const MODEL_CLASS = m => m.class;
 function swapPrice(m, old) { return old && old.tractor && m.trailer && old.model === m.model && ok(m.trailerPrice) ? m.trailerPrice : m.price; }
 // depot levels and trucks: places that stand empty, levels that park something better, weak trucks that give way to better ones
 function fleetPackages(src, ctx) {
-  const m = marginal(src, ctx), rate = ctx.rate, out = [], models = (src.facts.vehicles || []).map(x => ({ ...x, kind: freightKind(x.model) + (x.trailer ? '+' + x.trailer.body : '') })).filter(x => m[x.kind] > 0), best = (parks, trailerRoom) => models.filter(x => parks.includes(MODEL_CLASS(x)) && (!x.trailer || trailerRoom > 0)).map(x => ({ x, day: m[x.kind] - x.price * rate })).sort((a, b) => b.day - a.day)[0];
+  const m = marginal(src, ctx), rate = ctx.rate, out = [], models = (src.facts.vehicles || []).map(x => ({ ...x, kind: freightKind(x.model) + (x.trailer ? '+' + x.trailer.body : '') })).filter(x => m[x.kind] > 0);
   const add = (what, ops, cost, net, hours, why) => { if (net > OPT.minGain) out.push({ what, ops, cost, netDay: Math.round(net), worth: Math.round((net + cost * rate) / rate * Math.pow(1 + rate, -hours / 24) - cost), waitH: hours, why }); };
   const truck = (x, depot, replaces) => ({ op: 'truck', name: x.name, model: x.model, trailer: x.trailer ? x.trailer.body : null, depot, replaces: replaces || null, cost: x.price });
+  // every further truck of a kind shares the contracts with the ones there are; each is a step of its own, so that what the money allows is bought
+  const free = k => src.world.depots.flatMap(d => d.vehicles || []).filter(v => kindName(v) === k && !src.world.routes.some(r => r.vehicles.includes(v.num))).length, nth = {};
+  const next1 = (parks, room) => models.filter(x => parks.includes(MODEL_CLASS(x)) && (!x.trailer || room > 0)).map(x => ({ x, day: m[x.kind] * free(x.kind) / (free(x.kind) + (nth[x.kind] || 0) + 1) - x.price * rate })).sort((a, b) => b.day - a.day)[0];
   for (const d of src.world.depots.filter(q => q.mode === 'freight')) {
-    const now = best(d.parks || [], d.trailerRoom), name = 'Depot ' + d.number;
-    if (d.free > 0 && now) add('buy ' + d.free + ' ' + now.x.name + ' for the free places of ' + name, [...Array(d.free)].map(() => truck(now.x, d.number)), d.free * now.x.price, d.free * now.day, 0, 'the weakest quarter of this kind earns ' + Math.round(m[now.x.kind]) + ' a day each');
-    if (d.next && !d.construction) { const then = best(d.next.parks || d.parks, d.trailerRoom), places = d.next.slots - d.used; if (then) { const gain = places * then.day - (now ? d.free * now.day : 0) - (d.next.costEur || 0) * rate; add(name + ' to level ' + d.next.level + ', then ' + places + ' ' + then.x.name, [{ op: 'depot', key: name, level: d.next.level, cost: d.next.costEur }].concat([...Array(places)].map(() => truck(then.x, d.number))), d.next.costEur + places * then.x.price, gain, (d.next.minutes || 0) / 60, 'level ' + d.next.level + ' has ' + d.next.slots + ' places and parks ' + (d.next.parks || []).join(', ')); } }
+    const name = 'Depot ' + d.number; let room = d.trailerRoom, now = 0;
+    for (let n = 1; n <= d.free; n++) { const b = next1(d.parks || [], room); if (!b || b.day <= OPT.minGain) break; nth[b.x.kind] = (nth[b.x.kind] || 0) + 1; if (b.x.trailer) room--; now += b.day; add('buy a ' + b.x.name + ' for free place ' + n + ' of ' + name, [truck(b.x, d.number)], b.x.price, b.day, 0, 'the weakest quarter of this kind earns ' + Math.round(m[b.x.kind]) + ' a day each, counted lower for every further one'); }
+    if (d.next && !d.construction) { const places = d.next.slots - d.used, list = [], was = { ...nth }; let left = d.trailerRoom; for (let n = 0; n < places; n++) { const b = next1(d.next.parks || d.parks || [], left); if (!b || b.day <= 0) break; nth[b.x.kind] = (nth[b.x.kind] || 0) + 1; if (b.x.trailer) left--; list.push(b); } for (const k of Object.keys(nth)) nth[k] = was[k] || 0;
+      if (list.length) { const price = sum(list, b => b.x.price), gain = sum(list, b => b.day) - now - (d.next.costEur || 0) * rate; add(name + ' to level ' + d.next.level + ', then ' + list.length + ' ' + uniq(list.map(b => b.x.name)).join(' and '), [{ op: 'depot', key: name, level: d.next.level, cost: d.next.costEur }].concat(list.map(b => truck(b.x, d.number))), d.next.costEur + price, gain, (d.next.minutes || 0) / 60, 'level ' + d.next.level + ' has ' + d.next.slots + ' places and parks ' + (d.next.parks || []).join(', ')); } }
   }
   // a weak truck gives way to a kind that earns more, in the same place
   const onRoute = new Set(src.world.routes.flatMap(r => r.vehicles)), weak = src.world.depots.filter(q => q.mode === 'freight').flatMap(d => d.vehicles.filter(v => !onRoute.has(v.num) && !v.reserved && !v.changedAt && v.boughtAt && src.now - v.boughtAt > 2 * 864e5).map(v => ({ v, d, day: ctx.daily(v.num) }))).filter(x => x.day !== null).sort((a, b) => a.day - b.day);
@@ -5474,7 +5478,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
           return parse(main()) || null;
         } finally { po.disconnect(); }
       };
-      const table = async (tabPath, parse) => {
+      const table = async (tabPath, parse, tries = 3) => {
         for (let attempt = 1; ; attempt++) {
           await room('plan');
           need(await click(link('/play/fleet')), 'no Fleet statistics link');
@@ -5482,19 +5486,23 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
           need(await click(link('/play/fleet/' + tabPath)), 'cannot open ' + tabPath + ' statistics');
           need(await waitFor(() => location.pathname === '/play/fleet/' + tabPath && named(/^7 days$/i)()), tabPath + ' statistics did not load');
           await click(named(/^7 days$/i), false); await nap(1000);
-          const got = await waitFor(() => parse(main()) || (/Could not load the statistics/.test(main()) && 'failed'), 15000);
+          const got = await waitFor(() => parse(main()) || (/Could not load the statistics/.test(main()) && 'failed'), tries > 1 ? 15000 : 8000);
           if (got && got !== 'failed') { const week = parse(main()), total = await allTime(tabPath, parse); return [week, total]; }
-          need(attempt < 3, tabPath + ' table not readable');
+          if (attempt >= tries) { const total = await allTime(tabPath, parse); if (total) return [null, total]; }   // the game's 7-day answer can fail while the one for all time works
+          need(attempt < tries, tabPath + ' table not readable');
           await toMap(); await nap(3000);
         }
       };
-      const [routes, routesAll] = await table('routes', PARSE.routeStats), [buildings, buildingsAll] = await table('production', PARSE.productionStats);
+      const [routes7, routesAll] = await table('routes', PARSE.routeStats), routes = routes7 || (last || {}).routes || [];
+      // Dec 22 2026: the game's server answered the production statistics with an error for hours; trucks and routes are read all the same
+      let buildings7 = null, buildingsAll = null; try { [buildings7, buildingsAll] = await table('production', PARSE.productionStats, 1); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: the game gives no building statistics now, trucks and routes are read (' + e.message + ')'); }
+      const buildings = buildings7 || (last || {}).buildings || [];
       const keys = buildings.map(b => nameKey(b.name)).concat(routes.filter(x => x.number && !x.bus).map(x => 'route ' + x.number));
       const seen = firstSeen(load('econSeen', {}), keys, Date.now());
       // a building placed before the period began has existed for all of it
       for (const b of (world.buildings ? world.buildings.data.buildings : [])) if (b.placedAt && b.placedAt < Date.now() - ECON.days * 864e5 && seen[nameKey(b.key)] !== undefined) seen[nameKey(b.key)] = Math.min(seen[nameKey(b.key)], b.placedAt);
       save('econSeen', seen);
-      save('earnings', { at: Date.now(), pnl, vehicles, routes, buildings });
+      save('earnings', { at: Date.now(), pnl, vehicles, routes, buildings, buildingsAt: buildings7 ? Date.now() : (last || {}).buildingsAt || (last || {}).at || 0 });
       if (routesAll && buildingsAll) save('totals', { at: Date.now(), buildings: buildingsAll, routes: routesAll });
       // one compact record per measurement: the game's economy over time, kept in the backup
       save('ledger', thinLedger(load('ledger', []).concat([{ t: Date.now(), pnl: pnl.today || null, cash: (PARSE.header((document.querySelector('header') || {}).innerText) || {}).cash ?? null,

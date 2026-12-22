@@ -8,11 +8,14 @@ const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(D
 const line = t => { const s = new Date().toLocaleString('de-DE') + ' ' + t; console.log(s); try { fs.appendFileSync(path.join(DIR, 'watchdog.log'), s + '\n'); } catch (e) {} };
 const run = (cmd, args) => new Promise(done => execFile(cmd, args, { cwd: ROOT, timeout: 120000, windowsHide: true }, (e, out, err) => done({ ok: !e, out: String(out || ''), err: String(err || (e && e.message) || '') })));
 
-if (process.argv[2] !== 'work') {
-  // the outer process only keeps the inner one alive, also when an update replaced its code
-  const start = () => { const t = Date.now(), p = spawn(process.execPath, [__filename, 'work'], { cwd: ROOT, stdio: 'ignore', windowsHide: true }); p.on('exit', () => setTimeout(start, Date.now() - t < 10000 ? 30000 : 1000)); };
-  fs.mkdirSync(DIR, { recursive: true }); start();
-} else {
+// keeps a worker alive: it starts again 1 s after it ended, 5 s when it ended at once. Returns a function that ends the watching
+function supervise(args, { quick = 5000, normal = 1000, short = 10000 } = {}) {
+  let over = false; const start = () => { if (over) return; const t = Date.now(), p = spawn(process.execPath, args, { cwd: ROOT, stdio: 'ignore', windowsHide: true }); p.on('exit', () => setTimeout(start, Date.now() - t < short ? quick : normal)); };
+  start(); return () => { over = true; };
+}
+if (require.main !== module) module.exports = { supervise };
+else if (process.argv[2] !== 'work') { fs.mkdirSync(DIR, { recursive: true }); supervise([__filename, 'work']); }   // the outer process only keeps the inner one alive, also when an update replaced its code
+else {
   const w = { startedAt: Date.now(), tries: 0, alarmAt: {} }; let held = readJson('lease.json', null);
   const conf = () => readJson('keep.json', {});
   const beat = b => {

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.63.1
+Trucks for free depot places are bought one by one, each counted lower than the one before (Depot 8 would have waited for EUR 60,000 at once); a used-up request budget is a wait, not a failure; a measurement that fails says so, and one statistics page the game cannot give no longer stops the others (its production page answered with a server error). One more truck of a kind that stands idle half of the time counts half.
+
 ## 0.63.0
 Stay alive (P3), ready for the user's own browser; docs/switchover.md has the steps.
 - tools/watchdog.js: history server, watchdog, self-update and phone alarm in one process that Windows starts (tools/install-autostart.ps1).
