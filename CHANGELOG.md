@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.64.1
+The engine built Cement works 3, 4 and 5 (EUR 95,997) although Quarry 3 gives 49.5 t of limestone an hour and Cement works 1 and 2 already need 58: works under construction have no route yet, so they counted as needing nothing and every further one was judged as if the limestone were free. Now nothing new is planned for an input as long as a building that needs it is not connected.
+
 ## 0.64.0
 Relocation is part of the same ranking (P4): a building that can still be moved is tried in the middle of what it trades with and beside each of them, with the new driving time of its routes. The plan takes its routes away, waits for the trucks, moves, and sets the routes up again; if the move fails, the old routes come back. Not seen live yet: the first building can be moved on Dec 23 05:54.
 

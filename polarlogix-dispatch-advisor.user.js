@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.64.0
+// @version      0.64.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.64.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.64.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.64.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.64.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3306,6 +3306,8 @@ function changes(cfg, sim, ctx, focus) {
   if (!focus) for (const t of ctx.types) {
     const count = cfg.buildings.filter(b => b.type === t.type).length, all = ctx.countOf(t.type), f = ctx.build[t.type] || ctx.anyBuild; if (!f || !ok(t.max) || Math.max(all, count) >= t.max || cfg.steps.slice(cfg.mark || 0).some(s => s.kind === 'new ' + t.type)) continue;
     for (const r of t.recipes.filter(q => !q.unlockedBy)) {
+      // a building that waits for the same input without a road to it will need it as soon as it is connected: first that one, then another. Without this each new one was judged as if the input were free
+      const waits = cfg.buildings.find(b => takes(b.key).some(g => r.inputs.some(i => i.good === g) && !cfg.routes.some(q => q.stops.some(s => s.at === b.key && s.unload.includes(g))))); if (waits) continue;
       const could = b => { const type = ctx.types.find(q => q.type === b.type), alt = r.inputs.length === 1 && type && type.recipes.find(q => q.id !== b.recipe.id && !q.inputs.length && q.outputs.some(o => o.good === r.inputs[0].good)), have = cfg.points[b.key] === undefined ? b.skillPoints || 0 : cfg.points[b.key], path = alt && (alt.unlockedBy ? ctx.unlock(b, alt.unlockedBy) : { cost: 0, steps: [] }); return path && path.cost <= have ? { alt, path, have } : null; };
       const near = r.inputs.length ? cfg.buildings.filter(b => made(b.key).includes(r.inputs[0].good) || could(b)).slice(0, 12) : cfg.buildings.filter(b => takes(b.key).some(g => r.outputs.some(o => o.good === g)) && sim.runs[b.key].input < 0.98).slice(0, 8);
       for (const n of near) { const nr = 1 + Math.max(all, count), key = t.type + ' ' + nr, spot = siteFor(t, { buildings: cfg.buildings }, n.pos, { spacingKm: ctx.spacingKm }); if (!spot) continue; const b = { key, type: t.type, level: 1, pos: spot.pos, recipe: r, skillPoints: 0, upkeepEur: t.upkeepEur || 0, next: null, planned: true, stall: null, stock: [], terms: termsOf({}, r, 1) }; const c = r.inputs.length && !made(n.key).includes(r.inputs[0].good) ? could(n) : null; add('build ' + label(key) + ' (' + r.id + ') beside ' + label(n.key) + (c ? ', which makes ' + c.alt.id + ' instead of ' + n.recipe.id + (c.path.steps.length ? ' (learn ' + c.path.steps.map(s => s.id).join(', ') + ')' : '') : ''), { kind: 'new ' + t.type, points: c ? { ...cfg.points, [n.key]: c.have - c.path.cost } : cfg.points, learn: c && c.path.steps.length ? { key: n.key, steps: c.path.steps.map(s => s.id) } : null, buildings: cfg.buildings.map(x => c && x === n ? { ...(c.path.steps.length ? PLAN.withSkills(x, c.path.steps) : x), recipe: c.alt, terms: termsOf(x, c.alt, x.terms.batch) } : x).concat(b).sort(by(x => x.key)), cost: f.costEur, hours: f.hours, needs: 'the exact place and land price' }); }

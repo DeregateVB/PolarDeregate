@@ -101,3 +101,8 @@ test('relocation: a building far from what it trades with moves while the game s
   assert.ok(C.planCompany(src(18)).packages.some(x => x.worth > 0 && has(x, /^move Plant 1 /)));
   for (const s of [src(2), src(18, { movableUntil: NOW - 1 }), src(18, { construction: { toLevel: 2 } }), src(18, { movableUntil: null })]) { const y = look(s); assert.ok(!E.changes(y.b, y.sim, y.ctx, null).some(x => /^move /.test(x.steps[0].what))); }
 });
+test('no second factory for an input that an unconnected one is waiting for (Dec 22: three cement works for one quarry)', () => {
+  const E = require('../polarlogix-dispatch-advisor.user.js').ENGINE, p = pit(), build = { plant: { costEur: 1000, hours: 12 } }, news = (list, routes) => { const y = look(world(list, routes, [tipper(1), tipper(2)], { build })); return E.changes(y.b, y.sim, y.ctx, null).filter(x => /^build Plant /.test(x.steps[0].what)).length; };
+  const sale = route(1, ['sand'], [1], [stop(p, ['sand']), sell(5)]), q = plant(1, 5); assert.ok(news([p], [sale]) > 0, 'none there: one may be built'); assert.equal(news([p, q], [sale]), 0, 'one stands without a road'); assert.equal(news([p, { ...q, level: 0, terms: null, construction: { toLevel: 1 } }], [sale]), 0, 'one is under construction');
+  assert.ok(news([p, q], [route(1, ['sand'], [1], [stop(p, ['sand']), stop(q, [], ['sand'])])]) > 0, 'connected: its need is counted, another is judged');
+});
