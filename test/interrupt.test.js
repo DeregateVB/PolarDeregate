@@ -9,6 +9,7 @@ function company(disk, game, { crash = null, refuse = null } = {}) {
     class Abort extends Error {} class Unsafe extends Error {}
     const RUN = { pendHours: 14 }, ENGINE = { keysOf: () => [] }, toMap = async () => {}, log = x => env.logs.push(x), release = async () => {}, kmBetween = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 100;
     const pending = () => JSON.parse(disk.pending || '[]'), savePending = p => { if (!env.dead) disk.pending = JSON.stringify(p); }, later = w => Object.assign(new Abort(w), { wait: true });
+    ${cut('  const owes = ', '\n')}
     const world = { get buildings() { return { data: { buildings: game.buildings } }; }, get routes() { return { data: { routes: game.routes } }; }, get depots() { return { data: { depots: [] } }; } }; let runEngine = true, n = 0;
     async function engineDo(o, p) {
       const k = n++; if (crash && crash[0] === k && crash[1] === 'before') { env.dead = true; throw new Off(); } if (refuse === k) throw new Abort('the game says no'); game.clicks.push(o.op + ' ' + (o.key || o.id || 'new'));
@@ -56,8 +57,9 @@ test('a planned sale never goes to a buyer another own route already fills, unle
   assert.equal((await pick([shop, aldi], { label: 'Hilden', site: 'ALDI Süd', pos: [0, 0] }, [r72], 154)).name, 'ALDI Süd, Hilden'); await assert.rejects(pick([far], { label: 'Hilden', site: 'ALDI Süd', pos: [0, 0] }, []), /not offered any more/);
 });
 test('a sale that ends at the buyer it has is no change; another buyer, load or stop is', () => {
-  const PLACE = cut('  function placeGrade(name, stop) {', '\n  PARSE.sameBuyer').split('\n  }')[0] + '\n  }', line = cut('  const noNews = ', '\n'), no = new Function(`const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}; ${PLACE}\n${line}\n return noNews;`)();
+  const PLACE = cut('  function placeGrade(name, stop) {', '\n  PARSE.sameBuyer').split('\n  }')[0] + '\n  }', line = cut('  const noNews = ', '\n'), no = new Function("kmBetween", `const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}; ${PLACE}\n${line}\n return noNews;`)((a, b) => Math.abs(a[0] - b[0]));
   const mill = { at: 'mill 2', load: ['flour'], unload: [] }, shop = site => ({ at: null, site, label: 'Hilden', sell: true, load: [], unload: [] }), penny = [{ name: 'Penny, Hilden' }];
+  const here = { ...mill, pos: [0] }, site = { at: null, site: null, label: 'Mettmann', sell: true, load: [], unload: [], pos: [3.36] }, near = km => [{ name: 'Construction site near Mettmann', km }]; assert.equal(no([here, site], [here, shop('X')], near(3.4)), true); assert.equal(no([here, site], [here, shop('X')], near(4.9)), false, 'same name, another place');
   assert.equal(no([mill, shop('Penny')], [mill, shop('Mira Markt')], penny), true); assert.equal(no([mill, shop('Aldi')], [mill, shop('Mira Markt')], penny), false);
   assert.equal(no([mill, shop('Penny')], [{ ...mill, load: ['bran'] }, shop('X')], penny), false); assert.equal(no([mill, shop('Penny')], [mill, { ...mill, at: 'mill 3' }, shop('X')], penny), false);
 });

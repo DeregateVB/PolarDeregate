@@ -3,7 +3,7 @@ const { test } = require('node:test'), assert = require('node:assert'), fs = req
 const { ENGINE, FACTS } = require('../polarlogix-dispatch-advisor.user.js');
 const src = fs.readFileSync(path.join(__dirname, '../polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r/g, '');
 const part = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i > 0 && j > i, from); return src.slice(i, j); };
-const CODE = part('  const pending = () => load(', '  let pendAt = 0;') + part('  // carries a package out', '  // no truck without a trailer:') + part('  async function repairTractors() {', '  // the routes as the game\'s server has them now')
+const CODE = part('  const canReplace = ', '  let pendAt = 0;') + part('  // carries a package out', '  // no truck without a trailer:') + part('  async function repairTractors() {', '  // the routes as the game\'s server has them now')
   + part('  // trucks a package held back from contracts', '  // a record whose outcome') + part('  function failed(p, why)', '  // forecast and what was started') + part('  const truckNow = n =>', '  const WORDS = ') + part('  function standIn(', '  async function routeDo(') + part('  const TRAILER = {', '  async function switchRecipes');
 const truck = (num, body, o) => ({ num, id: 'v' + num, model: 'norrig_zugpferd', class: 'semi_tractor', tractor: true, trailer: body ? { num: num + 100, body, cap: 27 } : null, onJob: false, inService: false, reserved: false, ...o });
 // store = the browser's storage: it is all that survives a reload
@@ -59,4 +59,11 @@ test('building: a spot is good when the game names its price, also while cash is
 test('sequence: moving a building: the old routes come back when the move is refused', async () => {
   const route = { op: 'route', id: null, stops: [], add: [1], remove: [] }, G = game({ vehicles: [truck(1, 'tipper')], engineDo: async (o, p, x) => { x.step(o.op); if (o.op === 'dropRoute') (p.undo = p.undo || []).push({ ...route, back: true }); if (o.op === 'move') throw new x.Abort('refused'); } });
   await assert.rejects(G.g.carry(plan([{ op: 'dropRoute', id: 5, stops: [], vehicles: [1] }, { op: 'move', key: 'mill 1' }, route])), /refused/); const p = G.g.pending(); assert.equal(p.length, 1); assert.equal(p[0].ops[0].back, true); assert.equal(await G.g.carry(p[0]), true); assert.deepEqual(G.did, ['dropRoute', 'move', 'route']);
+});
+test('sequence: what was sold is replaced: no money means waiting, not giving up; before a sale the cash must do', async () => {
+  let rich = false, n = 0; const store = {}, engineDo = async (o, p, x) => { n++; (p.bus = p.bus || {}).gone = true; if (!rich) throw new x.Abort('loan limit: only EUR 1472 can be borrowed'); p.bus.bought = true; };
+  const G = game({ vehicles: [], store, engineDo }); assert.equal(await G.g.carry(plan([{ op: 'bus', line: 9 }])), false); assert.equal(G.g.pending().length, 1); assert.equal(G.g.pending()[0].isUndo, undefined);
+  rich = true; assert.equal(await G.g.carry(G.g.pending()[0]), true); assert.equal(n, 2); assert.equal(G.g.pending().length, 0);
+  const can = new Function(part('  const canReplace = ', '\n') + '\n return canReplace;')(); assert.equal(can(90000, 13460, 22000, 47000), true); assert.equal(can(50000, 13460, 22000, 47000), false);
+  const body = part('  async function busDo(', "\n  }\n"); assert.ok(body.indexOf('pay.check(') > 0 && body.indexOf('pay.check(') < body.indexOf('setBuses(') && body.indexOf('pay.check(') < body.indexOf('sellHere('));
 });

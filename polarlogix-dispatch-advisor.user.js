@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.83.0
+// @version      0.83.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.83.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.83.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.83.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.83.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.83.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.83.1: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -5157,6 +5157,9 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     engineCompute();
   }
   // packages under way: their next step waits for a truck to come home. They survive a reload and are finished before anything new
+  const canReplace = (cash, sale, price, bare) => cash + sale * 0.9 - bare >= price;
+  // sold, and the new one not bought yet: this is never given up
+  const owes = p => [p.bus].concat(Object.values(p.truck || {})).some(s => !!s && !!s.gone && !s.bought);
   const pending = () => load('enginePending', []), savePending = p => save('enginePending', p), later = why => Object.assign(new Abort(why), { wait: true });
   let pendAt = 0; const engineDue = () => runEngine && (Date.now() - ((load('earnings', null) || {}).at || 0) > MEASURE.everyMin * 60000 || (engineResult && !engineResult.acted) || (engineResult && Date.now() - servAt > 3 * 60000 && serviceNow().length > 0) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
   // carries a package out as far as it goes now; true = finished
@@ -5186,7 +5189,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
         // the page was not ready: once more from the start of this step
         if (!e.wait && /not readable|did not open|no map|cannot open|not in the shop yet/.test(e.message) && (p.again = (p.again || 0) + 1) <= 1) { await toMap(); continue; }
         if (/fault while saving/.test(e.message)) { p.faults = (p.faults || 0) + 1; if (p.faults > 3) e.wait = false; }
-        if (e.wait && Date.now() - p.at < RUN.pendHours * 36e5) { if (p.why !== e.message) log('Engine: waiting: ' + e.message + ' (' + p.what.slice(0, 90) + ')'); p.why = e.message; savePending(pending().filter(x => x.at !== p.at).concat(p)); return false; }
+        if (owes(p) || (e.wait && Date.now() - p.at < RUN.pendHours * 36e5)) { if (p.why !== e.message) log('Engine: waiting: ' + e.message + ' (' + p.what.slice(0, 90) + ')'); p.why = e.message; savePending(pending().filter(x => x.at !== p.at).concat(p)); return false; }
         await undoPlan(p); throw e;
       } finally { await toMap(); }
       if (p.ops.length > 1) savePending(pending().filter(x => x.at !== p.at).concat(p.i < p.ops.length ? p : []));
@@ -5286,7 +5289,11 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
   let spent = { at: 0, left: 0 };
   async function engineDo(o, p) {
     const shown = () => need(PARSE.header((document.querySelector('header') || {}).innerText), 'cash not readable').cash, cash = () => Date.now() - spent.at < 60000 ? Math.min(shown(), spent.left) : shown();
-    const pay = async (cost, target, run) => { const keep = ((engineResult || {}).money || {}).reserve ? engineResult.money.reserve.keep : 5000, had = cash(), short = Math.max(0, Math.ceil(cost - (had - keep))); await asAbort(() => guardedBuy(opsLog, { target, depot: null, cost, borrow: short, openBefore: (load('bank', null) || {}).open, upgrade: o.op === 'truck' ? null : { depot: target, level: o.level || 1, ...(o.op === 'build' ? { isNew: true } : {}) }, before: fleetNow().map(v => v.num), ...(o.op === 'truck' ? { depot: o.depot, trailerFor: o.swapOf || null, tractor: o.swapOf ? null : { model: o.model }, trailer: o.trailer } : {}) }, { borrow: (n, hook) => borrow(n, hook), upgrade: run, buy: run })); spent = { at: Date.now(), left: had + short - cost }; await waitFor(() => shown() <= spent.left + 500, 6000); };
+    const res = ((engineResult || {}).money || {}).reserve || {}, bare = Number.isFinite(res.bare) ? res.bare : Number.isFinite(res.keep) ? res.keep : 5000;
+    // owed = something was sold for it already: then the workshop's share of the reserve may be used, the night's other bills not
+    const pay = async (cost, target, run, owed) => { const keep = owed ? bare : res.keep === undefined ? 5000 : res.keep, had = cash(), short = Math.max(0, Math.ceil(cost - (had - keep))); await asAbort(() => guardedBuy(opsLog, { target, depot: null, cost, borrow: short, openBefore: (load('bank', null) || {}).open, upgrade: o.op === 'truck' ? null : { depot: target, level: o.level || 1, ...(o.op === 'build' ? { isNew: true } : {}) }, before: fleetNow().map(v => v.num), ...(o.op === 'truck' ? { depot: o.depot, trailerFor: o.swapOf || null, tractor: o.swapOf ? null : { model: o.model }, trailer: o.trailer } : {}) }, { borrow: (n, hook) => borrow(n, hook), upgrade: run, buy: run })); spent = { at: Date.now(), left: had + short - cost }; await waitFor(() => shown() <= spent.left + 500, 6000); };
+    // before anything is sold the new one must be payable from the cash alone, whatever the bank says later
+    pay.check = (cost, sale = 0) => need(canReplace(cash(), sale, cost, bare), 'nothing is sold: the new one costs EUR ' + Math.round(cost) + ' and the cash does not cover it after the night\'s bills');
     if (o.op === 'upgrade' || o.op === 'depot') { const name = o.op === 'depot' ? o.key : placeName(o.key); let said = ''; await pay(o.cost, name, async hook => { said = await upgradeDepot({ depot: name, level: o.level, cost: o.cost, days: '?' }, hook); }); need(/upgrading to level/.test(said), said); if (o.op === 'upgrade') need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && (b.level >= o.level || (b.construction && b.construction.toLevel === o.level)); }, 20000), 'the game data does not show the works at ' + name); log('Engine: ' + name + ' to level ' + o.level + ', EUR ' + o.cost); }
     else if (o.op === 'build') await buildNew(o, pay, p);
     else if (o.op === 'recipe') { await asAbort(() => guarded(opsLog, 'recipe', o.key, o, 0, hook => setRecipe(o.key, o.to, hook))); need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && b.recipe && b.recipe.id === o.to; }, 20000), 'the game data does not show the recipe ' + o.to); (p.undo = p.undo || []).push({ op: 'recipe', key: o.key, from: o.to, to: o.from }); log('Engine: ' + placeName(o.key) + ' makes ' + o.to + ' instead of ' + o.from); }
@@ -5344,7 +5351,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     if (!st.gone) {
       const v = of(o.replaces); if (!v) { need(st.off, '#' + o.replaces + ' is not in the fleet any more'); st.gone = true; keepIt(); }
       else {
-        need(v.model === o.was, '#' + v.num + ' is another bus now');
+        need(v.model === o.was, '#' + v.num + ' is another bus now'); if (pay.check) pay.check(o.price, o.price - o.cost);
         if (!st.off) { if (lineNow(o.line).vehicles.includes(v.num)) await setBuses(o.line, [], [v.num], p); st.off = true; p.undo = [{ op: 'buses', from: null, to: o.line, nums: [v.num] }]; keepIt(); }
         if (v.onJob || v.inService) throw later('#' + v.num + ' is ' + (v.inService ? 'in the workshop' : 'on its way home'));
         await asAbort(() => guarded(opsLog, 'sell', '#' + v.num, { num: v.num, forModel: shop }, 0, async hook => { await openPlace(place); const link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet/' + v.id); need(await waitFor(link, 8000) && await click(link), 'cannot open #' + v.num); p.undo = []; keepIt(); await sellHere('#' + v.num + ' (' + v.model + ')', hook); }));
@@ -5353,7 +5360,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     }
     if (!st.had) { st.had = all().map(v => v.num); keepIt(); }
     const fresh = () => all().find(v => !st.had.includes(v.num) && v.model === o.model);
-    if (!st.bought) { if (!fresh()) await pay(o.price, place, hook => buyRig({ tractor: shop, tractorPrice: o.price }, o.depot, place, hook)); st.bought = true; keepIt(); }
+    if (!st.bought) { if (!fresh()) await pay(o.price, place, hook => buyRig({ tractor: shop, tractorPrice: o.price }, o.depot, place, hook), true); st.bought = true; keepIt(); }
     await openPlace(place); const v = need(await waitFor(fresh, 20000), 'the new ' + o.name + ' does not show in the fleet yet');
     if (!lineNow(o.line).vehicles.includes(v.num)) await setBuses(o.line, [v.num], [], p);
     log('Engine: #' + o.replaces + ' replaced by #' + v.num + ' ' + o.name + ' on line ' + o.line + ' (EUR ' + o.cost + ')');
@@ -5396,7 +5403,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
   // which of the offered buyers a planned sale goes to: the planned one by name; else one like it that no other own route sells this good to. A buyer takes a fixed amount an hour, a second route to it sells nothing more (Dec 22: Routes 154 and 155 went to the shop Route 72 already filled)
   // entries for goods this list does not show stay as they were
   const freshList = (old, list) => { const now = list.filter(x => Object.keys(x.prices).length), goods = new Set(now.flatMap(x => Object.keys(x.prices))); return !now.length ? null : now.concat((old || []).map(x => ({ ...x, prices: Object.fromEntries(Object.entries(x.prices || {}).filter(([g]) => !goods.has(g))) })).filter(x => Object.keys(x.prices).length)); };
-  const noNews = (was, stops, chosen) => chosen.length === 1 && was.length === stops.length && stops.every((s, i) => s.sell ? was[i].sell && placeGrade(chosen[0].name, was[i]) === 'yes' : s.at === was[i].at && ['load', 'unload'].every(k => String(s[k]) === String(was[i][k])));
+  const noNews = (was, stops, chosen) => chosen.length === 1 && was.length === stops.length && stops.every((s, i) => s.sell ? was[i].sell && (placeGrade(chosen[0].name, was[i]) === 'yes' || (placeGrade(chosen[0].name, was[i]) === 'maybe' && i > 0 && !!was[i].pos && Math.abs(kmBetween(was[i - 1].pos, was[i].pos) - chosen[0].km) <= 0.1)) : s.at === was[i].at && ['load', 'unload'].every(k => String(s[k]) === String(was[i][k])));
   const buyerNames = (routes, good, but) => new Set(routes.filter(r => r.number !== but && r.kind !== 'passenger').flatMap(r => r.stops.filter(x => x.actions.includes('sell') && (r.goods || []).includes(good)).map(x => (x.site ? x.site + ', ' : '') + x.label)));
   async function pickBuyer(s, from, but, maker) {
     const list = await openOptions();
@@ -5405,8 +5412,8 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     const worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = goods[0];
     // a stop put back by an undo of an older step carries no price: the same place again, by its name and how far it is
     if (!g) { const way = kmBetween(from, s.pos), is = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), back = need(list.filter(x => is(x) || placeGrade(x.name, s) !== 'no').sort((a, b) => is(b) - is(a) || Math.abs(a.km - way) - Math.abs(b.km - way))[0], 'the buyer ' + s.label + ' is not offered any more'); await pickStop(t => sameBuyer(PARSE.option(t), back), back.name, back); return back; }
-    const plan = s.prices[g] - kmBetween(from, s.pos) * 0.12;
-    const full = buyerNames(world.routes.data.routes, g, but), named = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), can = list.filter(x => x.prices[goodName(g)] > 0 && (named(x) || !full.has(x.name))), exact = can.filter(x => placeGrade(x.name, s) !== 'no' && Math.abs(x.prices[goodName(g)] / s.prices[g] - 1) < 0.06).sort((a, b) => named(b) - named(a) || a.km - b.km), other = can.slice().sort((a, b) => worth(b, g) - worth(a, g))[0];
+    const way = kmBetween(from, s.pos), plan = s.prices[g] - way * 0.12;   // several sites have the same name: the one as far away as planned
+    const full = buyerNames(world.routes.data.routes, g, but), named = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), can = list.filter(x => x.prices[goodName(g)] > 0 && (named(x) || !full.has(x.name))), exact = can.filter(x => placeGrade(x.name, s) !== 'no' && Math.abs(x.prices[goodName(g)] / s.prices[g] - 1) < 0.06).sort((a, b) => named(b) - named(a) || Math.abs(a.km - way) - Math.abs(b.km - way) || b.prices[goodName(g)] - a.prices[goodName(g)]), other = can.slice().sort((a, b) => worth(b, g) - worth(a, g))[0];
     const hit = need(exact[0] || (other && worth(other, g) >= plan * 0.9 ? other : null), 'no buyer of ' + g + ' near the planned value (best ' + (other ? other.name + ' ' + other.prices[goodName(g)] : 'none') + ')');
     await pickStop(t => sameBuyer(PARSE.option(t), hit), hit.name, hit); return hit;
   }
@@ -5466,6 +5473,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     const keepSt = () => savePending(pending().filter(x => x.at !== p.at).concat(p)), rowOf = n => [...panel().querySelectorAll('li')].find(li => new RegExp('#' + n + '\\s').test(txt(li).slice(0, 60)) && /Condition/.test(txt(li)));
     if (o.replaces && !st.gone && st.num && !truckNow(o.replaces)) { st.gone = true; keepSt(); }
     if (o.replaces && !st.gone) {
+      if (pay.check && !st.trailerGone) pay.check(o.cost);
       { const q = need(truckNow(o.replaces), '#' + o.replaces + ' is not in the fleet any more'); need(!o.was || st.num || ENGINE.kindName(q) === o.was, '#' + q.num + ' is a ' + ENGINE.kindName(q) + ' now, planned was ' + o.was); need(st.num || !(q.onJob || q.inService), '#' + q.num + ' left for a job meanwhile'); }
       const v = await atHand(o.replaces, p), swap = v.tractor && v.model === o.model && !!o.trailer; st.swap = swap; st.num = v.num; st.tn = st.tn || (v.trailer && v.trailer.num) || null; keepSt();
       await asAbort(() => guarded(opsLog, 'sell', '#' + v.num, { num: v.num, trailer: v.trailer && v.trailer.num, forModel: shop, forTrailer: o.trailer }, 0, async hook => {
@@ -5481,7 +5489,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
     }
     const had = new Set(fleetNow().map(v => v.num)), rig = { tractor: st.swap ? null : shop, tractorPrice: o.trailer ? fact.tractorPrice || o.cost : o.cost, trailer: o.trailer ? TRAILER[o.trailer] : null, trailerPrice: o.trailer ? fact.trailerPrice || (o.cost - (st.swap ? 0 : 9000)) : 0 };
     if (st.swap) o.swapOf = st.num;
-    if (!st.bought) { await pay(o.cost, 'Depot ' + o.depot, hook => buyRig(rig, o.depot, null, hook)); st.bought = true; st.had = [...had]; keepSt(); }
+    if (!st.bought) { await pay(o.cost, 'Depot ' + o.depot, hook => buyRig(rig, o.depot, null, hook), !!st.gone); st.bought = true; st.had = [...had]; keepSt(); }
     if (o.trailer) {   // the game couples a new trailer itself most of the time; else by hand, the one of the planned size
       await openDepot(o.depot); const row = () => [...panel().querySelectorAll('li')].find(li => /tractor/.test(txt(li)) && /Condition/.test(txt(li)) && (st.swap ? new RegExp('^\\D*#' + st.num + '\\s').test(txt(li)) : txt(li).startsWith(shop) && /No trailer/.test(li.innerText)));
       if (await waitFor(() => row() && /No trailer/.test(row().innerText), 3000)) { const size = fact.trailer && fact.trailer.cap, opt = () => [...row().querySelectorAll('button')].find(b => new RegExp('^Trailer #\\d+ · ' + (size || '\\d+') + ' ').test(txt(b))); const open = () => row() && /No trailer/.test(row().innerText); if (open()) { await click(() => open() && buttonIn(row(), /^Couple trailer$/)); if (await waitFor(() => !open() || (row() && opt()), 6000) && open()) await click(() => row() && opt()); need(await waitFor(() => !open(), 10000), 'no trailer of ' + size + ' was coupled'); } }
@@ -6778,6 +6786,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
       need(await waitFor(link('/play/bank')), 'no Bank link');
       need(await click(link('/play/bank')), 'no Bank link');
       const before = need(await waitFor(() => PARSE.bank(main().innerText)), 'bank not readable');
+      if (amount > before.available) save('bank', { ...before, at: Date.now() });   // the room was less than remembered: the next plan knows it
       need(amount <= before.available, 'loan limit: only EUR ' + Math.floor(before.available) + ' can be borrowed');
       setValue(need(main().querySelector('input[inputmode=numeric]'), 'no amount field'), String(amount));
       const button = () => [...main().querySelectorAll('button')].find(b => allowedBorrow(txt(b)) && !b.disabled && /€/.test(txt(b)) && Math.abs(num(txt(b).replace(/^Borrow €/, '')) - amount) < 1);
