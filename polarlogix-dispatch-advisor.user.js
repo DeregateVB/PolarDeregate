@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.62.2
+// @version      0.63.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.62.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.63.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -283,6 +283,8 @@
       if (!p.known || !p.known.length) return is('ambiguous', 'the record does not say which routes existed before');
       if (!fromHere.length) return is('incomplete', 'no new route starts at ' + op.target);
       r = fromHere.find(x => chainGrade(p.expected, x) === 'yes');
+      // the game names a buyer by its town only: one single new route from here to the planned towns, with as many stops, is the one that was saved
+      if (!r && fromHere.length === 1 && p.expected && chainGrade(p.expected, fromHere[0]) === 'maybe' && fromHere[0].stops.length === p.expected.length && (fromHere[0].vehicles || []).length === p.vehicles) return is('completed', 'route ' + fromHere[0].number + ' is the only new one from here and goes to the planned towns');
       if (!r) return is('ambiguous', 'a new route from ' + op.target + ' exists but its stops cannot be matched to the plan');
     }
     const count = bare(r).length, trucks = (r.vehicles || []).length;
@@ -581,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.62.2: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.63.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -5203,7 +5205,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
     need(!trees[b.id].problem, name + ': skill tree not readable');
   }
   async function learnSteps(o, hook) {
-    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); need(await skillPause(), 'the request budget is used up');
+    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); if (!await skillPause()) throw later('the request budget is used up');
     await openTree(b);
     const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
     for (const id of o.steps) {
@@ -5507,7 +5509,8 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
       if (e) log('Director: ' + e.chains.length + ' chains, best EUR ' + e.chains[0].netPerDay + ' a day; ' + e.findings.slice(0, 3).map(f => f.what + ' ' + f.kind + ' (' + f.confidence + ')').join(', '));
     } catch (e) {
       if (!(e instanceof Abort)) throw e;
-      save('earnings', { ...(last || {}), at: Date.now() - (MEASURE.everyMin - 10) * 60000, error: e.message });   // tried again in 10 minutes log('Director: not measured: ' + e.message);
+      save('earnings', { ...(last || {}), at: Date.now() - (MEASURE.everyMin - 10) * 60000, error: e.message });   // tried again in 10 minutes
+      log('Director: not measured: ' + e.message);
     } finally { await toMap(); }
   }
   const bulkPool = () => load('bulk', []).map(x => ({ units: x[2], pay: x[3], km: x[4], deadline: x[5] }));
@@ -7129,8 +7132,20 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
     if (!last || now - last >= BEAT.everyMs) save('alive', now);
   }
   const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  // one copy only, across browsers: every 45 s this copy reports itself to the helper on this PC and learns whether it may act. An older helper, or none: it acts as before
+  const LEASE = { url: 'http://127.0.0.1:8765/beat', everyMs: 45000, id: (() => { try { return sessionStorage.plaCopy = sessionStorage.plaCopy || Math.random().toString(36).slice(2); } catch (e) { return Math.random().toString(36).slice(2); } })(), place: window.__plaPlace || 'app' };
+  let leaseGo = LEASE.place !== 'own', leaseMiss = 0, passError = '';
+  async function report() {
+    if (retired) return; const on = { engine: runEngine, director: runDirector, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods };
+    try {
+      const r = await nativeFetch.call(window, LEASE.url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: LEASE.id, place: LEASE.place, version: VERSION, on, resting: !leaseGo && !busy, error: passError.slice(0, 120) }), signal: AbortSignal.timeout(4000) });
+      if (!r.ok) { leaseGo = true; return; } const j = await r.json(), was = leaseGo; leaseMiss = 0; leaseGo = j.go !== false;
+      if (was !== leaseGo) { log(leaseGo ? 'This copy acts now' : 'Another copy acts (' + j.holder + '), this one rests'); render(); }
+      if (leaseGo && j.take && !Object.values(on).some(Boolean)) { log('Switches taken over: ' + Object.keys(j.take).filter(k => j.take[k]).join(', ')); window.__plaAdvisor.switches(j.take); }
+    } catch (e) { if (++leaseMiss >= 3) leaseGo = true; }
+  }
   async function loop() {
-    otherTab = false;
+    otherTab = false; report(); const beats = setInterval(() => { if (retired) clearInterval(beats); else report(); }, LEASE.everyMs);
     // a tab that had to wait takes over with the switches as they are now
     runDay = load('running', false); runNight = load('runningNight', false); runBus = load('runningBus', false); runGoods = load('runningGoods', false);
     render();
@@ -7138,12 +7153,12 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
       attach();
       beat();
       gateReport();
-      if ((runDay || runNight || runBus || runGoods || runEngine || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
+      if ((runDay || runNight || runBus || runGoods || runEngine || watchAsked) && leaseGo && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         let wait = 0;
-        try { sent = await step(); errors = 0; alarmed = alarmed && !runDay; }
-        catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
+        try { sent = await step(); errors = 0; passError = ''; alarmed = alarmed && !runDay; }
+        catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; passError = e.message; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
         busy = false;
         nextLook = sent || pressed ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
@@ -7160,6 +7175,7 @@ return { judge, netBetween, chainOf, engineInput, midnightNeed, marginal, fleetP
   let shown = '', otherTab = !!navigator.locks;
   function render() {
     let h = '<div data-drag style="font-weight:700;cursor:move">Dispatch Advisor v' + VERSION + '</div>';
+    if (!leaseGo) h += '<div style="font-weight:700">Resting: another copy acts</div>';
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';

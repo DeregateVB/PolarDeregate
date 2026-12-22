@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0
+Stay alive (P3), ready for the user's own browser; docs/switchover.md has the steps.
+- tools/watchdog.js: history server, watchdog, self-update and phone alarm in one process that Windows starts (tools/install-autostart.ps1).
+- One copy only, across browsers: every copy asks the local helper whether it may act; the user's own browser goes first, the other finishes its pass and rests, the switches move along.
+- polarlogix-loader.user.js for Tampermonkey: loads only tested scripts, tries a new one for 4 minutes and goes back to the last good one by itself; reports a sign-out.
+
 ## 0.62.2
 - Forecast against measured: the engine reads the game's statistics every 3 hours by itself (until now only the Director did, so its figures were 12 hours old), compares every step with what its buildings and routes really earned a day later, corrects its forecasts per kind of step, and takes back route and recipe changes that lost money.
 - One more truck of a kind is worth less when many of them share the contracts: tippers were valued at 15,287 a day from the figures of two trucks while three new ones already competed with them.

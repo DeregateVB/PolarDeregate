@@ -4,7 +4,7 @@
 // Order: (1) everything that can fail is checked BEFORE the Director is stopped (the copy can be fetched, parses, names its version; a frame exists),
 // (2) stop, then wait for the running pass to end (never cut a pass; if it does not end in time nothing is removed, call again),
 // (3) reload the script, (4) put back exactly the switches that were on before (v0.58.1: nothing ran = nothing is started) and verify them; a failed load is tried once more.
-const TESTED = '670705-2d131173-1c420309';
+const TESTED = '673009-cb9a3c45-76ae4ebd';
 function fingerprint(s) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c === 13) continue; a = Math.imul(a ^ c, 16777619) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; } return s.replace(/\r/g, '').length + '-' + a.toString(16) + '-' + b.toString(16); }
 async function plaDeploy(env = {}) {
   const w = env.window || (typeof window !== 'undefined' ? window : {}), doc = env.document || w.document;

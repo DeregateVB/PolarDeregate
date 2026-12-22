@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = 8765, ORIGIN = 'https://polarlogix.de', MAX = 8 * 1024 * 1024, KEEP_DAYS = 30;
 
-function makeServer(dir) {
+function makeServer(dir, { beat = null, root = path.join(__dirname, '..') } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const main = path.join(dir, 'history.json');
   const backups = () => fs.readdirSync(dir).filter(f => /^backup-\d{4}-\d\d-\d\d\.json$/.test(f)).sort();
@@ -30,6 +30,15 @@ function makeServer(dir) {
     if (req.url === '/deploy' && req.method === 'GET') {
       res.writeHead(200, { 'Access-Control-Allow-Origin': ORIGIN, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(fs.readFileSync(path.join(__dirname, 'deploy.js'), 'utf8') + "\nwindow.deployResult = 'running'; plaDeploy().then(r => { window.deployResult = r; }, e => { window.deployResult = 'ERROR ' + e.message; });\n");
+    }
+    // /script: the script for the Tampermonkey loader, only if exactly this copy passed the tests
+    if (req.url === '/script' && req.method === 'GET') {
+      try { const src = fs.readFileSync(path.join(root, 'polarlogix-dispatch-advisor.user.js'), 'utf8'), fp = require('./deploy.js').fingerprint(src), ok = (/const TESTED = '([^']*)'/.exec(fs.readFileSync(path.join(root, 'tools', 'deploy.js'), 'utf8')) || [])[1]; return fp === ok ? send(200, { src, fp }) : send(409, { why: 'this copy was not tested' }); } catch (e) { return send(500); }
+    }
+    // /beat: a running copy reports itself and learns whether it may act (tools/guard.js)
+    if (req.url === '/beat' && req.method === 'POST' && beat) {
+      let b = ''; req.on('data', c => { b += c; if (b.length > 5000) req.destroy(); });
+      req.on('end', () => { let j; try { j = JSON.parse(b); } catch (e) { return send(400); } if (!j || typeof j.id !== 'string') return send(400); send(200, beat(j)); }); return;
     }
     if (req.url !== '/history') return send(404);
     if (req.method === 'GET') return send(200, read());

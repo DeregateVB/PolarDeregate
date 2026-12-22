@@ -108,7 +108,7 @@ test('world store keeps only the last loads, and world(full) carries the data', 
 
 test('the snapshot makes no request of its own and the guards are untouched (source guards)', () => {
   // the only users of the page's fetch are the hook itself: the declaration and the one call that passes the page's request on
-  assert.strictEqual((src.replace(/nativeFetch\.call\(window, HISTORY\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'new code must not call fetch itself');   // v0.48.0: only the history file on this PC is exempt
+  assert.strictEqual((src.replace(/nativeFetch\.call\(window, (HISTORY|LEASE)\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'new code must not call fetch itself');   // v0.48.0: only the helper on this PC is exempt (LEASE.url since v0.63.0)
   assert.ok(src.includes("url: 'http://127.0.0.1:8765/history'") && (src.match(/HISTORY\.url/g) || []).length === 2);
   assert.ok(!/\bXMLHttpRequest\b|sendBeacon|new WebSocket/.test(src), 'no other network access');
   assert.ok(src.includes("const wk = PARSE.worldKind("), 'the hook reads the snapshot answers');
@@ -163,7 +163,7 @@ test('v0.35.1 source guards: gate() before every own page change, calm() is a wr
   assert.ok(src.includes("await gate('the map')") && src.includes("await gate('the depot filter')"));
   assert.ok(src.includes('async function calm() { return gate(\'the route editor\'); }'));
   assert.ok(src.includes('gateReport();') && src.includes('loadWatch(wk)'));
-  assert.strictEqual((src.replace(/nativeFetch\.call\(window, HISTORY\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'no new request');   // v0.48.0: only the history file on this PC is exempt
+  assert.strictEqual((src.replace(/nativeFetch\.call\(window, (HISTORY|LEASE)\.url,/g, '').match(/nativeFetch/g) || []).length, 2, 'no new request');   // v0.48.0: only the helper on this PC is exempt (LEASE.url since v0.63.0)
   assert.ok(src.includes("url: 'http://127.0.0.1:8765/history'") && (src.match(/HISTORY\.url/g) || []).length === 2);
   assert.ok(/const forbidden = t => \/\^\\s\*\(Terminate\|Sell\|Buy\|Upgrade/.test(src));
 });
@@ -691,3 +691,4 @@ test('memoWhy names the reason a decision is looked at again; memoLine summarise
   assert.strictEqual(PLAN.memoLine({ reused: 12, saved: 3, why: { price: 2, 'idle rigs': 1 } }), 'Routes: memo - 12 reused, 3 written, looked at again: 2 price, 1 idle rigs');
   assert.match(PLAN.memoLine({ reused: 0, saved: 0, why: {} }), /looked at again: none/);
 });
+test('the exempt addresses are on this PC', () => { for (const k of ['HISTORY', 'LEASE']) assert.match(src, new RegExp('const ' + k + " = \\{ url: 'http://127\\.0\\.0\\.1:8765/")); });
