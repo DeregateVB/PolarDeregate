@@ -66,3 +66,8 @@ test('the list seen while a buyer is picked replaces the older prices of those g
   assert.deepEqual(fresh(old, [{ name: 'B', km: 2, prices: { Timber: 20 } }, { name: 'Mill 1', km: 3, prices: {} }]), [{ name: 'B', km: 2, prices: { Timber: 20 } }, { name: 'A', km: 1, prices: { Logs: 8 } }]);
   assert.equal(fresh(old, []), null); assert.equal(fresh(undefined, [{ name: 'B', km: 2, prices: { Timber: 20 } }]).length, 1);
 });
+test('a package in which a sale needs no change is recorded without it, or not at all', () => {
+  const line = cut('  function recordStep(p) {', ' const worth = '), go = p => { const f = new Function('p', line.slice(line.indexOf('{') + 1) + ' return p;'); return f(p); }, sale = { op: 'route', id: 141 }, other = { op: 'route', id: 121 }, skill = { op: 'skill' };
+  assert.deepEqual(go({ first: [sale, other], none: [141] }).first, [other]); assert.equal(go({ first: [sale, other], none: [141] }).partial, true);
+  assert.equal(go({ first: [skill, sale], none: [141] }), undefined); assert.deepEqual(go({ first: [sale] }).first, [sale]);
+});

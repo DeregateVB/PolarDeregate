@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.82.0
+// @version      0.82.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.82.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.82.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.82.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.82.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.82.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.82.1: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -3695,7 +3695,7 @@ function judge(steps, ledger, routes, now) {
     const hope = q => q.netDay + (q.taken || 0), want = sum(mates.concat(mates.includes(s) ? [] : s), hope), got = netBetween(z, e, keys) - netBetween(a, b, keys);
     done.push({ step: s, measured: Math.round((want > 0 ? got * hope(s) / want : got) - (s.taken || 0)), forecast: s.netDay, others: mates.length - 1 });
   }
-  const all = steps.filter(s => s.verdict && s.verdict.measured !== undefined && now - s.at < 30 * 864e5).map(s => ({ op: s.ops[0].op, m: s.verdict.measured, f: s.netDay })).concat(done.map(d => ({ op: d.step.ops[0].op, m: d.measured, f: d.forecast }))), factor = {};
+  const all = steps.filter(s => s.verdict && !s.partial && s.verdict.measured !== undefined && now - s.at < 30 * 864e5).map(s => ({ op: s.ops[0].op, m: s.verdict.measured, f: s.netDay })).concat(done.filter(d => !d.step.partial).map(d => ({ op: d.step.ops[0].op, m: d.measured, f: d.forecast }))), factor = {};
   for (const op of uniq(all.map(x => x.op))) { const l = all.filter(x => x.op === op); factor[op] = +Math.min(JUDGE.max, Math.max(JUDGE.min, (JUDGE.prior + sum(l, x => x.m)) / (JUDGE.prior + sum(l, x => x.f)))).toFixed(2); }
   // taken back is only what can be: route and recipe changes that lose money, untouched since
   const undo = done.filter(d => d.measured < -JUDGE.loss && (d.step.undo || []).length && d.step.ops.every(o => o.op === 'route' || o.op === 'recipe' || o.op === 'skill' || isBusOp(o)) && !steps.some(q => q.at > d.step.at && keysOf(q.ops).some(k => keysOf(d.step.undo).includes(k)))).map(d => d.step);
@@ -5272,8 +5272,8 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
   }
   function failed(p, why) { const what = p.what, id = ENGINE.failKey(p.ops || p.first), f = Object.fromEntries(Object.entries(load('engineFails', {})).filter(([, x]) => Date.now() - x.at < 864e5)), old = f[id]; f[id] = { n: (old ? old.n : 0) + 1, at: Date.now(), why: String(why).slice(0, 200) }; save('engineFails', f); log('Engine: not done: ' + what.slice(0, 120) + ': ' + why); }
   // forecast and what was started, for the check against the measured result
-  function recordStep(p) { if (p.isUndo) return; const worth = n => n > 0 ? bestUse(n) : 0, due = p.first.filter(o => ENGINE.WORKS.includes(o.op)).map(o => ((world.buildings.data.buildings.find(b => b.key === o.key) || world.depots.data.depots.find(d => 'Depot ' + d.number === o.key) || {}).construction || {}).dueAt || 0), swap = p.first.find(o => o.op === 'truck'), got = swap && Object.values(p.truck || {})[0], e = load('earnings', null), old = swap && e && (e.vehicles || []).find(v => v.num === swap.replaces), oldV = swap && truckNow(swap.replaces), age = oldV && oldV.boughtAt && e ? Math.min(7, (e.at - oldV.boughtAt) / 864e5) : 7;
-    save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), ready: Math.max(0, ...due), taken: Math.round(p.first.filter(o => o.op === 'route').reduce((n, o) => n + o.add.reduce((a, t) => a + worth(t), 0) - o.remove.reduce((a, t) => a + worth(t), 0), 0)), undo: (p.undo || []).slice().reverse(), made: p.made, truck: got ? got.num : null, fresh: !!(got && swap && got.num !== swap.replaces), before: old ? Math.round(old.profit / Math.max(1, age)) : undefined, what: p.what, ops: p.first, later: (p.later || []).length, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: String(p.why0 || p.why || '').slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
+  function recordStep(p) { if (p.isUndo) return; if ((p.none || []).length) { const first = p.first.filter(o => !(o.op === 'route' && p.none.includes(o.id))); if (!first.some(o => o.op !== 'skill')) return; p = { ...p, first, partial: true }; } const worth = n => n > 0 ? bestUse(n) : 0, due = p.first.filter(o => ENGINE.WORKS.includes(o.op)).map(o => ((world.buildings.data.buildings.find(b => b.key === o.key) || world.depots.data.depots.find(d => 'Depot ' + d.number === o.key) || {}).construction || {}).dueAt || 0), swap = p.first.find(o => o.op === 'truck'), got = swap && Object.values(p.truck || {})[0], e = load('earnings', null), old = swap && e && (e.vehicles || []).find(v => v.num === swap.replaces), oldV = swap && truckNow(swap.replaces), age = oldV && oldV.boughtAt && e ? Math.min(7, (e.at - oldV.boughtAt) / 864e5) : 7;
+    save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), ready: Math.max(0, ...due), taken: Math.round(p.first.filter(o => o.op === 'route').reduce((n, o) => n + o.add.reduce((a, t) => a + worth(t), 0) - o.remove.reduce((a, t) => a + worth(t), 0), 0)), undo: (p.undo || []).slice().reverse(), made: p.made, truck: got ? got.num : null, fresh: !!(got && swap && got.num !== swap.replaces), before: old ? Math.round(old.profit / Math.max(1, age)) : undefined, what: p.what, ops: p.first, later: (p.later || []).length, partial: p.partial, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: String(p.why0 || p.why || '').slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
   // cash that is missing for a decided step is borrowed, exactly the shortfall
   let spent = { at: 0, left: 0 };
   async function engineDo(o, p) {
@@ -5422,7 +5422,7 @@ return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, 
         if (route) await cutStops(keep);
         for (let i = keep; i < o.stops.length; i++) { const s = o.stops[i]; if (s.at) await pickStop(t => t === names[i], names[i]); else chosen.push(await pickBuyer(s, (o.stops[i - 1] || s).pos, o.id, (o.stops[i - 1] || {}).at)); await dressStop(stopRows().length - 1, s); }
         // the best buyer there is now is the one it has: nothing to save, and no gain to be counted
-        if (route && !vs.length && !o.remove.length && noNews(o.was, o.stops, chosen)) throw new Abort('the best buyer now is the one it has: ' + chosen[0].name);
+        if (route && !vs.length && !o.remove.length && noNews(o.was, o.stops, chosen)) { (p.none = p.none || []).push(o.id); log('Engine: route ' + o.id + ' stays: the best buyer now is the one it has, ' + chosen[0].name); return; }
       }
       for (const n of o.remove) { const t = (await editorTrucks()).find(x => x.num === n); if (t && t.checked) { const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === t.id); box().click(); await nap(400); need(!box() || !box().checked, '#' + n + ' could not be taken off'); } }
       await tick(vs.map(v => v.id));
