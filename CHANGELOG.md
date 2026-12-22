@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.75.0
+Trucks stood idle beside good offers. After eight reads a pass said "no job" although 54 of 88 offers were unread and three were known to be good: unread ones with a better estimate ranked above them. Now the best offer already found good is taken, and the reading goes on at once.
+
 ## 0.74.0
 Fewer requests: the truck service check uses the fleet data the game has already sent. Before, every start and every ten minutes it opened all eight depots and the page of every worn truck, also of those out on a job; the game loaded a page for every vehicle there and refused 54 requests in a minute.
 

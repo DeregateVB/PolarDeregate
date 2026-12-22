@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.74.0
+// @version      0.75.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.74.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.75.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.74.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.75.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -4018,13 +4018,21 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   const unread = (o, free) => { const nf = noFree[o.cargo]; return o.trucks > CARGO[o.unit].maxTrucks ? 'needs more trucks than one job may take' : !freeCarry(o, free) ? 'no free truck of this type or size' : o.expiresMin !== null && o.expiresMin <= 1 ? 'expires at once' : Date.now() < ((unanswered.get(o.key) || {}).until || 0) ? 'the game did not answer' : nf && nf.freed === freed && Date.now() - nf.at < 150000 && o.units >= nf.units && o.deadline <= nf.deadline ? 'skipped: the game had no truck for an easier one' : !(o.estProfit > -60) ? 'would lose money by the estimate' : 'waits to be read'; };
   let idleSaid = 0;
   function sayIdle(free) { if (Date.now() - idleSaid < 10 * 60000 || free.nums.length < 5) return; idleSaid = Date.now(); const x = idleReasons(free); save('idleWhy', load('idleWhy', []).concat({ at: Date.now(), free: free.nums.length, ...x }).slice(-150)); log('Jobs: ' + free.nums.length + ' trucks free, ' + x.offers + ' offers: ' + x.text); }
+  // offers that are still unread when a pass has made its reads: the next pass goes on at once instead of waiting for the next look
+  let readOn = 0;
   async function pickBest(free) {
+    readOn = 0;
     for (let reads = 0; ; reads++) {
       const top = scan().find(o => worthOpening(o, free));
       if (!top) return null;
       const e = book.get(top.key);
       if (good(top) && e.at > lastAccept && Date.now() - e.at < 30000 && isOpen(findOffer(top))) return top;
-      if (reads >= (planning ? S.plannerReads : S.maxReads)) return null;
+      if (reads >= (planning ? S.plannerReads : S.maxReads)) {
+        // the best one already found good goes now; an unread one that only looks better by its estimate must not hold it up (Dec 22: 3 good offers left lying, 25 trucks free)
+        const all = scan().filter(o => worthOpening(o, free)), g = all.find(good); readOn = all.filter(o => !book.has(o.key)).length;
+        if (!g) return null;
+        await deepRead(g); const n = scan().find(o => o.key === g.key); return n && good(n) && isOpen(findOffer(n)) ? n : null;
+      }
       await deepRead(top);
       const first = scan().find(o => worthOpening(o, free));
       if (!first || first.key !== top.key || !good(first)) await closeOffer(top);
@@ -7281,6 +7289,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     say(who + ', choosing a job');
     const best = await pickBest(free);
     if (!best) sampleIdle(free.pallets, free.t, offers);
+    if (!best && readOn) { sayIdle(free); say(who + ', ' + readOn + ' offers still to read'); return; }
     if (!best) { sayIdle(free); say(who + ', no job right now that pays and arrives on time'); return followUp(free); }
     return take(best);
   }
@@ -7391,7 +7400,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
         try { sent = await step(); errors = 0; passError = ''; alarmed = alarmed && !runDay; }
         catch (e) { wait = [30, 60, 300][Math.min(errors++, 2)]; alarmed = true; passError = e.message; log('!! error: ' + e.message + ' - trying again in ' + wait + ' s'); try { await closePickers(); } catch (e2) {} }
         busy = false;
-        nextLook = sent || pressed ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
+        nextLook = sent || pressed || (readOn && runDay) ? 0 : Date.now() + (wait || jitter(0.8, 1.2) * S.lookEverySec) * 1000;
         if (!runDay) say('Stopped'); else render();
       }
       await nap(1000);
