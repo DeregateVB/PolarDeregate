@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.60.0
+// @version      0.60.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.60.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.60.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -4226,7 +4226,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   async function saveForm(hook) {
     if (hook) await hook('save-click');
     if (!await click(() => inForm(/^Save route$/))) throw Object.assign(new Abort('Save is disabled'), { noClick: true });   // exactly one click, never repeated
-    need(await waitFor(() => !form(), 15000), 'game refused the route: ' + (form() ? form().innerText.slice(-200).replace(/\s+/g, ' ') : ''));
+    if (!await waitFor(() => !form() || /Something went wrong/.test(form().innerText), 15000) || form()) if (/Something went wrong/.test(form().innerText)) throw Object.assign(new Abort('the game had a fault while saving the route'), { noClick: true, wait: true });
+    need(!form(), 'game refused the route: ' + (form() ? form().innerText.slice(-200).replace(/\s+/g, ' ') : ''));
     ownForm = false;
     await nap(1500);
   }
@@ -4947,6 +4948,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
       try { await engineDo(o, p); p.i++; p.why = ''; p.did = (p.did || 0) + 1; }
       catch (e) {
         if (!(e instanceof Abort)) throw e;
+        if (/fault while saving/.test(e.message)) { p.faults = (p.faults || 0) + 1; if (p.faults > 3) e.wait = false; }
         if (e.wait && Date.now() - p.at < RUN.pendHours * 36e5) { if (p.why !== e.message) log('Engine: waiting: ' + e.message + ' (' + p.what.slice(0, 90) + ')'); p.why = e.message; savePending(pending().filter(x => x.at !== p.at).concat(p)); return false; }
         savePending(pending().filter(x => x.at !== p.at)); await release(p); throw e;
       } finally { await toMap(); }
@@ -5088,8 +5090,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     if (st.swap) o.swapOf = st.num;
     if (!st.bought) { await pay(o.cost, 'Depot ' + o.depot, hook => buyRig(rig, o.depot, null, hook)); st.bought = true; st.had = [...had]; keepSt(); }
     if (o.trailer) {   // the game couples a new trailer itself most of the time; else by hand, the one of the planned size
-      await openDepot(o.depot); const row = () => [...panel().querySelectorAll('li')].find(li => /tractor/.test(txt(li)) && /Condition/.test(txt(li)) && !li.querySelector('li li') && (st.swap ? new RegExp('^\\D*#' + st.num + '\\s').test(txt(li)) : txt(li).startsWith(shop) && /No trailer/.test(li.innerText)));
-      if (await waitFor(() => row() && /No trailer/.test(row().innerText), 3000)) { const size = fact.trailer && fact.trailer.cap, opt = () => [...row().querySelectorAll('button')].find(b => new RegExp('^Trailer #\\d+ · ' + (size || '\\d+') + ' ').test(txt(b))); need(await click(() => buttonIn(row(), /^Couple trailer$/)), 'cannot open the coupling list'); need(await waitFor(opt, 6000) && await click(opt), 'no trailer of ' + size + ' to couple'); need(await waitFor(() => !row() || !/No trailer/.test(row().innerText), 10000), 'the trailer was not coupled'); }
+      await openDepot(o.depot); const row = () => [...panel().querySelectorAll('li')].find(li => /tractor/.test(txt(li)) && /Condition/.test(txt(li)) && (st.swap ? new RegExp('^\\D*#' + st.num + '\\s').test(txt(li)) : txt(li).startsWith(shop) && /No trailer/.test(li.innerText)));
+      if (await waitFor(() => row() && /No trailer/.test(row().innerText), 3000)) { const size = fact.trailer && fact.trailer.cap, opt = () => [...row().querySelectorAll('button')].find(b => new RegExp('^Trailer #\\d+ · ' + (size || '\\d+') + ' ').test(txt(b))); const open = () => row() && /No trailer/.test(row().innerText); if (open()) { await click(() => open() && buttonIn(row(), /^Couple trailer$/)); if (await waitFor(() => !open() || (row() && opt()), 6000) && open()) await click(() => row() && opt()); need(await waitFor(() => !open(), 10000), 'no trailer of ' + size + ' was coupled'); } }
     }
     await openDepot(o.depot); const got = st.swap ? st.num : need(await waitFor(() => { const v = fleetNow().find(x => !(st.had || [...had]).includes(x.num) && x.model === o.model); return v && v.num; }, 20000), 'the new ' + o.name + ' does not show in the fleet yet');
     if (o.ref) p.refs[o.ref] = got; p.held = [...new Set((p.held || []).concat(st.swap ? got : []))];
@@ -5111,7 +5113,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
     for (const id of o.steps) {
       const n = trees[b.id].nodes.find(x => x.id === id); if (n && n.rank > 0) continue;
-      const i = skillOnPage(trees[b.id], id, drawn()); need(i >= 0, placeName(id) + ' is not learnable on the page');
+      // the page opens the next skill a moment after the one before it is learned
+      let i = -1; await waitFor(() => (i = skillOnPage(trees[b.id], id, drawn())) >= 0, 8000); need(i >= 0, placeName(id) + ' is not learnable on the page (' + (drawn().map(d => d.label).find(l => l.startsWith(placeName(id))) || 'not shown') + ')');
       const name = drawn()[i].label.replace(/, can be learned$/, ''), learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && (!n || +m[1] === n.cost); });
       skillNodes()[i].dispatchEvent(new MouseEvent('click', { bubbles: true })); await nap(600);
       need(await waitFor(learn, 8000), 'cannot learn ' + name); await hook('learn-click'); need(await click(learn), 'cannot learn ' + name);

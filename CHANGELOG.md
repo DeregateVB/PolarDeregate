@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.60.1
+Found while the engine did its first steps live: a trailer the game couples by itself no longer stops a replacement; a skill that opens only after the one before it is waited for; a fault of the game's server while saving a route is tried again up to three times.
+
 ## 0.60.0
 The decision engine, stage 2: routes and trucks.
 - One route executor for every case: new route, other stops, other goods at a stop, trucks added or taken off. It picks the planned buyer or one worth at least 90 % of it, checks the lap before saving and the saved route afterwards.
