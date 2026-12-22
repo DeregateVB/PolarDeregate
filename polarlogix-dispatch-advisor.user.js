@@ -2101,7 +2101,7 @@
   }
 
   // v0.51.0, pure: what one upgrade (+20 % batch) would add per day, only as far as the goods can really go on: a factory needs unused input, a producer a taker with room or a route that sells
-  const UPGRADE = { afterCosts: 0.85, buyerDays: 3, asksPerPass: 2, dataMin: 60 };
+  const UPGRADE = { afterCosts: 0.85, buyerDays: 3, asksPerPass: 2, dataMin: 60, retryMin: 30 };
   const sellKey = x => x.pos ? x.pos.map(n => (+n).toFixed(4)).join(',') : String(x.label);
   const placeName = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
   // ---------------- v0.58.1, pure: what the script may spend. Off unless the user switched exactly this on; not in the backup, so a new browser starts with everything off.
@@ -2226,11 +2226,11 @@
   // v0.58.0: an investment is "the same building afterwards": a level higher, or with skills learned. Both are judged here, by the same figures, for every building type.
   const upgraded = b => ({ ...b, construction: { toLevel: b.next.level } });
   function upgradeLook({ buildings, routes, vehicles, prices, buyers = {}, skip = [], now = Date.now(), asOf = now }) {
-    const all = buildings || [], base = new Map(all.map(b => [b.key, b])), allFlows = routeFlows(routes, all, vehicles), flows = allFlows.filter(f => f.operational);
+    const all = inOrder(buildings, b => b.key), base = new Map(all.map(b => [b.key, b])), allFlows = inOrder(routeFlows(routes, all, vehicles), f => f.number), flows = allFlows.filter(f => f.operational);
     // v0.58.2: rates and routes read too long ago prove nothing (a route may have been changed in another browser)
-    const old = now - asOf <= UPGRADE.dataMin * 60000 ? '' : 'the buildings or routes were not read within the last ' + UPGRADE.dataMin + ' minutes';
+    const old = clash(all) || now - asOf <= UPGRADE.dataMin * 60000 ? clash(all) : 'the buildings or routes were not read within the last ' + UPGRADE.dataMin + ' minutes';
     const left = new Set(skip.map(nameKey)), stops = new Map((routes || []).map(r => [r.number, r.stops.filter(x => x.actions.includes('sell'))]));
-    const price = good => { const k = Object.keys(prices || {}).find(x => x.toLowerCase().replace(/ /g, '_') === String(good).toLowerCase().replace(/ /g, '_')); return k ? prices[k] : 0; };
+    const price = good => Math.max(0, ...Object.keys(prices || {}).filter(x => x.toLowerCase().replace(/ /g, '_') === String(good).toLowerCase().replace(/ /g, '_')).map(k => prices[k] || 0));
     // names come as "Cement works 1" or as the key "cement_works 1"
     const skipped = b => left.has(nameKey(b.key));
     // z = the building afterwards; others = changes assumed elsewhere
@@ -2367,7 +2367,7 @@
   // pure: everything worth doing with buildings, best return first; each step is assumed done before the next is judged, so nothing is given out twice.
   // Skills cost points, not money: they come before anything paid, best EUR a day per point first. learn = skills to learn now, queue = levels to buy
   function upgradeQueue(input) {
-    let list = input.buildings || [], first = null, now0 = null, held = new Set();
+    let list = inOrder(input.buildings, b => b.key), first = null, now0 = null, held = new Set();
     const queue = [], learn = [], id = i => i.keys.concat(i.skills.map(s => s.key + '*')).join('+');
     for (let n = 0; ; n++) {
       const seen = upgradeLook({ ...input, buildings: list }), { looks, skills, pairs } = seen, by = k => list.find(b => b.key === k);
@@ -2375,7 +2375,7 @@
       const items = Object.entries(looks).filter(([, x]) => x.state === 'ready').map(([k, x]) => ({ keys: [k], skills: [], gain: x.gain, evidence: x.evidence }))
         .concat(Object.entries(skills).filter(([, x]) => x.state === 'ready').map(([k, x]) => ({ keys: [], skills: [{ key: k, node: x.node, steps: x.steps, points: x.points }], gain: x.gain, evidence: x.evidence })), pairs);
       for (const i of items) { i.cost = i.keys.reduce((m, k) => m + by(k).next.costEur, 0); i.points = i.skills.reduce((m, s) => m + s.points, 0); }
-      const free = items.filter(i => !i.cost).sort((a, b) => b.gain / b.points - a.gain / a.points)[0];
+      const free = items.filter(i => !i.cost).sort((a, b) => b.gain / b.points - a.gain / a.points || (id(a) < id(b) ? -1 : 1))[0];
       let best = free;
       if (!free) {
         const paid = items.filter(i => !held.has(id(i)));
@@ -2385,7 +2385,7 @@
           held = new Set(paid.map(id).filter(x => learn.length && !today.has(x)));
           first = new Set(paid.map(id));
         }
-        best = paid.filter(i => !held.has(id(i))).sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
+        best = paid.filter(i => !held.has(id(i))).sort((a, b) => b.gain / b.cost - a.gain / a.cost || (id(a) < id(b) ? -1 : 1))[0];
       }
       if (!best) {
         const states = { ...looks };
@@ -2706,7 +2706,7 @@
       const sources = r.stops.filter(x => x.actions.includes('collect') && byKey.has(nameKey(x.label))).map(x => byKey.get(nameKey(x.label)));
       if (!sources.length) return null;
       const takers = r.stops.filter(x => x.actions.includes('supply') && byKey.has(nameKey(x.label))).map(x => byKey.get(nameKey(x.label)));
-      const need = routeNeed(r), suitable = r.vehicles.filter(n => !need || canHaul(byNum.get(n), need)), size = suitable.length ? sizeOf(byNum.get(suitable[0]) || {}) : null;
+      const need = routeNeed(r), suitable = r.vehicles.filter(n => !need || canHaul(byNum.get(n), need)), sizes = suitable.map(n => sizeOf(byNum.get(n) || {})), size = sizes.length && sizes.every(x => x > 0) ? sizes.reduce((n, x) => n + x, 0) / sizes.length : null;
       const capPerRig = size && r.lapSec ? size * 3600 / r.lapSec : null;
       const made = sources.length === 1 ? (r.goods || []).reduce((n, g) => n + perHour(sources[0], 'outputs', g), 0) : 0;
       const taken = sources.length === 1 && takers.length === 1 ? (r.goods || []).reduce((n, g) => n + perHour(takers[0], 'inputs', g), 0) : 0;
@@ -2721,13 +2721,17 @@
   const termRate = (x, side, good) => x.terms && x.terms.sec ? x.terms[side].filter(i => i.good === good).reduce((n, i) => n + i.units, 0) * 3600 / x.terms.sec * boostOf(x) : 0;
   const makesOf = (x, good) => x.terms && x.level !== 0 ? termRate(x, 'outputs', good) : 0;                                 // a building not finished yet supplies nothing
   const takesOf = (x, good) => x.terms ? termRate(x, 'inputs', good) : perHour(x, 'inputs', good);                          // but it will want its inputs
+  const sane = n => Number.isFinite(n) && n > 0 ? n : 0;
   const usesGood = (x, side, good) => !x.recipe || !x.recipe[side] ? null : x.recipe[side].some(i => i.good === good);      // null = the game named no recipe
   // what is not known about a rate: a building that works has terms (with its skills), and an upgrade under way names its new batch
   const rateUnknown = (x, side, good) => {
     const uses = usesGood(x, side, good);
     if (uses === false) return false;
-    return uses === null || (x.level !== 0 && (!x.terms || (!!x.construction && !(x.next && x.next.batch > 0)))) || !((side === 'inputs' ? takesOf(x, good) : makesOf(x, good)) > 0 || x.level === 0 && side === 'outputs');
+    return uses === null || (x.level !== 0 && (!x.terms || (!!x.construction && !(x.next && x.next.batch > 0)))) || !(sane(side === 'inputs' ? takesOf(x, good) : makesOf(x, good)) > 0 || x.level === 0 && side === 'outputs');
   };
+  const inOrder = (list, id) => (list || []).slice().sort((a, b) => { const x = id(a), y = id(b); return x < y ? -1 : x > y ? 1 : 0; });
+  // one building in two different records (list sorted by key): neither is believed
+  const clash = all => { const say = b => JSON.stringify([b.level, b.recipe, b.terms, b.construction]), x = all.find((b, i) => i && all[i - 1].key === b.key && say(all[i - 1]) !== say(b)); return x ? placeName(x.key) + ' was read twice with different figures' : ''; };
   // give each factory its need from the sources its routes reach. One already served may move to another of its sources, but never gets less
   function shareOut(left, takers) {
     const EPS = 1e-9, use = new Map(takers.map(t => [t.key, new Map()])), by = new Map(takers.map(t => [t.key, t])), unmet = {};
@@ -2757,16 +2761,20 @@
   }
   // want: units an hour a building really takes, where that is not its full speed. to(key).units = all that building may count on, every other factory served first
   function materials({ buildings, routes, vehicles, flows }, good, want = {}) {
-    const all = buildings || [], byKey = new Map(all.map(b => [b.key, b])), known = new Set(all.map(b => nameKey(b.key))), list = flows || routeFlows(routes, all, vehicles), raw = new Map((routes || []).map(r => [r.number, r]));
+    const all = inOrder(buildings, b => b.key), byKey = new Map(all.map(b => [b.key, b])), known = new Set(all.map(b => nameKey(b.key))), list = inOrder(flows || routeFlows(routes, all, vehicles), f => f.number), raw = new Map((routes || []).map(r => [r.number, r]));
     // a commitment is any route that would bring it, also a paused one or one without a fitting truck; a supply needs a route that runs
-    const brings = f => f.goods.includes(good) || !f.goods.length, runs = f => f.operational && f.goods.includes(good), sourcesOf = (key, ok) => [...new Set(list.filter(f => ok(f) && f.takers.includes(key)).flatMap(f => f.sources))].filter(k => k !== key && usesGood(byKey.get(k), 'outputs', good) !== false);
-    const base = all.map(b => [b.key, b.stall && b.stall.reason === 'missing_inputs' ? 0 : makesOf(b, good) || 0]), supply = () => new Map(base);   // a source that stands for its own inputs makes nothing
-    const need = b => { const n = want[b.key] !== undefined ? want[b.key] : takesOf(b, good); return n > 0 ? n : 0; };
-    const takers = all.filter(b => usesGood(b, 'inputs', good) !== false).map(b => ({ key: b.key, need: need(b), from: sourcesOf(b.key, brings) })).sort((a, b) => a.from.length - b.from.length || (a.key < b.key ? -1 : 1));
+    const at = (f, key, what, side) => ((raw.get(f.number) || {}).stops || []).some(x => nameKey(x.label) === nameKey(key) && x.actions.includes(what) && carries(x[side], good));
+    const brings = f => f.goods.includes(good) || !f.goods.length, runs = f => f.operational && f.goods.includes(good);
+    // strict = what its stops really do: the good is loaded at the source and unloaded here (Dec 22: Route 67 carries sand past Concrete plant 2, but unloads only gravel there)
+    const sourcesOf = (key, ok, strict) => [...new Set(list.filter(f => ok(f) && f.takers.includes(key) && (!strict || at(f, key, 'supply', 'gives'))).flatMap(f => f.sources.filter(k => !strict || at(f, k, 'collect', 'takes'))))].filter(k => k !== key && usesGood(byKey.get(k), 'outputs', good) !== false).sort();
+    const base = all.map(b => [b.key, b.stall && b.stall.reason === 'missing_inputs' ? 0 : sane(makesOf(b, good))]), supply = () => new Map(base);   // a source that stands for its own inputs makes nothing
+    const need = b => { const n = want[b.key] !== undefined ? want[b.key] : takesOf(b, good); return sane(n); };
+    const takers = [...byKey.values()].filter(b => usesGood(b, 'inputs', good) !== false).map(b => ({ key: b.key, need: need(b), from: sourcesOf(b.key, brings) })).sort((a, b) => a.from.length - b.from.length || (a.key < b.key ? -1 : 1));
     // anything not known about somebody who shares these sources makes the rest unknown, never free
     const doubt = (key, from) => {
       const near = new Set(from);
       for (let n = -1; n !== near.size;) { n = near.size; for (const t of takers) if (t.key !== key && t.from.some(k => near.has(k))) t.from.forEach(k => near.add(k)); }
+      if (clash(all)) return clash(all);
       const odd = takers.find(t => t.key !== key && t.from.some(k => near.has(k)) && rateUnknown(byKey.get(t.key), 'inputs', good));
       if (odd) return 'how much ' + good + ' ' + placeName(odd.key) + ' takes is not known';
       const dark = [...near].find(k => rateUnknown(byKey.get(k), 'outputs', good));
@@ -2776,7 +2784,7 @@
     };
     // from: sources a planned route would add
     const to = (key, from = []) => {
-      const reach = [...new Set(sourcesOf(key, runs).concat(from))], left = supply(), { use } = shareOut(left, takers.filter(t => t.key !== key).concat({ key, need: Infinity, from: reach }));
+      const reach = [...new Set(sourcesOf(key, runs, true).concat(from))].sort(), left = supply(), { use } = shareOut(left, takers.filter(t => t.key !== key).concat({ key, need: Infinity, from: reach }));
       return { units: [...use.get(key).values()].reduce((n, x) => n + x, 0), unknown: doubt(key, reach) };
     };
     // who gets what today: worked out only when somebody asks for it
@@ -2794,6 +2802,25 @@
     };
     return { to, get left() { return today().left; }, get users() { return today().users; }, get unmet() { return today().unmet; }, get sold() { return today().sold; } };
   }
+  // Existing production comes first in the ledger: a rule of protection, not of value. This says where it costs money: factories sharing a source, and what a unit of the good earns in each
+  // (sales less 15 % for costs, less the cycle's cost, less what its other inputs would bring raw). Report only: moving a unit needs a route change and is never done here
+  function rivals({ buildings, routes, vehicles, prices }, good) {
+    const l = materials({ buildings, routes, vehicles }, good), eur = g => Math.max(0, ...Object.keys(prices || {}).filter(x => nameKey(x) === nameKey(g)).map(k => prices[k] || 0)), all = inOrder(buildings, b => b.key), rows = [];
+    for (const b of all.filter(x => usesGood(x, 'inputs', good))) {
+      const t = b.terms, units = t && t.inputs.filter(i => i.good === good).reduce((n, i) => n + i.units, 0), outs = t ? t.outputs : [], known = units > 0 && Number.isFinite(t.cost) && outs.length > 0 && outs.every(o => eur(o.good) > 0) && t.inputs.every(i => i.good === good || eur(i.good) > 0);
+      rows.push({ key: b.key, perHour: takesOf(b, good), unmet: l.unmet[b.key] || 0, worth: known ? (outs.reduce((n, o) => n + o.units * eur(o.good), 0) * UPGRADE.afterCosts - t.cost - t.inputs.filter(i => i.good !== good).reduce((n, i) => n + i.units * eur(i.good) * UPGRADE.afterCosts, 0)) / units : null });
+    }
+    return { good, raw: eur(good) * UPGRADE.afterCosts || null, users: rows.sort((a, b) => (b.worth === null ? -Infinity : b.worth) - (a.worth === null ? -Infinity : a.worth) || (a.key < b.key ? -1 : 1)) };
+  }
+  // an upgrade that was bought but is not in the building list yet takes its inputs already (a record of a purchase, still open or newer than the list)
+  function withBought(buildings, ops, at) {
+    const due = new Map((ops || []).filter(o => o.kind === 'buy' && o.params && o.params.upgrade && o.params.upgrade.depot && (o.state === 'open' || o.state === 'done' && o.at > at)).map(o => [nameKey(o.params.upgrade.depot), o.params.upgrade.level]));
+    return (buildings || []).map(b => due.has(nameKey(b.key)) && !b.construction && b.level < due.get(nameKey(b.key)) ? { ...b, construction: { toLevel: due.get(nameKey(b.key)) } } : b);
+  }
+  // when the figures the ledger works with were read: the oldest of buildings and routes. A route list from before our own last change of a route shows routes that no longer exist
+  const dataAt = ({ buildingsAt, routesAt, changedAt = 0 }) => routesAt <= changedAt ? 0 : Math.min(buildingsAt, routesAt);
+  // may the route list be read again now? '' = go. Background planning: it takes what the shared request budget leaves (wait = budgetWait 'plan'), and one try is enough for a while
+  const routeRefresh = ({ asOf, tried = 0, now, wait = 0 }, o = UPGRADE) => now - asOf <= o.dataMin * 60000 ? 'fresh' : now - tried < o.retryMin * 60000 ? 'tried' : wait > 0 ? 'busy' : '';
   // v0.54.1, pure: can the routes that collect from a building carry what it makes? ONE answer for the stall advice, the planner's top-up, the full-output cause and the upgrade cap.
   // Only routes with a Collect stop at the building count, only for goods they carry, only their suitable trucks, each truck once (at its best lap), so nothing is added twice.
   const TRANSPORT = { slack: 0.95 };
@@ -3103,7 +3130,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, repayEvidence, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, repayEvidence, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -4726,7 +4753,22 @@
     const trial = load('trial', null), acted = load('actions', []), judged = judgeActions(acted, economy(), Date.now(), load('ledger', []));
     return (trial && trial.route ? [trial.from, trial.to] : []).concat(acted.filter((x, i) => x.kind === 'upgrade' && judged[i].verdict === 'no gain' && Date.now() - x.t < LEDGER.forgetDays * 864e5).map(x => x.target)).map(nameKey);
   };
-  const chainInput = (skip = []) => world.buildings && world.routes ? { buildings: world.buildings.data.buildings.map(b => ({ ...b, tree: treeOf(b.id) })), routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), skip, asOf: Math.min(world.buildings.at, world.routes.at) } : null;
+  const chainInput = (skip = []) => world.buildings && world.routes ? { buildings: withBought(world.buildings.data.buildings, boughtOps(), world.buildings.at).map(b => ({ ...b, tree: treeOf(b.id) })), routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), skip, asOf: ledgerAt() } : null;
+  const boughtOps = () => Object.values(load('ops', {}) || {}).filter(o => o && typeof o === 'object');
+  const ledgerAt = () => world.buildings && world.routes ? dataAt({ buildingsAt: world.buildings.at, routesAt: world.routes.at, changedAt: clickLog.reduce((n, c) => /^(Save route|Delete route|Resume route)$/.test(c.text) && c.t > n ? c.t : n, 0) }) : 0;
+  let routesTried = 0;
+  // v0.58.2: figures older than UPGRADE.dataMin approve nothing. The route list is then read once, within the shared request budget; if that fails, everything that depends on it stays "unknown"
+  async function freshLedger() {
+    if (!world.routes || !world.buildings) return;
+    const why = routeRefresh({ asOf: ledgerAt(), tried: routesTried, now: Date.now(), wait: budgetWait(reqs, hits429, Date.now(), 'plan') }), before = reqs.length, had = world.routes.at;
+    if (!why) {
+      routesTried = Date.now();
+      try { await readRoutes(); await waitFor(() => world.routes.at > had, 4000); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: route list not read again, ' + e.message); }
+      finally { await toMap(); }
+    }
+    const min = t => Math.round((Date.now() - t) / 60000), old = Date.now() - ledgerAt() > UPGRADE.dataMin * 60000;
+    log('Director: investments judged on the game\'s own lists, buildings ' + min(world.buildings.at) + ' min and routes ' + min(world.routes.at) + ' min old' + (why ? '' : ', routes read again (' + Math.max(0, reqs.length - before) + ' requests)') + (old ? ': too old or changed since, nothing is approved' + (why === 'busy' ? ' (request budget used up)' : why === 'tried' ? ' (next try later)' : '') : ''));
+  }
   const chainLook = skip => { const i = chainInput(skip); return i && upgradeQueue(i); };
   // may a skill page be opened now? the jobs go on while it has to wait, so nothing sleeps here for long
   const skillRoom = () => skillPageWait(reqs, hits429, Date.now());
@@ -5466,8 +5508,7 @@
     const money = loanRoom();
     const acted = load('actions', []), judged = judgeActions(acted, economy(), Date.now(), load('ledger', [])), learned = calibration(judged);
     const skip = upgradeSkip();
-    // v0.58.2: a route list older than UPGRADE.dataMin approves nothing, so it is read again first (one page visit, at most once an hour)
-    if (world.routes && Date.now() - world.routes.at > UPGRADE.dataMin * 60000) { try { await readRoutes(); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: route list not read again, ' + e.message); } await toMap(); }
+    await freshLedger();
     const judge = () => chainLook(skip) || { queue: [], learn: [], states: {}, skills: {}, ask: [] };
     let ups = judge();
     // an upgrade that only lacks its buyer's hourly amount: read it at the route's sell stop (nothing is changed), then judge again

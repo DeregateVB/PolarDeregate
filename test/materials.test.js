@@ -115,3 +115,79 @@ test('random networks: never more given out than made, the same answer in any or
     }
   }
 });
+
+// ---- v0.58.2 audit: order, coverage, freshness
+const shuffler = seed => { const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n; return a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }; };
+const text = o => JSON.stringify(o, (k, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v);
+// every raw material of the game with a factory that uses it (recipes of Dec 22)
+const KINDS = [['limestone', 'cement', 24, 19.2, 35, 'tipper'], ['sand', 'concrete', 9.6, 24, 30, 'tipper'], ['gravel', 'concrete', 14.4, 24, 30, 'tipper'], ['grain', 'flour', 30, 20, 24, 'tipper'], ['logs', 'timber', 60, 36, 29, 'low_loader'], ['milk', 'dairy_products', 24, 20, 39, null]];
+const net = (raw, out, takes, makes, price, body, spare) => {
+  const v = body === 'low_loader' ? n => ({ num: n, model: 'grubner_schwerzug', tractor: true, trailer: { body, cap: 35 } }) : semi, one = (k, from) => [feed(k, from, raw, 'works ' + k), sale(k + 10, 'works ' + k, out, 'S' + k)];
+  return { buildings: [plain('source 1', [], G(raw, takes * 2 + spare)), plain('source 2', [], G(raw, takes * 1.1)), ...[1, 2, 3].map(k => b('works ' + k, G(raw, takes), G(out, makes)))], routes: [...one(1, 'source 1'), ...one(2, 'source 1'), ...one(3, 'source 2'), feed(4, 'source 2', raw, 'works 2')].map(r => ({ ...r, lapSec: 300, vehicles: [r.number] })),
+    vehicles: [1, 2, 3, 4, 11, 12, 13].map(v), prices: { [out[0].toUpperCase() + out.slice(1).replace(/_/g, ' ')]: price }, buyers: Object.fromEntries([1, 2, 3].map(k => ['S' + k, { at: NOW, goods: { [out]: { perHour: 500 } } }])), now: NOW };
+};
+
+test('permutations: buildings, routes, trucks and candidates in any order give the same ledger and the same investments', () => {
+  for (const [raw, out, takes, makes, price, body] of KINDS) for (const spare of [0, takes * 0.12, takes * 0.5]) {
+    const i = net(raw, out, takes, makes, price, body, spare), answer = x => { const l = PLAN.materials(x, raw), q = PLAN.upgradeQueue(x); return text([l.left, l.users, l.unmet, l.sold, [1, 2, 3].map(k => l.to('works ' + k)), q.queue, q.states, PLAN.rivals(x, raw)]); }, want = answer(i);
+    for (let k = 1; k <= 40; k++) { const mix = shuffler(k * 7919); assert.strictEqual(answer({ ...i, buildings: mix(i.buildings), routes: mix(i.routes), vehicles: mix(i.vehicles) }), want, raw + ' spare ' + spare + ' shuffle ' + k); }
+  }
+});
+
+test('permutations: a route with different trucks does not depend on which is listed first', () => {
+  const cars = [semi(1), { num: 2, model: 'stoltra_kiesel' }], cap = order => PLAN.routeFlows([feed(1, 'quarry 3', 'limestone', 'cement_works 1', { vehicles: order })], [quarry(60), works(1)], cars)[0].capPerRig;
+  assert.strictEqual(cap([1, 2]), cap([2, 1]));
+});
+
+test('coverage: every raw material is given out once, whatever it is called', () => {
+  for (const [raw, out, takes, makes, price, body] of KINDS) {
+    const i = net(raw, out, takes, makes, price, body, 0), l = PLAN.materials(i, raw);
+    assert.ok(Math.abs(Object.values(l.left).reduce((n, x) => n + x, 0) - takes * 0.1) < 1e-6, raw + ' left ' + text(l.left));
+    const n = PLAN.upgradeQueue(i).queue.length;
+    if (body && raw !== 'milk') assert.ok(n <= 1, raw + ': ' + n + ' upgrades for a rest that is enough for half of one');
+  }
+});
+
+test('a route that carries the good past a factory without unloading it is no supply (Route 67, Dec 22)', () => {
+  const s = (label, what, x) => ({ label, actions: [what], ...x }), i = { buildings: [plain('quarry 2', [], G('sand', 50)), b('concrete_plant 2', G('sand', 11), G('concrete', 28)), b('concrete_plant 3', G('sand', 13), G('concrete', 34))], vehicles,
+    routes: [{ number: 67, kind: 'freight', goods: ['sand', 'gravel'], lapSec: 4285, vehicles: [1, 2], stops: [s('quarry 2', 'collect', { takes: ['sand'] }), s('concrete_plant 3', 'supply', { gives: ['gravel', 'sand'] }), s('quarry 2', 'collect', { takes: ['gravel'] }), s('concrete_plant 2', 'supply', { gives: ['gravel'] })] }] }, l = PLAN.materials(i, 'sand');
+  assert.strictEqual(l.to('concrete_plant 2').units, 0);
+  assert.strictEqual(l.to('concrete_plant 3').units, 39, 'what plant 2 is meant to get stays reserved for it');
+  i.routes[0].stops[3].gives = ['sand', 'gravel'];
+  assert.strictEqual(PLAN.materials(i, 'sand').to('concrete_plant 2').units, 37);
+});
+
+test('a bought upgrade that the list does not show yet, and a planned pair, take their share', () => {
+  const list = [quarry(53), works(1), works(2)], op = (state, at) => [{ kind: 'buy', state, at, stage: 'buy-click', params: { upgrade: { depot: 'Cement works 2', level: 2 } } }];
+  for (const ops of [op('open', 5), op('done', 20)]) assert.match(look(input(PLAN.withBought(list, ops, 10)))['cement_works 1'].why, /too little spare/);
+  for (const ops of [[], op('dropped', 20), op('done', 5), [null, { kind: 'route', state: 'open' }].filter(Boolean)]) assert.strictEqual(look(input(PLAN.withBought(list, ops, 10)))['cement_works 1'].state, 'ready');
+  // quarry and works as one package: what the package uses is gone for the next candidate
+  const q = b('quarry 3', [], G('limestone', 48)), out = PLAN.upgradeQueue(input([q, works(1), works(2)])).queue.map(u => u.keys.slice().sort().join('+'));
+  const units = PLAN.materials(input([{ ...q, construction: { toLevel: 2 } }, works(1, { construction: { toLevel: 2 } }), works(2, { construction: { toLevel: 2 } })]), 'limestone');
+  assert.ok(out.length && out[0].includes('quarry 3'), 'package first: ' + out);
+  assert.ok(Object.values(units.unmet).every(x => x < 1e-6), 'and what was approved is really there');
+});
+
+test('contradictory figures are unknown, never supply', () => {
+  const state = (...list) => look(input(list))['cement_works 1'].state;
+  for (const n of [NaN, Infinity, -5, undefined]) assert.notStrictEqual(state(quarry(n), works(1), works(2)), 'ready', 'a quarry making ' + n);
+  assert.strictEqual(state(quarry(60), works(1), works(2, { terms: { batch: 1, sec: 3600, inputs: G('limestone', -3), outputs: G('cement', 5), cost: 0 } })), 'unknown');
+  assert.strictEqual(state(quarry(60), works(1), works(2), works(2, { level: 3 })), 'unknown', 'one building, two different records');
+});
+
+test('age: the oldest list counts, an own route change makes the route list worthless, and it is read again at most once in a while and within the budget', () => {
+  assert.strictEqual(PLAN.dataAt({ buildingsAt: 900, routesAt: 500 }), 500);
+  assert.strictEqual(PLAN.dataAt({ buildingsAt: 900, routesAt: 500, changedAt: 600 }), 0);
+  const o = { dataMin: 60, retryMin: 30 }, m = 60000, go = x => PLAN.routeRefresh({ now: 1000 * m, ...x }, o);
+  assert.strictEqual(go({ asOf: 950 * m }), 'fresh');
+  assert.strictEqual(go({ asOf: 900 * m }), '');
+  assert.strictEqual(go({ asOf: 900 * m, tried: 990 * m }), 'tried', 'a failed try is not repeated in the same pass or the next ones');
+  assert.strictEqual(go({ asOf: 900 * m, wait: 1 }), 'busy', 'no room in the shared budget: later');
+});
+
+test('who earns most with a unit: reported, not acted on', () => {
+  const rich = b('cement_works 2', G('limestone', 24), G('cement', 30)), r = PLAN.rivals(input([quarry(30), works(1), rich]), 'limestone');
+  assert.deepStrictEqual(r.users.map(u => u.key), ['cement_works 2', 'cement_works 1']);
+  assert.ok(r.users[0].worth > r.users[1].worth && r.users[1].worth > r.raw);
+  assert.strictEqual(PLAN.rivals(input([quarry(30), works(1, { terms: null })]), 'limestone').users[0].worth, null, 'unknown stays unknown');
+});

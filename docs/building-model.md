@@ -41,7 +41,14 @@ Rules
 - All other factories come first with their full need. Order plays no part: a factory with two suppliers moves to the other one if that frees goods.
 - Demand counts on any route, also paused or without a fitting truck. Supply needs a route that runs.
 - Works under way count on both sides with their new batch (v0.57.1). A new building takes from the start and supplies only when finished. Planned steps are in the list of buildings, so the next step sees them.
-- Unknown demand or supply near the same sources: "unknown". The same for data older than `UPGRADE.dataMin` (60 min).
+- Unknown demand or supply near the same sources: "unknown". The same for data older than `UPGRADE.dataMin` (60 min), for a route list from before our own last route change, and for a building read twice with different figures.
+- Supply is judged stop by stop: the good must be loaded at the source and unloaded at the factory. A route that only passes by reserves the factory's need but brings nothing (Route 67, Concrete plant 2).
+- An upgrade that was bought but is not in the list yet counts from its purchase record.
+- Records are sorted first (buildings by key, routes by number, ties by name), so their order never changes an answer. Tested with 720 shuffles of made-up networks in the suite, and with 300 shuffles of the real company outside it.
+
+**Priority: existing production first.** This is a rule of protection, not a statement of value. It is the same for every building judged: the others get their full need, then it gets the rest. In a shortage between existing factories, those with the fewest suppliers come first, then by name; value plays no part. So a weak old use can hold back a better new one. Raw sales are the exception: they give way, and their price is taken off the gain. `PLAN.rivals(input, good)` shows what a unit earns in each factory, so such a case is seen; nothing acts on it. Moving a unit from one factory to another means changing routes, and needs the gain compared with what stops there.
+
+**Freshness.** Before investments are judged, `freshLedger` logs the age of both lists. If too old, the route list is read once, only when the shared request budget (`budgetWait`, class "plan") has room, and not again for `UPGRADE.retryMin` (30 min). If it fails, everything stays "unknown".
 - The room of a buyer or taker (`exitOf`) is still worked out separately. It counts every supplier in full, so it can only be too careful.
 
 Limits: the ledger works with hourly rates. It does not know the order in which trucks load, or whether a route brings its share evenly; the trucks are checked separately (`feedSpare`).

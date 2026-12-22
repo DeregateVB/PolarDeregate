@@ -6,6 +6,10 @@ A raw material is given out once, over all routes (docs/building-model.md, "One 
 - Unknown is no supply: an unknown demand, an unknown supplier, a supply stop at a place that was not read, or buildings/routes read more than an hour ago give "unknown". A supplier that stands for its own inputs supplies nothing. Stock is never counted.
 - Raw goods sold today that an upgrade would use are taken off its gain.
 - The goods planner (`allot`) remembers what a source already gives away on its other routes. A trial needs goods nobody else gets. A recipe switch leaves the inputs of factories being built.
+- Supply is judged stop by stop: a route that carries sand past a factory without unloading it brings nothing. Bought upgrades that the list does not show yet count. Contradictory records are unknown.
+- The order of buildings, routes, trucks or candidates no longer changes any answer (a route with different trucks counts their mean load, not the first one's).
+- `rivals()`: what a unit of a material earns in each factory. Report only.
+- A route list older than an hour is read again once, within the shared request budget, at most every 30 min; the journal names the age of the figures.
 - The expansion planner uses the same ledger; its own copy and its extra check are gone. forbidden() and allowedBuy() unchanged. Not run live yet.
 
 ## 0.58.1
