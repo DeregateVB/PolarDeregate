@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.0
+The engine can send an existing route to another buyer when its buyer is full or already served by another own route. Before, it could only add trucks or routes.
+Fixed: taking back a route change that had moved a sale would have stopped with "no price is known for this stop"; the way back now keeps the old price, and older steps find the old buyer by name and distance.
+
 ## 0.77.0
 A new route sells to the buyer the plan named, or to a like one no other own route already fills. Routes 154 and 155 had gone to the shop Route 72 already sells to: it takes 30 an hour in all, so they brought nothing.
 

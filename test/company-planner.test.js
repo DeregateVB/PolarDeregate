@@ -121,3 +121,11 @@ test('a building that stands without work and without a road can move beside a p
   // under construction: the plan counts with the two days after it stands, the move itself waits until then
   assert.ok(list({ level: 0, movableUntil: null, construction: { toLevel: 1, dueAt: NOW + 36e5 } }).length > 0);
 });
+test('a route goes to another buyer when its own one is full or served by another own route, and stays when it is not', () => {
+  const p = pit(1, 0), q = pit(2, 1), full = { at: NOW, goods: { sand: { perHour: 20 } } }, src = (to2, by) => world([p, q], [route(1, ['sand'], [1], [stop(p, ['sand']), sell(5)]), route(2, ['sand'], [2], [stop(q, ['sand']), sell(...to2)])], [tipper(1), tipper(2)], { buyers: by });
+  const third = s => { s.sites = { sand: [{ from: 'Pit 2', name: 'Free shop', km: 6, price: 10, at: NOW }, { from: 'Pit 1', name: 'Free shop', km: 6, price: 10, at: NOW }] }; return s; };
+  const l = look(third(src([5], { [key(sell(5))]: full }))), c = C.changes(l.b, l.sim, l.ctx, null).filter(x => /: sell at Free shop/.test(x.steps[0].what)); near(l.sim.sales.reduce((n, x) => n + x.perHour, 0), 20); assert.equal(c.length, 2, 'either route may go');
+  const v = C.value(c[0], l.b, l.ctx); near(c[0].sim.sales.reduce((n, x) => n + x.perHour, 0), 40); near(v.gain, 20 * 10 * 24, 0.1);
+  const o = C.opsOf(l.b, c[0], l.ctx).find(x => x.op === 'route'); assert.ok(o.id > 0 && o.was && o.stops.some(s => s.sell && s.prices.sand === 10)); assert.deepEqual([o.add, o.remove], [[], []]); assert.equal(o.was.find(s => s.sell).prices.sand, 10, 'the way back knows its price');
+  const free = look(third(src([9, 'Other'], {}))); assert.ok(!C.changes(free.b, free.sim, free.ctx, null).some(x => /: sell at/.test(x.steps[0].what)), 'both sell all they make');
+});

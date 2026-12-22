@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.77.0
+// @version      0.78.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.77.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.78.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.77.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.78.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,7 +1719,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.77.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  // v0.78.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
   const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 200, read: 170, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
@@ -3291,6 +3291,13 @@ function changes(cfg, sim, ctx, focus) {
       if (spots) save(r.stops.slice(0, spots.i).concat(s, r.stops.slice(spots.i)), 'also serve ' + label(b.key) + (brings.length ? ', bring ' + brings.join('+') : '') + (fetches.length ? ', fetch ' + fetches.join('+') : ''));
     }
   }
+  // 3b. the same goods to another buyer: a buyer takes a fixed amount an hour, so a second route to it sells little or nothing, however many trucks drive
+  for (const r of cfg.routes) {
+    const i = r.stops.findIndex(s => s.sell), from = r.stops.find(s => s.at && s.load.length); if (i < 0 || !from || (focus && !r.stops.some(s => s.at && hit(s.at)))) continue;
+    const sold = r.goods.filter(g => !r.stops.some(s => s.unload.includes(g))), g = sold[0], maker = B.get((r.stops.find(s => s.at && s.load.includes(g)) || from).at); if (sold.length !== 1 || !maker || r.stops.filter(s => s.sell).length > 1) continue;
+    const taken = new Set(cfg.routes.filter(q => q.id !== r.id && q.goods.includes(g)).flatMap(q => q.stops.filter(s => s.sell).map(stopKey))); if (!taken.has(stopKey(r.stops[i])) && sim.runs[maker.key].output >= 0.98) continue;
+    for (const t of ctx.sellAt(maker, g, cfg).filter(q => !taken.has(stopKey(q)) && stopKey(q) !== stopKey(r.stops[i]) && km(q.pos, maker.pos) <= ctx.reachKm).slice(0, 2)) { const st = r.stops.map((s, j) => j === i ? t : s); add('route ' + r.id + ': sell at ' + t.label + ' instead of ' + r.stops[i].label, { kind: 'route', ...withRoute(cfg, r.id, q => ({ ...q, stops: st, lapSec: lapAfter(r, st, null, ctx) })) }); }
+  }
   // 4. a new direct route: from a maker to a factory that lacks the good, or to the best known buyer
   const lacks = [...B.values()].filter(b => hit(b.key)).flatMap(b => takes(b.key).map(g => ({ b, g, lack: sim.runs[b.key].input < 0.98 })).filter(x => x.lack)), nr = 1 + Math.max(1000, ...cfg.routes.map(r => r.id));
   const legs = lacks.flatMap(x => cfg.buildings.filter(s => made(s.key).includes(x.g)).map(s => ({ s, g: x.g, stop: { at: x.b.key, pos: x.b.pos, label: x.b.key, load: [], unload: [x.g], sell: false }, name: label(x.b.key), d: km(s.pos, x.b.pos) })).filter(q => q.d <= ctx.reachKm).sort((a, b) => a.d - b.d || (a.s.key < b.s.key ? -1 : 1)).slice(0, 2));
@@ -3525,7 +3532,7 @@ function opsOf(a, b, ctx) {
     if (again.has(x.id)) { for (const n of x.vehicles) if (n < 0) out.push(bought(n)); out.push({ op: 'route', id: null, depot: R.get(x.id).depot, goods: x.goods, lapMin: Math.round((lapOf(x, ctx) || 0) / 60), was: null, stops: stopsOut(x, x.stops), add: x.vehicles, remove: R.get(x.id).vehicles.filter(n => !x.vehicles.includes(n)), changed: true }); continue; }
     const o = R.get(x.id), was = o ? o.vehicles : []; if (o === x || (o && same(o.stops, x.stops) && String(was) === String(x.vehicles))) continue;
     const add = x.vehicles.filter(n => !was.includes(n)); for (const n of add) if (n < 0) out.push(bought(n));
-    out.push({ op: 'route', id: o ? x.id : null, depot: o ? o.depot : null, goods: x.goods, lapMin: Math.round((lapOf(x, ctx) || 0) / 60), was: o ? o.stops : null, stops: x.stops.map(s => s.sell ? { ...s, prices: Object.fromEntries(x.goods.map(g => [g, ctx.price(s, g)]).filter(([, p]) => p > 0)) } : s), add, remove: was.filter(n => !x.vehicles.includes(n)), changed: !o || !same(o.stops, x.stops) });
+    out.push({ op: 'route', id: o ? x.id : null, depot: o ? o.depot : null, goods: x.goods, lapMin: Math.round((lapOf(x, ctx) || 0) / 60), was: o ? stopsOut(o, o.stops) : null, stops: x.stops.map(s => s.sell ? { ...s, prices: Object.fromEntries(x.goods.map(g => [g, ctx.price(s, g)]).filter(([, p]) => p > 0)) } : s), add, remove: was.filter(n => !x.vehicles.includes(n)), changed: !o || !same(o.stops, x.stops) });
   }
   return out;
 }
@@ -5348,7 +5355,10 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   // which of the offered buyers a planned sale goes to: the planned one by name; else one like it that no other own route sells this good to. A buyer takes a fixed amount an hour, a second route to it sells nothing more (Dec 22: Routes 154 and 155 went to the shop Route 72 already filled)
   const buyerNames = (routes, good, but) => new Set(routes.filter(r => r.number !== but && r.kind !== 'passenger').flatMap(r => r.stops.filter(x => x.actions.includes('sell') && (r.goods || []).includes(good)).map(x => (x.site ? x.site + ', ' : '') + x.label)));
   async function pickBuyer(s, from, but) {
-    const list = await openOptions(), worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = need(goods[0], 'no price is known for this stop'), plan = s.prices[g] - kmBetween(from, s.pos) * 1.3 * 0.12;
+    const list = await openOptions(), worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = goods[0];
+    // a stop put back by an undo of an older step carries no price: the same place again, by its name and how far it is
+    if (!g) { const way = kmBetween(from, s.pos), is = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), back = need(list.filter(x => is(x) || placeGrade(x.name, s) !== 'no').sort((a, b) => is(b) - is(a) || Math.abs(a.km - way) - Math.abs(b.km - way))[0], 'the buyer ' + s.label + ' is not offered any more'); await pickStop(t => sameBuyer(PARSE.option(t), back), back.name, back); return back; }
+    const plan = s.prices[g] - kmBetween(from, s.pos) * 1.3 * 0.12;
     const full = buyerNames(world.routes.data.routes, g, but), named = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), can = list.filter(x => x.prices[goodName(g)] > 0 && (named(x) || !full.has(x.name))), exact = can.filter(x => placeGrade(x.name, s) !== 'no' && Math.abs(x.prices[goodName(g)] / s.prices[g] - 1) < 0.06).sort((a, b) => named(b) - named(a) || a.km - b.km), other = can.slice().sort((a, b) => worth(b, g) - worth(a, g))[0];
     const hit = need(exact[0] || (other && worth(other, g) >= plan * 0.9 ? other : null), 'no buyer of ' + g + ' near the planned value (best ' + (other ? other.name + ' ' + other.prices[goodName(g)] : 'none') + ')');
     await pickStop(t => sameBuyer(PARSE.option(t), hit), hit.name, hit); return hit;
