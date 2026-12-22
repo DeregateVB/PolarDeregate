@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.82.3
+// @version      0.82.4
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.82.3'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.82.4'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.82.3: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.82.4: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.82.3: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.82.4: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -3262,6 +3262,7 @@ const onRoute = cfg => new Set(cfg.routes.flatMap(r => r.vehicles));
 const stopName = s => String(s.at || (s.site && s.site !== s.label ? s.site + ', ' : '') + s.label).toLowerCase(), wayOf = stops => JSON.stringify(stops.map(s => [stopName(s), s.load.slice().sort(), s.unload.slice().sort()]));
 function takesBack(n, cfg, recent) {
   return recent.some(o => {
+    if (o.op === 'new') return false;
     if (o.op === 'recipe') { const a = cfg.buildings.find(b => b.key === o.key), b = n.buildings.find(x => x.key === o.key); return !!a && !!b && a !== b && a.recipe && b.recipe && a.recipe.id === o.to && b.recipe.id === o.from; }
     const a = cfg.routes.find(x => x.id === o.id), b = n.routes.find(x => x.id === o.id); if (!a || !b || a.stops === b.stops) return false;
     // a building the route got today is not dropped again either
@@ -3575,7 +3576,7 @@ function engineInput(w, st, now, facts) {
   // how much of a truck's contract work others of its kind would do: the share of time they stand idle
   const takeOver = {}, share = {}; for (const v of depots.flatMap(d => d.vehicles)) { const u = ((st.usage || {}).v || {})[v.num]; if (!u) continue; const k = kindName(v), x = share[k] = share[k] || { idle: 0, job: 0 }; x.idle += u.idle || 0; x.job += u.job || 0; } for (const [k, x] of Object.entries(share)) if (x.idle + x.job > 600) takeOver[k] = x.idle / (x.idle + x.job);
   const bank = st.bank || {}, day = ((st.earnings || {}).pnl || {}).yesterday || {};
-  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, recent: (st.steps || []).filter(s => now - s.at < 864e5).flatMap(s => s.ops || []).filter(o => o.op === 'recipe' || (o.op === 'route' && o.id && o.was)), earnings: st.earnings || null, takeOver, ledger: st.ledger || [], lineChanged: st.lineChanged || {}, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, services: sum(serviceList(raw, routes, SERVICE.auto).filter(x => x.bus || x.cond < SERVICE.below), x => x.cost), ledger: st.ledger, at: (st.earnings || {}).at }),
+  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, recent: (st.steps || []).filter(s => now - s.at < 864e5).flatMap(s => (s.ops || []).filter(o => o.op === 'recipe' || (o.op === 'route' && o.id && o.was)).concat((s.undo || []).filter(o => o.op === 'dropRoute' && o.id).map(o => ({ op: 'new', id: o.id })))), earnings: st.earnings || null, takeOver, ledger: st.ledger || [], lineChanged: st.lineChanged || {}, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, services: sum(serviceList(raw, routes, SERVICE.auto).filter(x => x.bus || x.cond < SERVICE.below), x => x.cost), ledger: st.ledger, at: (st.earnings || {}).at }),
     money: { cash: w.company.cash, loan: bank.available || 0, debt: bank.open || 0, rate: bank.rate > 0 ? bank.rate : PLAN.FINANCE.rate, profit: day['Operating profit'] || 0 } };
 }
 // What comes in by itself, with the PC off: goods routes and buses run in the game. Learned from the books: between two readings the sales of the buildings less their and the goods routes' costs (all hours), and the profit of the lines (only the hours they drive).
@@ -3716,7 +3717,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   for (const p of busPackages(src)) put(p);
   for (const p of fleetPackages(src, ctx)) if (!keysOf(p.ops).some(k => mine.has(k))) put(p);
   const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
-  const today = new Set((src.recent || []).map(o => o.op === 'route' ? 'route ' + o.id : o.key));
+  const today = new Set((src.recent || []).map(o => o.id ? 'route ' + o.id : o.key));
   let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, failed = p => { const f = fails[failKey(p)]; return !f || src.now - f.at > 864e5 ? '' : f.n >= 3 ? 'failed three times, again tomorrow (' + f.why + ')' : src.now - f.at < 30 * 60000 ? 'failed, tried again after 30 min (' + f.why + ')' : ''; }, all1 = src.world.depots.flatMap(d => d.vehicles || []);
   // the truck that shall be replaced is out: one of the same kind that stands at home in the same depot goes in its place
   const onRoad = new Set(src.world.routes.flatMap(r => r.vehicles || [])), homeOf = n => src.world.depots.find(d => (d.vehicles || []).some(v => v.num === n)), standFor = (p, used) => {

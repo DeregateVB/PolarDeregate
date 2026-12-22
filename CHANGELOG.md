@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.82.4
+Routes the engine set up itself in the last 24 hours count as changed today too.
+
 ## 0.82.3
 What the engine changed in the last 24 hours is changed again only for EUR 1,000 a day or more, and a building added to a route today is not dropped from it. Route 64 got three buyers in 25 minutes for a few hundred euros a day; so many changes also make the measurement worthless.
 

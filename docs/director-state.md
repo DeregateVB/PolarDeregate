@@ -1,12 +1,14 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## Decision engine: where it stands (Dec 22 2026, 21:00, v0.78.2)
+## Decision engine: where it stands (Dec 22 2026, 21:40, v0.82.4)
 On in the built-in browser: engine, jobs, recurring, bus. Director and routes off. Overview: docs/lead-briefing-2.md.
 **Done this evening (v0.65-v0.75):** midnight cash from real PC-off income and the services really due; every step judged in the whole planned company with limited buyers (read live: concrete 36, flour 30, timber 60, dairy 24, gravel 40, limestone 40 an hour); idle movable buildings tried beside every supplier; buses, bigger buses and stops ranked; workshop visits for buses and route trucks; steps survive an interruption (test/interrupt.test.js); offers known to be good are taken at once; request limit as measured (v0.76, v0.78.1); a new route takes the planned buyer and an existing one can change its buyer (v0.77, v0.78).
 **Line change of 20:29:** 5 buses (#46, #47, #104, #105, #164) from Line 8 to new Line 11 on the stops of Line 10. Forecast +24,615 a day. Judged by the engine after the first whole day (Dec 23, 22:00); a loss is taken back. Lines 8, 10 and 11 rest until then.
-**Next times:** Depot 8 level 2 21:06; concrete trial check 21:26; buses home and into the workshop from 22:00; Cement works 2 stands and can be moved from 05:54, works 3 07:10, Concrete plant 5 07:17, works 4 07:43, works 5 07:45 (each for 48 h); trial verdict Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
+**Next times:** Depot 8 level 2 21:06; concrete trial check of 21:26 passed; buses home and into the workshop from 22:00; Cement works 2 stands and can be moved from 05:54, works 3 07:10, Concrete plant 5 07:17, works 4 07:43, works 5 07:45 (each for 48 h); trial verdict Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
 **Best use of an idle cement works (calculated):** Cement works 3 beside Quarry 4, Quarry 4 to limestone: +14,768 a day for 3,000. Waits for the trial. For works 4 and 5 no limestone source is found; Concrete plant 4 lacks sand, Dairy 2 milk.
-**Not seen live yet:** relocation, recipe change, a taken-back plan, a bus swap, the judgement after 24 h. Stops are ranked, not built by the engine (+303 a day for 15,000).
+**Seen live on Dec 22:** recipe change (Farm 1 to milk, 21:22), a half-done package put back (21:29), going on after a restart in the middle of a step.
+**Not seen live yet:** relocation, a bus swap, the judgement after 24 h and taking back a losing step. Stops are ranked, not built by the engine (+303 a day for 15,000).
+**Late evening (v0.79-v0.82):** the saved route is confirmed from the game's answer; own buyers are recognised by name and distance; prices seen in the list are kept; a route carries only what its stops take (a farm lists grain and milk); no taking back of own changes within 24 h, further changes from EUR 1,000 a day. Milk package: Routes 156-159, forecast +14,314 a day.
 **Deploy:** only a script that passed tools/check.js (fingerprint in tools/deploy.js); the commit hook needs `git config core.hooksPath .githooks` once per clone. `switches({...})` turns everything off that is not named: always give the full set.
 
 ## Lead engineer, Dec 22 17:40
