@@ -1,5 +1,10 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## STATE Dec 22 ~08:10 (v0.56.3 on main, NOT deployed)
+- Live: v0.56.1, Director running in the in-app browser since 07:41, started from the restored backup.
+- v0.56.2: an unknown, stale or unread idle-truck count never buys (live: 6 Cityliners bought with 33 free after a browser wipe). v0.56.3: no night route for a last-period contract that cannot be delivered in time (Maple Ranch). Both await review before deploy.
+- Open: route record Farm 4 unresolved (game refused the save); HTTP 429 about 33/min (683 in 21 min), bursts in the route editor, cause not established; Depot 8 ready about 09:45.
+
 ## STATE Dec 21 ~12:50 local (user order: Director started again at 12:28, running v0.54.8 in the in-app browser)
 - Changes today: 0.54.3 burst dispatch inside planner passes (17 jobs in one 7.5 min pass, was 6-12), 0.54.4 request budget plan 300 / run 340, 0.54.5 idle-rig count in the memo key capped at 6 (only the memo key uses it; memos are saved only for no-change decisions), 0.54.6 a starved full pass runs before the bus check (source-verified; no natural bus-vs-pass collision seen yet), 0.54.7 the memo (`routeSeen`) is in the backed-up history, 0.54.8 a memo entry without taken/reserve is never reused.
 - Measured pass (Dec 21 11:38-11:45 UTC, cold memo): total 450 s = buildings 65 s + routes 5 s + planning 375 s + trucks 4 s; dispatch turns 216 s inside planning, so about 159 s of non-dispatch planning for 12 re-evaluated buildings. Open: first pass with the persisted memo (reuse count, duration).
