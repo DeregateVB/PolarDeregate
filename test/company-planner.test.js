@@ -115,3 +115,9 @@ test('a buyer nobody has read is never unlimited', () => {
   const p = pit(), big = pit(1, 0, 'sand', { terms: C.termsOf({}, TYPES[0].recipes[0], 10) }), s = world([big], [route(1, ['sand'], [1], [stop(big, ['sand']), sell(5)])], [tipper(1, 400)]); s.facts.buyersTake = { concrete: 36 };
   const sold = look(s).sim.sales.reduce((n, x) => n + x.perHour, 0); near(sold, 36);
 });
+test('a building that stands without work and without a road can move beside a place that makes, or could make, what it needs', () => {
+  const E = require('../polarlogix-dispatch-advisor.user.js').ENGINE, far = pit(1, 0), other = pit(2, 40, 'gravel'), list = o => { const y = look(world([far, other, plant(1, 20, { movableUntil: NOW + 20 * 36e5, ...o })], [route(1, ['sand'], [1], [stop(far, ['sand']), sell(3)])], [tipper(1), tipper(2)])); return E.changes(y.b, y.sim, y.ctx, null).map(c => c.steps[0].what).filter(t => /^move Plant 1/.test(t)); };
+  const l = list({}); assert.ok(l.some(t => /beside Pit 1$/.test(t)), JSON.stringify(l)); assert.ok(l.some(t => /beside Pit 2, which makes sand instead of gravel$/.test(t)), JSON.stringify(l)); assert.deepEqual(list({ movableUntil: NOW - 1 }), []);
+  // under construction: the plan counts with the two days after it stands, the move itself waits until then
+  assert.ok(list({ level: 0, movableUntil: null, construction: { toLevel: 1, dueAt: NOW + 36e5 } }).length > 0);
+});

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.67.0
+A building that stands without work and can still be moved is also tried beside every place that makes what it needs, or could make it with another recipe. Until now only buildings with a route were moved, so the idle ones were never seen. Works under construction count with the two days they can be moved after they stand; the move waits until then. On live data: Cement works 3 beside Quarry 4, which changes to limestone, +14,768 a day for EUR 3,000 (calculated).
+
 ## 0.66.0
 Everything is judged in the whole company, not beside the plan. Order: roads, recipes, skills, trucks and moves; then upgrades; then new buildings, each worth what it adds to the company as the ones before leave it, with everything unfinished counted as user and maker of goods. Before, upgrades and buildings outside the plan were judged against the bare company and got goods, buyers and trucks a second time.
 - Buyers: the engine never read what a buyer takes an hour, so each one counted as unlimited. It reads them now (three a pass, goods nobody has read first); until then the known amounts count (concrete 36, flour 30, timber 60, cement 24), for other goods the least of that kind of cargo.
