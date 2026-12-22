@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.80.0
+// @version      0.80.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.80.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.80.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.80.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.80.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.80.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.80.1: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -5477,7 +5477,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     need(!trees[b.id].problem, name + ': skill tree not readable');
   }
   async function learnSteps(o, hook) {
-    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); if (!await skillPause()) throw later('the request budget is used up');
+    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); if (!await skillPause(45000)) throw later('the request budget is used up');   // a decided step: while it waits the script asks for nothing, so the last minute empties
     await openTree(b);
     const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
     for (const id of o.steps) {
@@ -5824,7 +5824,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   const chainLook = skip => { const i = chainInput(skip); return i && upgradeQueue(i); };
   // may a skill page be opened now? the jobs go on while it has to wait, so nothing sleeps here for long
   const skillRoom = () => skillPageWait(reqs, hits429, Date.now());
-  async function skillPause() { for (let ms, t0 = Date.now(); (ms = skillRoom()) > 0 && Date.now() - t0 < SKILL_PAGE.burstMs + 2000;) await sleep(Math.min(ms, 500)); return !skillRoom(); }
+  async function skillPause(maxMs = SKILL_PAGE.burstMs + 2000) { for (let ms, t0 = Date.now(); (ms = skillRoom()) > 0 && Date.now() - t0 < maxMs;) await sleep(Math.min(ms, 500)); return !skillRoom(); }
   // on an open production tree: learn exactly the steps judged worth it. Each one is checked on the page (place, state, price) before it is clicked
   async function learnPlanned(b, where, did) {
     need(await waitFor(() => trees[b.id] && trees[b.id].at > b.since && (trees[b.id].problem || skillNodes().length)), where + ': skill tree did not load');

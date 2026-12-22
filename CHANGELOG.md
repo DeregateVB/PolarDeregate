@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.80.1
+A decided step that learns a skill waits up to 45 s for room in the request limit (was 12 s). With jobs running it never found room, and the milk package (+14,300 a day) stood behind it.
+
 ## 0.80.0
 A buyer in the game's list is recognised as one a route already drives to, by its name and its distance. Before, no named shop was ever recognised: the engine took its own buyer for a new one, valued it at an average price and wanted to move Route 64 to the shop it already sells to. The price seen when a route is set is remembered. Unknown buyers are placed as far away as the list says (they were taken for 30 % nearer).
 
