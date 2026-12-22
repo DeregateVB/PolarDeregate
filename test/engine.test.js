@@ -18,7 +18,7 @@ test('no build slot stands idle: an upgrade outside the plan starts when it is w
   const a = E.agenda(S(1e6, 0), plan([], [pack('good', [up('a 1', 100)], 100, 1), pack('bad', [up('b 1', 100)], 100, -1)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['good']);
 });
 test('a step that failed three times rests for a day, then it is tried again', () => {
-  const p = plan([pack('A', [up('a 1', 1)], 1, 9)]), run = age => E.agenda(S(1e6, 0), p, { can: E.WORKS, fails: { A: { n: 3, at: at(12) - age } } }).start.length; assert.equal(run(36e5), 0); assert.equal(run(25 * 36e5), 1);
+  const p = plan([pack('A', [up('a 1', 1)], 1, 9)]), run = age => E.agenda(S(1e6, 0), p, { can: E.WORKS, fails: { 'upgrade a 1': { n: 3, at: at(12) - age, why: 'x' } } }).start.length; assert.equal(run(36e5), 0); assert.equal(run(25 * 36e5), 1);
 });
 test('empty depot places and the next depot level are judged with the trucks they are for', () => {
   const v = n => ({ num: n, model: 'stoltra_cityliner', class: 'box_truck', boughtAt: at(12) - 9 * 864e5, trailer: null }), d = { number: 1, mode: 'freight', used: 4, slots: 4, free: 0, parks: ['van', 'box_truck'], trailerRoom: 0, vehicles: [1, 2, 3, 4].map(v), construction: null }, e = { number: 2, mode: 'freight', used: 0, slots: 6, free: 6, parks: ['van'], trailerRoom: 0, vehicles: [], next: { level: 2, slots: 8, costEur: 7500, minutes: 360, parks: ['van', 'box_truck'] }, construction: null };
@@ -44,4 +44,8 @@ test('source guards: a vehicle is sold only as the first half of a replacement, 
 test('production first: the plan names the trucks it uses or replaces, and only plans that are worth something claim any', () => {
   const route = (id, add) => ({ op: 'route', id, stops: [{ at: 'a 1' }], was: null, add, remove: [], goods: [] }), a = E.agenda(S(1e5, 0), plan([pack('A', [route(5, [7, -1])], 0, 900), pack('B', [route(6, [8])], 0, -5), pack('C', [{ op: 'truck', replaces: 9, cost: 10, name: 'x', depot: 1 }], 10, 50)]), { can: ['route', 'truck'] });
   assert.deepEqual(a.wanted.slice().sort(), [7, 9]); assert.equal(typeof a.marginal, 'object');
+});
+test('no swapping back and forth: a truck changed lately or away is not replaced, and what is under way is not planned twice', () => {
+  const op = { op: 'truck', replaces: 9, cost: 10, name: 'x', depot: 1 }, w = o => ({ world: { depots: [{ vehicles: [{ num: 9, onJob: true, ...o }] }], routes: [] } }), a = E.agenda(S(1e5, 0, w()), plan([pack('A', [op], 10, 900)]), { can: ['truck'] }); assert.equal(a.start.length, 0); assert.match(a.wait[0].wait, /#9 is on a job/);
+  const b = E.agenda(S(1e5, 0, w({ onJob: false })), plan([pack('A', [op], 10, 900)]), { can: ['truck'], holds: { 'truck 9': at(20) }, under: ['truck 9'] }); assert.match(b.wait[0].wait, /part of a step under way/);
 });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.61.1
+// @version      0.62.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.61.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.62.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -579,7 +579,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.61.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.62.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -2932,7 +2932,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, holdMs: 10 * 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk', 'routeSeen', 'borrowedAt', 'accepted', 'nightAccepts', 'moving', 'away', 'ops', 'buyers', 'trees', 'engineSteps', 'engineHolds', 'engineFails', 'engineFactor', 'engineAgenda', 'buildFacts', 'enginePending', 'engineHeld', 'spacingKm'] };   // v0.54.7: routeSeen = the planner memo; a browser restart lost it and the next full pass ran cold (live Dec 21 12:38: 0 of 12 reused, 7.5 min)
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk', 'routeSeen', 'borrowedAt', 'accepted', 'nightAccepts', 'moving', 'away', 'ops', 'buyers', 'trees', 'engineSteps', 'engineHolds', 'engineFails', 'engineFactor', 'engineAgenda', 'buildFacts', 'enginePending', 'engineHeld', 'swapped', 'spacingKm'] };   // v0.54.7: routeSeen = the planner memo; a browser restart lost it and the next full pass ran cold (live Dec 21 12:38: 0 of 12 reused, 7.5 min)
   //   // v0.54.2: the last six were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services, and the 3 h pause between repairs of a night route (without it every night route was repaired again, each followed by a game reload that filled the request budget: live Dec 21 07:22)
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
@@ -3412,7 +3412,7 @@ function contextOf(src) {
   const body = { bulk: 'tipper', liquid: 'tanker', refrigerated: 'reefer', heavy: 'low_loader', general: 'box' }, model = v => models.find(m => m.model === v.model && !!m.trailer === !!v.trailer) || models.find(m => m.model === v.model);
   const hauls = (n, g) => { const v = find(n), c = cargo[g]; if (!v || !c) return false; if (v.trailer) return v.trailer.body === body[c]; const m = v.kind || (model(v) || {}).kind; return !v.tractor && (c === 'bulk' ? m === 'tipper' : c === 'general' ? m === 'box' : c === 'refrigerated' ? /frost/.test(v.model) : false); };
   // a truck too new for figures of its own counts like the mean of its kind; of a kind without any figures nothing is known
-  const own1 = v => { const x = v && e && e.vehicles && e.vehicles.find(q => q.num === v.num), days = v && v.boughtAt ? Math.min(7, (e.at - v.boughtAt) / 864e5) : null; return x && days >= 0.25 ? Math.max(0, x.profit / days) : null; }, kinds = {}, turn = {};
+  const own1 = v => { const x = v && !v.changedAt && e && e.vehicles && e.vehicles.find(q => q.num === v.num), days = v && v.boughtAt ? Math.min(7, (e.at - v.boughtAt) / 864e5) : null; return x && days >= 0.25 ? Math.max(0, x.profit / days) : null; }, kinds = {}, turn = {};
   if (e) for (const v of vehicles) { const d = own1(v); if (d !== null && !w.routes.some(r => r.vehicles.includes(v.num))) (kinds[kindName(v)] = kinds[kindName(v)] || []).push(d); }
   const daily = n => { const v = V.get(n); if (!v || !e) return null; const k = kindName(v), took = (src.takeOver || {})[k] || 0, l = kinds[k] || [], d = own1(v); const nth = turn[n] || 0, size = (kinds[k] || []).length, still = size - nth > 1 ? Math.max(0, 1 - (1 - took) * size / (size - nth)) : 0; return d !== null ? d * (1 - still) : l.length ? sum(l, x => x) / l.length * (1 - still) : null; };
   { const by = {}; for (const v of vehicles) if (!w.routes.some(r => r.vehicles.includes(v.num))) (by[kindName(v)] = by[kindName(v)] || []).push({ n: v.num, d: own1(v) }); for (const l of Object.values(by)) { l.sort((a, b) => (a.d === null) - (b.d === null) || a.d - b.d || a.n - b.n); l.forEach((x, i) => { turn[x.n] = i; }); } }
@@ -3488,12 +3488,14 @@ function opsOf(a, b, ctx) {
   return out;
 }
 // what an operation touches: while one of them is on hold (an experiment is being measured), it waits
+// what identifies a step, whatever words describe it
+const failKey = ops => ops.map(o => o.op + ' ' + (o.key || (o.op === 'route' ? o.id || 'new ' + o.stops.map(s => s.at || s.label).join('>') : o.replaces ? '#' + o.replaces : 'D' + o.depot))).sort().join(' + ');
 const keysOf = ops => uniq(ops.flatMap(o => o.op === 'route' ? [o.id ? 'route ' + o.id : ''].concat(o.stops.map(s => s.at), (o.was || []).map(s => s.at), o.add.concat(o.remove).filter(n => n > 0).map(n => 'truck ' + n)) : o.op === 'truck' ? [o.replaces ? 'truck ' + o.replaces : ''] : [o.key || '']).filter(Boolean));
 
 // the planner's input from what the page has loaded and what the script remembers. st = { probes, prices, buyers, earnings, usage, trees, bank }
 function engineInput(w, st, now, facts) {
   const cat = w.buildings, raw = w.depots.depots, trees = st.trees || {}, sites = {}, sitePrices = {}, used = new Set();
-  const depots = raw.map(d => ({ ...d, vehicles: d.vehicles || [] })), buildings = cat.buildings.map(b => ({ ...b, tree: trees[b.id] || null })), routes = w.routes.routes;
+  const depots = raw.map(d => ({ ...d, vehicles: (d.vehicles || []).map(v => { const at = (st.swapped || {})[v.num]; return at && now - at < 7 * 864e5 ? { ...v, changedAt: at } : v; }) })), buildings = cat.buildings.map(b => ({ ...b, tree: trees[b.id] || null })), routes = w.routes.routes;
   for (const r of routes) for (const s of r.stops) if (s.actions.includes('sell')) used.add(s.site || s.label);
   for (const [from, p] of Object.entries(st.probes || {})) for (const s of p.list || []) for (const [g, price] of Object.entries(s.prices || {})) { const id = g.toLowerCase().replace(/ /g, '_'); (sites[id] = sites[id] || []).push({ label: s.name + ' (' + s.km + ' km from ' + from + ')', km: s.km, price, at: p.at, name: s.name, from, inUse: used.has(s.name) || undefined }); }
   for (const r of routes) for (const s of r.stops) if (s.actions.includes('sell') && s.site) for (const [g, l] of Object.entries(sites)) { const x = l.find(q => q.name.startsWith(s.site + ',')), k = PLAN.sellKey(s); if (x && !(sitePrices[k] || {})[g]) sitePrices[k] = { ...sitePrices[k], [g]: x.price }; }
@@ -3510,7 +3512,7 @@ function midnightNeed({ pnl, debt, rate, now }) {
 }
 // what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
 function marginal(src, ctx) {
-  const by = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (v.reserved || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
+  const by = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (v.reserved || v.changedAt || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
   return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n]; }));
 }
 const MODEL_CLASS = m => m.class;
@@ -3526,15 +3528,15 @@ function fleetPackages(src, ctx) {
     if (d.next && !d.construction) { const then = best(d.next.parks || d.parks, d.trailerRoom), places = d.next.slots - d.used; if (then) { const gain = places * then.day - (now ? d.free * now.day : 0) - (d.next.costEur || 0) * rate; add(name + ' to level ' + d.next.level + ', then ' + places + ' ' + then.x.name, [{ op: 'depot', key: name, level: d.next.level, cost: d.next.costEur }].concat([...Array(places)].map(() => truck(then.x, d.number))), d.next.costEur + places * then.x.price, gain, (d.next.minutes || 0) / 60, 'level ' + d.next.level + ' has ' + d.next.slots + ' places and parks ' + (d.next.parks || []).join(', ')); } }
   }
   // a weak truck gives way to a kind that earns more, in the same place
-  const onRoute = new Set(src.world.routes.flatMap(r => r.vehicles)), weak = src.world.depots.filter(q => q.mode === 'freight').flatMap(d => d.vehicles.filter(v => !onRoute.has(v.num) && !v.reserved && v.boughtAt && src.now - v.boughtAt > 2 * 864e5).map(v => ({ v, d, day: ctx.daily(v.num) }))).filter(x => x.day !== null).sort((a, b) => a.day - b.day);
+  const onRoute = new Set(src.world.routes.flatMap(r => r.vehicles)), weak = src.world.depots.filter(q => q.mode === 'freight').flatMap(d => d.vehicles.filter(v => !onRoute.has(v.num) && !v.reserved && !v.changedAt && v.boughtAt && src.now - v.boughtAt > 2 * 864e5).map(v => ({ v, d, day: ctx.daily(v.num) }))).filter(x => x.day !== null).sort((a, b) => a.day - b.day);
   const more = {}, have = k => src.world.depots.flatMap(d => d.vehicles || []).filter(v => kindName(v) === k && !onRoute.has(v.num)).length;
-  for (const x of weak.slice(0, 12)) { const b0 = models.filter(q => (x.d.parks || []).includes(q.class) && (!q.trailer || x.d.trailerRoom + (x.v.trailer ? 1 : 0) > 0) && q.kind !== kindName(x.v)).map(q => ({ x: q, day: m[q.kind] * have(q.kind) / (have(q.kind) + (more[q.kind] || 0) + 1) - swapPrice(q, x.v) * rate })).sort((a, c) => c.day - a.day)[0], own = m[kindName(x.v)] || 0, b = b0 && b0.day > x.day + OPT.minGain && b0.day > own * OPT.kindEdge ? b0 : null; if (b) more[b.x.kind] = (more[b.x.kind] || 0) + 1; if (b) add('replace #' + x.v.num + ' (' + kindName(x.v) + ') with ' + b.x.name, [{ ...truck(b.x, x.d.number, x.v.num), cost: swapPrice(b.x, x.v) }], swapPrice(b.x, x.v), b.day - x.day, 0, '#' + x.v.num + ' adds ' + Math.round(x.day) + ' a day; the weakest quarter of ' + b.x.name + ' earns ' + Math.round(m[b.x.kind]) + ', counted lower for every further one'); }
+  for (const x of weak.slice(0, 12)) { const b0 = models.filter(q => (x.d.parks || []).includes(q.class) && (!q.trailer || x.d.trailerRoom + (x.v.trailer ? 1 : 0) > 0) && q.kind !== kindName(x.v)).map(q => ({ x: q, day: m[q.kind] * have(q.kind) / (have(q.kind) + (more[q.kind] || 0) + 1) - swapPrice(q, x.v) * rate })).sort((a, c) => c.day - a.day)[0], own = m[kindName(x.v)] || 0, b = b0 && b0.day > x.day + OPT.minGain && b0.day > own * OPT.kindEdge ? b0 : null; if (b) more[b.x.kind] = (more[b.x.kind] || 0) + 1; if (b) add('replace #' + x.v.num + ' (' + kindName(x.v) + ') with ' + b.x.name, [{ ...truck(b.x, x.d.number, x.v.num), was: kindName(x.v), cost: swapPrice(b.x, x.v) }], swapPrice(b.x, x.v), b.day - x.day, 0, '#' + x.v.num + ' adds ' + Math.round(x.day) + ' a day; the weakest quarter of ' + b.x.name + ' earns ' + Math.round(m[b.x.kind]) + ', counted lower for every further one'); }
   return out;
 }
 // the list of what to do, best first, and what of it can start now. can = kinds of operations the script can carry out; holds = { key: until }; fails = { what: { n, at } }
 // Works run beside each other and take hours, so of a package that is worth it the works start first, its routes follow
 const WORKS = ['build', 'upgrade', 'depot'];
-function agenda(src, plan, { can, holds = {}, fails = {}, factor = {} }) {
+function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [] }) {
   const ctx = plan.ctx, seen = new Set(), all = [];
   const put = (p, why) => { const id = p.what || p.steps.join(' + '); if (seen.has(id)) return; seen.add(id); all.push({ what: id, ops: p.ops, cost: p.cost, netDay: Math.round(p.netDay * (factor[(p.ops[0] || {}).op] || 1)), worth: p.worth, waitH: p.waitH || 0, why: why || p.why || [].concat(p.better.length ? 'better: ' + p.better.join('; ') : [], p.displaced.length ? 'worse: ' + p.displaced.join('; ') : [], p.assumptions.length ? 'assumed: ' + p.assumptions.slice(0, 3).join('; ') : []).join(' | ') }); };
   const busy = new Set(); for (const p of plan.plan) { put(p); for (const o of p.ops) if (WORKS.includes(o.op)) busy.add(o.key); }
@@ -3542,17 +3544,17 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {} }) {
   for (const p of plan.packages) { const w = p.ops.filter(o => WORKS.includes(o.op)); if (p.netDay > 0 && w.length && !w.some(o => busy.has(o.key))) { w.forEach(o => busy.add(o.key)); put(p); } }
   for (const p of fleetPackages(src, ctx)) put(p);
   const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
-  let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, bad = id => fails[id] && fails[id].n >= 3 && src.now - fails[id].at < 864e5;
+  let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, failed = p => { const f = fails[failKey(p)]; return !f || src.now - f.at > 864e5 ? '' : f.n >= 3 ? 'failed three times, again tomorrow (' + f.why + ')' : src.now - f.at < 30 * 60000 ? 'failed, tried again after 30 min (' + f.why + ')' : ''; }, all1 = src.world.depots.flatMap(d => d.vehicles || []);
   for (const p of all) {
-    const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), young = first.filter(o => o.op === 'route').flatMap(o => o.stops.map(s => s.at)).map(k => src.world.buildings && src.world.buildings.find(b => b.key === k && b.construction && !(b.level > 0) && b.construction.dueAt > src.now + 5 * 60000)).filter(Boolean), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
-    const why = !p.ops.length ? 'nothing to do' : no.length ? 'on hold while an experiment is measured: ' + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : bad(p.what) ? 'failed three times, again tomorrow' : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > money ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
+    const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), young = first.filter(o => o.op === 'route').flatMap(o => o.stops.map(s => s.at)).map(k => src.world.buildings && src.world.buildings.find(b => b.key === k && b.construction && !(b.level > 0) && b.construction.dueAt > src.now + 5 * 60000)).filter(Boolean), away = first.filter(o => o.op === 'truck' && o.replaces).map(o => all1.find(v => v.num === o.replaces)).filter(v => v && (v.onJob || v.inService)), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
+    const why = !p.ops.length ? 'nothing to do' : no.length ? (no.some(k => under.includes(k)) ? 'part of a step under way: ' : 'on hold while an experiment is measured: ') + no.join(', ') : young.length ? 'waits until ' + label(young[0].key) + ' stands (' + new Date(young[0].construction.dueAt).toTimeString().slice(0, 5) + ')' : away.length ? '#' + away[0].num + ' is ' + (away[0].inService ? 'in the workshop' : 'on a job') + ', starts when it is home' : failed(first) ? failed(first) : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > money ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
     if (why) { wait.push({ ...p, wait: why }); continue; }
     money -= cost; keys.forEach(k => taken.add(k)); start.push({ ...p, first, later: now.length ? rest : [] });
   }
   const wanted = uniq(all.filter(p => p.netDay > 0).flatMap(p => p.ops).flatMap(o => o.op === 'route' ? (o.add || []).filter(n => n > 0) : o.op === 'truck' && o.replaces ? [o.replaces] : []));
   return { at: src.now, wanted, marginal: marginal(src, ctx), start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
 }
-return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
   }
 
   if (typeof document === 'undefined') { // Node (tests)
@@ -3734,12 +3736,13 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
   const reqs = [];   // v0.44.0: when the page made a request (only the time), for the shared request budget
   const treeReads = sharedReads();
+  const writes = [];
   window.fetch = function (...args) {
     const send = () => { const a = nativeFetch.apply(window, args); reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600); return a; };
     let answer;
     const get = ((args[1] && args[1].method) || (args[0] && args[0].method) || 'GET').toUpperCase() === 'GET', tree = get && PARSE.treeUrl(String((args[0] && args[0].url) || args[0]));
     if (tree) { const r = treeReads.get(tree, send); if (!r.first) return r.answer; answer = r.answer; }
-    else { answer = send(); if (!get) { treeReads.clear(); answer.then(() => treeReads.clear(), () => {}); } }
+    else { answer = send(); if (!get) { const at = Date.now(), path = String((args[0] && args[0].url) || args[0]).replace(/^https?:\/\/[^/]+/, '').split('?')[0]; if (/^\/api\//.test(path)) answer.then(r => { writes.push({ at, done: Date.now(), path, status: r.status }); writes.splice(0, writes.length - 100); }, () => {}); treeReads.clear(); answer.then(() => treeReads.clear(), () => {}); } }
     try {
       answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 2000); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
@@ -4916,7 +4919,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   function engineInputNow() {
     const miss = ['company', 'depots', 'routes', 'buildings'].filter(k => !world[k]); if (miss.length) return { miss };
     const w = Object.fromEntries(['company', 'depots', 'routes', 'buildings', 'stops'].map(k => [k, world[k] ? world[k].data : null]));
-    return ENGINE.engineInput(w, { probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
+    return ENGINE.engineInput(w, { probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null), swapped: load('swapped', {}) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
   }
   // the search is split over a few workers of the page; the page itself stays free
   function engineCompute() {
@@ -4925,7 +4928,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     const t0 = Date.now(), of = Math.max(1, Math.min(RUN.workers, (navigator.hardwareConcurrency || 4) - 1)), found = [], all = [...Array(of)].map(() => new Worker(workerUrl)); let left = of, over = false;
     engineBusy = t0;
     const end = (err, res) => { if (over) return; over = true; clearTimeout(limit); all.forEach(w => w.terminate()); engineBusy = 0; engineAt = Date.now(); if (err) { engineError++; log('Engine: the calculation failed: ' + err); return; } engineError = 0; engineResult = { ...res, took: Math.round((Date.now() - t0) / 1000), acted: false }; save('engineAgenda', { at: res.at, wanted: res.wanted, marginal: res.marginal, took: engineResult.took, ranking: res.ranking, money: res.money }); log('Engine: ' + res.start.length + ' steps can start now, ' + res.wait.length + ' wait (calculated in ' + engineResult.took + ' s); best: ' + (res.ranking[0] ? res.ranking[0].what.slice(0, 160) + ' +EUR ' + res.ranking[0].netDay + '/day, ' + res.ranking[0].state : 'nothing')); pressed = pressed || res.start.length > 0; nextLook = 0; };
-    const limit = setTimeout(() => end('no answer within ' + RUN.maxMs / 60000 + ' min'), RUN.maxMs), opt = { can: RUN.can, holds: { ...load('engineHolds', {}), ...Object.fromEntries(pending().flatMap(p => p.keys.map(k => [k, Date.now() + 864e5]))) }, fails: load('engineFails', {}), factor: load('engineFactor', {}) };
+    const limit = setTimeout(() => end('no answer within ' + RUN.maxMs / 60000 + ' min'), RUN.maxMs), opt = { can: RUN.can, holds: { ...load('engineHolds', {}), ...Object.fromEntries(pending().flatMap(p => p.keys.map(k => [k, Date.now() + 864e5]))) }, fails: load('engineFails', {}), factor: load('engineFactor', {}), under: pending().flatMap(p => p.keys) };
     all.forEach((w, part) => {
       w.onerror = e => end(e.message || 'worker error');
       w.onmessage = e => { const d = e.data; if (d.error) return end(d.error); if (d.agenda) return end(null, d.agenda); found.push(...d.part); if (!--left) all[0].postMessage({ src, found, opt }); };
@@ -4950,16 +4953,41 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     while (p.i < p.ops.length) {
       if (!runEngine) return false;
       const o = p.ops[p.i];
-      try { await engineDo(o, p); p.i++; p.why = ''; p.did = (p.did || 0) + 1; }
+      try { await engineDo(o, p); p.i++; p.why = ''; p.did = (p.did || 0) + 1; p.again = 0; }
       catch (e) {
-        if (!(e instanceof Abort)) throw e;
+        if (!(e instanceof Abort) && !(e instanceof Unsafe)) { await undoPlan(p); throw e; }
+        // the page was not ready: once more from the start of this step
+        if (!e.wait && /not readable|did not open|no map|cannot open|not in the shop yet/.test(e.message) && (p.again = (p.again || 0) + 1) <= 1) { await toMap(); continue; }
         if (/fault while saving/.test(e.message)) { p.faults = (p.faults || 0) + 1; if (p.faults > 3) e.wait = false; }
         if (e.wait && Date.now() - p.at < RUN.pendHours * 36e5) { if (p.why !== e.message) log('Engine: waiting: ' + e.message + ' (' + p.what.slice(0, 90) + ')'); p.why = e.message; savePending(pending().filter(x => x.at !== p.at).concat(p)); return false; }
-        savePending(pending().filter(x => x.at !== p.at)); await release(p); throw e;
+        await undoPlan(p); throw e;
       } finally { await toMap(); }
       if (p.ops.length > 1) savePending(pending().filter(x => x.at !== p.at).concat(p.i < p.ops.length ? p : []));
     }
     savePending(pending().filter(x => x.at !== p.at)); await release(p); return true;
+  }
+  // a plan that cannot be finished: what was changed and can be changed back is changed back, last step first. What cannot (a building, a skill) stays, it does no harm
+  async function undoPlan(p) {
+    savePending(pending().filter(x => x.at !== p.at)); const back = (p.undo || []).slice().reverse(); p.undo = [];
+    if (back.length) { log('Engine: taking back ' + back.length + ' step(s) of: ' + p.what.slice(0, 100)); savePending(pending().concat({ what: 'undo: ' + p.what.slice(0, 160), ops: back, i: 0, at: Date.now(), refs: p.refs || {}, held: p.held || [], keys: ENGINE.keysOf(back), isUndo: true, netDay: 0 })); }
+    else await release(p);
+  }
+  // no truck without a trailer: a tractor that stands alone gets a free trailer of its depot, else a new one of the kind that earns most there
+  async function repairTractors() {
+    const mine = new Set(pending().flatMap(p => Object.values(p.truck || {}).map(t => t.num).concat(p.held || []))), m = (load('engineAgenda', null) || {}).marginal || {};
+    for (const d of world.depots.data.depots) for (const v of d.vehicles || []) {
+      if (d.mode !== 'freight' || !v.tractor || v.trailer || v.onJob || v.inService || mine.has(v.num)) continue;
+      const kinds = FACTS.vehicles.filter(x => x.model === v.model && x.trailer).sort((a, b) => (m[ENGINE.kindName({ ...v, trailer: b.trailer })] || 0) - (m[ENGINE.kindName({ ...v, trailer: a.trailer })] || 0)), k = kinds[0]; if (!k) continue;
+      log('Engine: #' + v.num + ' has no trailer, it gets one'); const op = { op: 'truck', name: k.name, model: v.model, trailer: k.trailer.body, depot: d.number, replaces: v.num, cost: k.trailerPrice };
+      savePending(pending().concat({ what: '#' + v.num + ' gets a trailer again', ops: [op], i: 0, at: Date.now(), refs: {}, held: [], keys: ['truck ' + v.num], netDay: 0, truck: { 0: { num: v.num, swap: true, gone: true } } })); return;
+    }
+  }
+  // the routes as the game's server has them now: it sends them when a vehicle's page opens
+  async function freshRoutes(since, depot) {
+    if (world.routes && world.routes.at > since) return true;
+    const d = world.depots.data.depots.find(x => x.mode === 'freight' && x.number === depot) || world.depots.data.depots.find(x => x.mode === 'freight' && (x.vehicles || []).length); if (!d) return false;
+    for (let k = 0; k < 2 && !(world.routes.at > since); k++) { await toMap(); await openDepot(d.number); const v = d.vehicles[k] || d.vehicles[0], link = () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === '/play/fleet/' + v.id); if (await waitFor(link, 5000)) await click(link); await waitFor(() => world.routes.at > since, 8000); }
+    await toMap(); return world.routes.at > since;
   }
   // trucks a package held back from contracts and that are on no route now go back to them
   async function release(p) {
@@ -4972,8 +5000,10 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   }
   async function enginePass() {
     pendAt = Date.now();
-    for (const p of pending()) { try { if (await carry(p)) { log('Engine: finished: ' + p.what.slice(0, 140)); recordStep({ ...p, first: p.ops }); engineAt = 0; } } catch (e) { if (!(e instanceof Abort)) throw e; failed(p.what, e.message); } if (!runEngine) return; }
+    { const all = pending(), keep = all.filter(p => p.i > 0 || p.isUndo || !p.ops.every(o => o.op === 'truck' && o.replaces) || Object.values(p.truck || {}).some(t => t.gone || t.trailerGone)); if (keep.length < all.length) { savePending(keep); log('Engine: ' + (all.length - keep.length) + ' waiting truck swaps dropped, they start when the truck is home'); } }
+    for (const p of pending()) { try { if (await carry(p)) { log('Engine: finished: ' + p.what.slice(0, 140)); recordStep({ ...p, first: p.ops }); engineAt = 0; } } catch (e) { if (!(e instanceof Abort)) throw e; failed(p, e.message); } if (!runEngine) return; }
     if (load('engineHeld', []).concat(load('reservedOk', [])).length) await release({ at: 0, held: [] });
+    await repairTractors();
     const res = engineResult; if (!res || res.acted) return; res.acted = true;
     if (Date.now() - res.at > RUN.freshMin * 60000) { engineAt = 0; return; }
     if (!load('bank', null) || Date.now() - load('bank', null).at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); engineAt = 0; log('Engine: loan room read, calculating again'); return; } catch (e) { if (!(e instanceof Abort)) throw e; log('Engine: bank not read, ' + e.message); } }
@@ -4986,13 +5016,13 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     for (const p of res.start) {
       if (!runEngine) return;
       const job = { what: p.what, ops: p.first, later: p.later, netDay: p.netDay, why0: p.why, i: 0, at: Date.now() + did, refs: {}, held: [], keys: ENGINE.keysOf(p.first) };
-      try { if (await carry(job)) { const f = load('engineFails', {}); delete f[p.what]; save('engineFails', f); recordStep(p); } did++; }
-      catch (e) { if (!(e instanceof Abort)) throw e; failed(p.what, e.message); }
+      try { if (await carry(job)) { const f = load('engineFails', {}); delete f[ENGINE.failKey(p.first)]; save('engineFails', f); recordStep(p); } did++; }
+      catch (e) { if (!(e instanceof Abort) && !(e instanceof Unsafe)) { log('!! Engine: fault in ' + p.what.slice(0, 80) + ': ' + String(e && e.message).slice(0, 160)); } failed(p, e.message); }
       finally { await toMap(); }
     }
     engineAt = did ? 0 : Date.now();   // something changed: look again from the new state
   }
-  function failed(what, why) { const f = load('engineFails', {}), old = f[what]; f[what] = { n: (old && Date.now() - old.at < 864e5 ? old.n : 0) + 1, at: Date.now(), why }; save('engineFails', f); log('Engine: not done: ' + what.slice(0, 120) + ': ' + why); }
+  function failed(p, why) { const what = p.what, id = ENGINE.failKey(p.ops || p.first), f = Object.fromEntries(Object.entries(load('engineFails', {})).filter(([, x]) => Date.now() - x.at < 864e5)), old = f[id]; f[id] = { n: (old ? old.n : 0) + 1, at: Date.now(), why: String(why).slice(0, 200) }; save('engineFails', f); log('Engine: not done: ' + what.slice(0, 120) + ': ' + why); }
   // forecast and what was started, for the check against the measured result
   function recordStep(p) { save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), what: p.what, ops: p.first, later: (p.later || []).length, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: String(p.why0 || p.why || '').slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
   // cash that is missing for a decided step is borrowed, exactly the shortfall
@@ -5000,9 +5030,11 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
   async function engineDo(o, p) {
     const shown = () => need(PARSE.header((document.querySelector('header') || {}).innerText), 'cash not readable').cash, cash = () => Date.now() - spent.at < 60000 ? Math.min(shown(), spent.left) : shown();
     const pay = async (cost, target, run) => { const keep = ((engineResult || {}).money || {}).reserve ? engineResult.money.reserve.keep : 5000, had = cash(), short = Math.max(0, Math.ceil(cost - (had - keep))); await asAbort(() => guardedBuy(opsLog, { target, depot: null, cost, borrow: short, openBefore: (load('bank', null) || {}).open, upgrade: o.op === 'truck' ? null : { depot: target, level: o.level || 1, ...(o.op === 'build' ? { isNew: true } : {}) }, before: fleetNow().map(v => v.num), ...(o.op === 'truck' ? { depot: o.depot, trailerFor: o.swapOf || null, tractor: o.swapOf ? null : { model: o.model }, trailer: o.trailer } : {}) }, { borrow: (n, hook) => borrow(n, hook), upgrade: run, buy: run })); spent = { at: Date.now(), left: had + short - cost }; await waitFor(() => shown() <= spent.left + 500, 6000); };
-    if (o.op === 'upgrade' || o.op === 'depot') { const name = o.op === 'depot' ? o.key : placeName(o.key); let said = ''; await pay(o.cost, name, async hook => { said = await upgradeDepot({ depot: name, level: o.level, cost: o.cost, days: '?' }, hook); }); need(/upgrading to level/.test(said), said); log('Engine: ' + name + ' to level ' + o.level + ', EUR ' + o.cost); }
+    if (o.op === 'upgrade' || o.op === 'depot') { const name = o.op === 'depot' ? o.key : placeName(o.key); let said = ''; await pay(o.cost, name, async hook => { said = await upgradeDepot({ depot: name, level: o.level, cost: o.cost, days: '?' }, hook); }); need(/upgrading to level/.test(said), said); if (o.op === 'upgrade') need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && (b.level >= o.level || (b.construction && b.construction.toLevel === o.level)); }, 20000), 'the game data does not show the works at ' + name); log('Engine: ' + name + ' to level ' + o.level + ', EUR ' + o.cost); }
     else if (o.op === 'build') await buildNew(o, pay, p);
-    else if (o.op === 'recipe') { await asAbort(() => guarded(opsLog, 'recipe', o.key, o, 0, hook => setRecipe(o.key, o.to, hook))); log('Engine: ' + placeName(o.key) + ' makes ' + o.to + ' instead of ' + o.from); }
+    else if (o.op === 'recipe') { await asAbort(() => guarded(opsLog, 'recipe', o.key, o, 0, hook => setRecipe(o.key, o.to, hook))); need(await waitFor(() => { const b = world.buildings.data.buildings.find(x => x.key === o.key); return b && b.recipe && b.recipe.id === o.to; }, 20000), 'the game data does not show the recipe ' + o.to); (p.undo = p.undo || []).push({ op: 'recipe', key: o.key, from: o.to, to: o.from }); log('Engine: ' + placeName(o.key) + ' makes ' + o.to + ' instead of ' + o.from); }
+    else if (o.op === 'dropRoute') { const q = world.routes.data.routes.find(x => x.number === p.route || x.number === o.id); if (q) { await toRoutes(); if (rowByNumber(q.number)) await asAbort(() => guarded(opsLog, 'route', 'route ' + q.number, { route: q.number, vehicles: 0, vehiclesBefore: q.vehicles.length }, 0, hook => deleteRoute({ number: q.number }, false, 'undo of the engine', hook))); } log('Engine: took back route ' + (q ? q.number : '?')); }
+    else if (o.op === 'skill' && (trees[(world.buildings.data.buildings.find(b => b.key === o.key) || {}).id] || { nodes: [] }).nodes.filter(n => o.steps.includes(n.id) && n.rank > 0).length === o.steps.length) return;
     else if (o.op === 'skill') { await asAbort(() => guarded(opsLog, 'skill', o.key, o, 0, hook => learnSteps(o, hook))); log('Engine: ' + placeName(o.key) + ' learned ' + o.steps.join(', ')); }
     else if (o.op === 'route') await routeDo(o, p);
     else if (o.op === 'truck') await truckDo(o, p, pay);
@@ -5041,8 +5073,15 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     const hit = need(exact[0] || (other && worth(other, g) >= plan * 0.9 ? other : null), 'no buyer of ' + g + ' near the planned value (best ' + (other ? other.name + ' ' + other.prices[goodName(g)] : 'none') + ')');
     await pickStop(t => sameBuyer(PARSE.option(t), hit), hit.name, hit); return hit;
   }
+  // the planned truck, or one of the same kind that stands at home now while the planned one is out
+  function standIn(n, o, p, route) {
+    const v = truckNow(n), on = new Set(world.routes.data.routes.flatMap(r => r.vehicles)), other = new Set(pending().filter(x => x.at !== p.at).flatMap(x => x.held || [])); if (v && !v.onJob && !v.inService && !on.has(n)) return n;
+    const kind = v ? ENGINE.kindName(v) : o.kind; if (v) o.kind = kind; const depot = route ? route.depot : o.add.length > 1 && v ? v.depot : null;
+    const hit = kind && world.depots.data.depots.filter(d => d.mode === 'freight' && (depot === null || d.number === depot)).flatMap(d => d.vehicles || []).find(x => ENGINE.kindName(x) === kind && !x.onJob && !x.inService && !x.reserved && !on.has(x.num) && !other.has(x.num) && !(x.tractor && !x.trailer) && !o.add.includes(x.num));
+    if (hit) log('Engine: #' + hit.num + ' stands in for #' + n); return hit ? hit.num : n;
+  }
   async function routeDo(o, p) {
-    const real = n => n < 0 ? need(p.refs[n], 'the new truck is unknown') : n, add = o.add.map(real), route = o.id && need(world.routes.data.routes.find(r => r.number === o.id), 'route ' + o.id + ' is gone'), vs = [];
+    const real = n => n < 0 ? need(p.refs[n], 'the new truck is unknown') : n, route0 = o.id && world.routes.data.routes.find(r => r.number === o.id), add = o.add.map(real).map((n, i) => o.add[i] < 0 ? n : (route0 && route0.vehicles.includes(n)) ? n : standIn(n, o, p, route0)), route = o.id && need(world.routes.data.routes.find(r => r.number === o.id), 'route ' + o.id + ' is gone'), vs = [];
     for (const n of add) if (!route || !route.vehicles.includes(n)) vs.push(await atHand(n, p, o.id));
     const depot = route ? route.depot : need(vs[0], 'no truck for the new route').depot; need(vs.every(v => v.depot === depot), 'the trucks stand at different depots');
     const before = new Set(world.routes.data.routes.map(r => r.number)), like = (a, b) => (a.at || '') === (b.at || '') && (a.at || kmBetween(a.pos, b.pos) < 0.05) && ['load', 'unload'].every(k => a[k].join() === b[k].join()) && !!a.sell === !!b.sell, names = o.stops.map(s => s.at ? placeName(s.at) : s.label), chosen = [];
@@ -5058,11 +5097,14 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
       await tick(vs.map(v => v.id));
       if (o.changed) { const lap = need(await freshLap(), 'lap not readable'); need(!o.lapMin || lap <= o.lapMin * 1.5 + 10, 'the lap takes ' + Math.round(lap) + ' min, planned were ' + o.lapMin); }
       await asAbort(() => guarded(opsLog, 'route', names[0], { route: o.id || null, expected: names, before: route ? route.stops.map(s => s.label) : null, vehiclesBefore: route ? route.vehicles.length : 0, vehicles: (route ? route.vehicles.length - o.remove.length : 0) + vs.length, known: [...before] }, 0, async hook => {
-        const at = Date.now(); await saveForm(hook); await toRouteList();
-        const seen = await waitFor(() => { if (!(world.routes.at > at)) return null; const r = world.routes.data.routes.find(x => route ? x.number === o.id : !before.has(x.number)); return r && r.stops.length === o.stops.length && vs.every(v => r.vehicles.includes(v.num)) && o.remove.every(n => !r.vehicles.includes(n)) ? r : null; }, 15000);
-        if (!seen) throw new Unsafe('check the route of ' + names[0] + ' by hand: the saved one differs from the plan');
+        const at = Date.now(); await saveForm(hook); const said = writes.filter(w => w.at >= at && /^\/api\/routes(\/[\w-]+)?$/.test(w.path)).pop();
+        if (said && said.status >= 400) throw new Abort('the game refused the route (answer ' + said.status + ')');
+        need(await freshRoutes(at, depot), 'the route was sent' + (said ? ' and accepted (' + said.status + ')' : '') + ', but the game sent no new route list yet');
+        const seen = world.routes.data.routes.find(x => route ? x.number === o.id : !before.has(x.number) && vs.every(v => x.vehicles.includes(v.num))), wrong = !seen ? 'it is not in the list' : seen.stops.length !== o.stops.length ? seen.stops.length + ' stops instead of ' + o.stops.length : !vs.every(v => seen.vehicles.includes(v.num)) ? 'a truck is missing' : o.remove.some(n => seen.vehicles.includes(n)) ? 'a truck is still on it' : '';
+        need(!wrong, 'the saved route differs from the plan: ' + wrong);
         p.route = seen.number; save('switched', { ...load('switched', {}), [seen.number]: Date.now() });
       }));
+      (p.undo = p.undo || []).push(route ? { op: 'route', id: o.id, depot, goods: o.goods, was: o.stops, stops: o.was || o.stops, add: o.remove, remove: vs.map(v => v.num), changed: o.changed, lapMin: 0 } : { op: 'dropRoute', id: p.route, key: names[0] });
       p.held = (p.held || []).filter(n => !add.includes(n)).concat(o.remove);
       log('Engine: route ' + p.route + ': ' + names.map((n, i) => o.stops[i].sell && chosen.length ? chosen[chosen.length - 1].name : n).join(' → ') + (vs.length ? ', with ' + vs.map(v => '#' + v.num).join(', ') : '') + (o.remove.length ? ', without ' + o.remove.map(n => '#' + n).join(', ') : ''));
     } finally { await closeEditor(); }
@@ -5084,6 +5126,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     const keepSt = () => savePending(pending().filter(x => x.at !== p.at).concat(p)), rowOf = n => [...panel().querySelectorAll('li')].find(li => new RegExp('#' + n + '\\s').test(txt(li).slice(0, 60)) && /Condition/.test(txt(li)));
     if (o.replaces && !st.gone && st.num && !truckNow(o.replaces)) { st.gone = true; keepSt(); }
     if (o.replaces && !st.gone) {
+      { const q = need(truckNow(o.replaces), '#' + o.replaces + ' is not in the fleet any more'); need(!o.was || st.num || ENGINE.kindName(q) === o.was, '#' + q.num + ' is a ' + ENGINE.kindName(q) + ' now, planned was ' + o.was); need(st.num || !(q.onJob || q.inService), '#' + q.num + ' left for a job meanwhile'); }
       const v = await atHand(o.replaces, p), swap = v.tractor && v.model === o.model && !!o.trailer; st.swap = swap; st.num = v.num; st.tn = st.tn || (v.trailer && v.trailer.num) || null; keepSt();
       await asAbort(() => guarded(opsLog, 'sell', '#' + v.num, { num: v.num, trailer: v.trailer && v.trailer.num, forModel: shop, forTrailer: o.trailer }, 0, async hook => {
         if (st.tn && !st.trailerGone) {
@@ -5104,6 +5147,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
       if (await waitFor(() => row() && /No trailer/.test(row().innerText), 3000)) { const size = fact.trailer && fact.trailer.cap, opt = () => [...row().querySelectorAll('button')].find(b => new RegExp('^Trailer #\\d+ · ' + (size || '\\d+') + ' ').test(txt(b))); const open = () => row() && /No trailer/.test(row().innerText); if (open()) { await click(() => open() && buttonIn(row(), /^Couple trailer$/)); if (await waitFor(() => !open() || (row() && opt()), 6000) && open()) await click(() => row() && opt()); need(await waitFor(() => !open(), 10000), 'no trailer of ' + size + ' was coupled'); } }
     }
     await openDepot(o.depot); const got = st.swap ? st.num : need(await waitFor(() => { const v = fleetNow().find(x => !(st.had || [...had]).includes(x.num) && x.model === o.model); return v && v.num; }, 20000), 'the new ' + o.name + ' does not show in the fleet yet');
+    if (o.trailer && !await waitFor(() => { const v = truckNow(got); return v && v.trailer && v.trailer.body === o.trailer; }, 20000)) throw later('#' + got + ' does not show its ' + o.trailer + ' trailer in the game data yet');
+    save('swapped', { ...load('swapped', {}), [got]: Date.now() });
     if (o.ref) p.refs[o.ref] = got; p.held = [...new Set((p.held || []).concat(st.swap ? got : []))];
     save('rigsBought', load('rigsBought', []).concat(Date.now()).slice(-50)); log('Engine: ' + (o.replaces ? '#' + o.replaces + (st.swap ? ' now pulls a ' + o.trailer + ' trailer' : ' replaced by #' + got + ' ' + o.name) : 'bought #' + got + ' ' + o.name + ' for depot ' + o.depot) + ' (EUR ' + o.cost + ')');
   }
@@ -5124,11 +5169,12 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     for (const id of o.steps) {
       const n = trees[b.id].nodes.find(x => x.id === id); if (n && n.rank > 0) continue;
       // the page opens the next skill a moment after the one before it is learned
-      let i = -1; await waitFor(() => (i = skillOnPage(trees[b.id], id, drawn(), true)) >= 0, 8000); need(i >= 0, placeName(id) + ' is not learnable on the page (' + (drawn().map(d => d.label).find(l => l.startsWith(placeName(id))) || 'not shown') + ')');
+      let i = -1; await waitFor(() => (i = skillOnPage(trees[b.id], id, drawn(), true)) >= 0, 8000); if (i < 0) { delete trees[b.id]; save('trees', trees); } need(i >= 0, placeName(id) + ' is not learnable on the page (' + (drawn().map(d => d.label).find(l => l.startsWith(placeName(id))) || 'not shown') + ')');
       const name = drawn()[i].label.replace(/, can be learned(, picks a branch)?$/, ''), learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && (!n || +m[1] === n.cost); });
       skillNodes()[i].dispatchEvent(new MouseEvent('click', { bubbles: true })); await nap(600);
       need(await waitFor(learn, 8000), 'cannot learn ' + name); await hook('learn-click'); need(await click(learn), 'cannot learn ' + name);
       need(await waitFor(() => skillNodes()[i] && skillNodes()[i].getAttribute('aria-label') === name + ', learned'), name + ' not confirmed');
+      const t = trees[b.id], m = t.nodes.find(x => x.id === id); if (m && !m.rank) { m.rank = 1; if (m.branch) for (const f of t.forks || []) if (f.branches.includes(m.branch) && !f.taken) f.taken = m.branch; save('trees', trees); }
     }
   }
   // the only button a building may be bought with; never "Finish now", never coins
@@ -5149,14 +5195,15 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
         map.jumpTo({ center: s, zoom: 14 }); await nap(1200);
         const at = new Point(s[0], s[1]), old = panel().innerText; map.fire('click', { lngLat: at, point: map.project(at), originalEvent: new MouseEvent('click') });
         await waitFor(() => panel().innerText !== old, 5000);
-        if (!await waitFor(go, 4000)) { const lines = new Set(old.split('\n')); why = panel().innerText.split('\n').filter(l => l.trim() && !lines.has(l)).join(' ').slice(0, 200) || why; const m = why.match(/only ([\d.]+) km/); if (m && +m[1] >= gap() - 0.3) save('spacingKm', +m[1] + 0.15); continue; }
+        await waitFor(() => go() || !/Checking the spot/.test(panel().innerText), 12000);
+        if (!await waitFor(go, 1500)) { const lines = new Set(old.split('\n')), said = panel().innerText.split('\n').filter(l => l.trim() && !lines.has(l)); save('spotSaid', { at: Date.now(), type: o.type, pos: s, text: panel().innerText.slice(0, 3000) }); why = said.filter(l => /\b(closed|only|cannot|can't|too|must|not|another)\b/i.test(l)).pop() || said.pop() || why; const m = why.match(/only ([\d.]+) km/); if (m && +m[1] >= gap() - 0.3) save('spacingKm', +m[1] + 0.15); continue; }
         const m = panel().innerText.match(/Building here costs €([\d,.]+)/), cost = m ? parseFloat(m[1].replace(/,/g, '')) : null;
         need(cost, 'the price is not readable');
         if (cost > o.cost + RUN.landMax) { why = 'the land is too dear: EUR ' + cost; continue; }
         await pay(cost, o.key, async hook => {
           await hook('buy-click'); const b = go(); if (!b || !allowedBuild(txt(b))) throw Object.assign(new Abort('Build here is gone'), { noClick: true });
           audit('BUY', b); b.click();
-          need(await waitFor(() => !go() && (count() > had || /Ready on/.test(panel().innerText)), 15000), 'the building was not confirmed');
+          need(await waitFor(() => !go() && world.buildings.data.buildings.some(b => b.key === o.key), 20000), 'the building does not show in the game data');
         });
         const c = ((world.buildings.data.buildings.find(b => b.key === o.key) || {}).construction || {}).dueAt; save('buildFacts', { ...load('buildFacts', {}), [o.type]: { costEur: Math.round(cost), hours: c ? Math.round((c - Date.now()) / 36e5) : FACTS.anyBuild.hours } });
         o.cost = cost; o.pos = s; log('Engine: built ' + placeName(o.key) + ' at ' + s.map(x => x.toFixed(4)).join(', ') + ' for EUR ' + cost); return;

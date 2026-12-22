@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.62.0
+The engine acts safely (lead's order of Dec 22, P0 and P1), from what its first hour alone showed.
+- Confirmation comes from the game's data: buildings, recipes and trailers from the lists the page loads, routes from a list the server sends after the save (it was compared with one five minutes old, so three good saves counted as failed, the wood route among them), and refusals from the server's answer.
+- One plan record per package with the way back: a plan that cannot be finished takes its route and recipe changes back, last first; it goes on after a reload; a page that was not ready is tried once more.
+- No truck without a trailer: a tractor that stands alone gets one. Another truck of the kind that stands at home stands in for a planned one that is away (the wood route had waited 70 minutes for #166).
+- No swapping back and forth: a truck changed in the last 7 days is not replaced and its old figures are not used; a swap starts only with the truck at home and only if it still is what was planned.
+- Failures count for the step, not for its wording: 30 minutes rest, after three failures until the next day. One failed step no longer stops the pass.
+- A building spot is judged when the game's check of it is finished; the reason given is the game's last sentence. A learned skill is known at once and not planned again.
+- test/sequence.test.js runs the plan code against a small game that is interrupted.
+
 ## 0.61.1
 A truck set to Reserved can be freed again: the page offers three choices (All trips, Part of the day, Reserved), and only choosing another one leaves Reserved. Until now the script clicked Reserved again and trucks taken off a route stayed out of the contracts. Between trucks worth the same, one that is at home is taken first.
 
