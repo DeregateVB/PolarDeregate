@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.80.2
+When the best buyer on offer is the one the route already has, nothing is saved and no gain is recorded. Route 63 was "moved" from Penny to Penny with a forecast of +1,286.
+
 ## 0.80.1
 A decided step that learns a skill waits up to 45 s for room in the request limit (was 12 s). With jobs running it never found room, and the milk package (+14,300 a day) stood behind it.
 

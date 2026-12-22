@@ -55,3 +55,9 @@ test('a planned sale never goes to a buyer another own route already fills, unle
   // taking a changed sale back: older steps kept no price of the old stop
   assert.equal((await pick([shop, aldi], { label: 'Hilden', site: 'ALDI Süd', pos: [0, 0] }, [r72], 154)).name, 'ALDI Süd, Hilden'); await assert.rejects(pick([far], { label: 'Hilden', site: 'ALDI Süd', pos: [0, 0] }, []), /not offered any more/);
 });
+test('a sale that ends at the buyer it has is no change; another buyer, load or stop is', () => {
+  const PLACE = cut('  function placeGrade(name, stop) {', '\n  PARSE.sameBuyer').split('\n  }')[0] + '\n  }', line = cut('  const noNews = ', '\n'), no = new Function(`const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}; ${PLACE}\n${line}\n return noNews;`)();
+  const mill = { at: 'mill 2', load: ['flour'], unload: [] }, shop = site => ({ at: null, site, label: 'Hilden', sell: true, load: [], unload: [] }), penny = [{ name: 'Penny, Hilden' }];
+  assert.equal(no([mill, shop('Penny')], [mill, shop('Mira Markt')], penny), true); assert.equal(no([mill, shop('Aldi')], [mill, shop('Mira Markt')], penny), false);
+  assert.equal(no([mill, shop('Penny')], [{ ...mill, load: ['bran'] }, shop('X')], penny), false); assert.equal(no([mill, shop('Penny')], [mill, { ...mill, at: 'mill 3' }, shop('X')], penny), false);
+});
