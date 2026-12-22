@@ -1,4 +1,4 @@
-# Lead briefing 2: the decision engine (Dec 22 2026, 21:40, v0.82.4)
+# Lead briefing 2: the decision engine (Dec 22 2026, 21:55, v0.83.1)
 
 Labels: LIVE = seen in the game's data, TESTED = automatic tests, CODE = written only, ASSUMED.
 
@@ -33,3 +33,5 @@ Signing in, the switchover steps (docs/switchover.md), anything with coins.
 | Route 63 "moved" from Penny to Penny, Route 64 planned to its own buyer | own buyers not recognised in the list | name and distance; nothing is saved when it is the same |
 | The milk package was to be undone 3 minutes after it was finished | "collect" at a farm lists grain and milk; owned frost trucks had no load size | a route carries what its stops take; one table of load sizes |
 | Route 64 with several buyers in half an hour | every small price difference was followed | 24 h rest, further changes from EUR 1,000 a day |
+| Bus #158 sold, Gelenkbus not payable for 6 minutes | money was checked after the sale, with a remembered loan room | cash alone must pay before a sale; an owed purchase is never dropped |
+| Route 149 "moved" to the same site three times | several sites have the same name, the nearest was taken | the one as far away as planned |
