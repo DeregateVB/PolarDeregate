@@ -45,3 +45,11 @@ test('the 24 h check finds a loss: the whole step is taken back to where it star
     if (crash) { const c = company(disk, game, { crash }); await assert.rejects(c.carry(c.pending()[0]), Off); } await finish(disk, game); assert.equal(state(game), was, 'cut ' + crash); assert.equal(disk.pending, '[]');
   }
 });
+test('a planned sale never goes to a buyer another own route already fills, unless the plan names it', async () => {
+  const PLACE = cut('  function placeGrade(name, stop) {', '\n  PARSE.sameBuyer') .split('\n  }')[0] + '\n  }', body = cut('  const buyerNames = (routes', '    await pickStop(t => sameBuyer');
+  const pick = (list, s, routes, but) => new Function('list', 's', 'world', 'but', `const low = x => String(x || '').toLowerCase(), SITE_WORDS = {}, openOptions = async () => list, goodName = g => g, kmBetween = () => 1, need = (x, w) => { if (!x) throw new Error(w); return x; }; ${PLACE}\n${body} return hit; }\n return pickBuyer(s, [0, 0], but);`)(list, s, { routes: { data: { routes } } }, but);
+  const aldi = { name: 'ALDI Süd, Hilden', km: 1, prices: { flour: 24.4 } }, shop = { name: 'Tabak, Hilden', km: 1.2, prices: { flour: 24.2 } }, far = { name: 'Netto, Haan', km: 9, prices: { flour: 23.9 } }, plan = { label: 'Tabak, Hilden', pos: [0, 0], prices: { flour: 24.2 } };
+  const sells = (number, site, label) => ({ number, kind: 'freight', goods: ['flour'], stops: [{ actions: ['sell'], site, label }] }), r72 = sells(72, 'ALDI Süd', 'Hilden');
+  assert.equal((await pick([aldi, shop, far], plan, [r72])).name, 'Tabak, Hilden'); assert.equal((await pick([aldi, far], plan, [r72])).name, 'Netto, Haan', 'the planned one is not offered: another free one');
+  await assert.rejects(pick([aldi], plan, [r72]), /no buyer of flour/); assert.equal((await pick([aldi, shop], { ...plan, label: 'Hilden', site: 'ALDI Süd' }, [r72])).name, 'ALDI Süd, Hilden', 'the plan may add a truck to the same buyer'); assert.equal((await pick([aldi], plan, [r72], 72)).name, 'ALDI Süd, Hilden', 'its own route does not count');
+});

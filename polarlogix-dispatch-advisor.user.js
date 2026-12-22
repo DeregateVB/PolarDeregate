@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.76.0
+// @version      0.77.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.76.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.77.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.76.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.77.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,7 +1719,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.76.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  // v0.77.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
   const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 200, read: 170, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
@@ -5345,9 +5345,11 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
     }
   }
   // the buyer the plan means: same name and price; else the best other one that is worth nearly as much
-  async function pickBuyer(s, from) {
+  // which of the offered buyers a planned sale goes to: the planned one by name; else one like it that no other own route sells this good to. A buyer takes a fixed amount an hour, a second route to it sells nothing more (Dec 22: Routes 154 and 155 went to the shop Route 72 already filled)
+  const buyerNames = (routes, good, but) => new Set(routes.filter(r => r.number !== but && r.kind !== 'passenger').flatMap(r => r.stops.filter(x => x.actions.includes('sell') && (r.goods || []).includes(good)).map(x => (x.site ? x.site + ', ' : '') + x.label)));
+  async function pickBuyer(s, from, but) {
     const list = await openOptions(), worth = (x, g) => (x.prices[goodName(g)] || 0) - (x.km || 0) * 0.12, goods = Object.keys(s.prices || {}), g = need(goods[0], 'no price is known for this stop'), plan = s.prices[g] - kmBetween(from, s.pos) * 1.3 * 0.12;
-    const can = list.filter(x => x.prices[goodName(g)] > 0), exact = can.filter(x => placeGrade(x.name, s) !== 'no' && Math.abs(x.prices[goodName(g)] / s.prices[g] - 1) < 0.06).sort((a, b) => a.km - b.km), other = can.slice().sort((a, b) => worth(b, g) - worth(a, g))[0];
+    const full = buyerNames(world.routes.data.routes, g, but), named = x => x.name === s.label || (!!s.site && x.name === s.site + ', ' + s.label), can = list.filter(x => x.prices[goodName(g)] > 0 && (named(x) || !full.has(x.name))), exact = can.filter(x => placeGrade(x.name, s) !== 'no' && Math.abs(x.prices[goodName(g)] / s.prices[g] - 1) < 0.06).sort((a, b) => named(b) - named(a) || a.km - b.km), other = can.slice().sort((a, b) => worth(b, g) - worth(a, g))[0];
     const hit = need(exact[0] || (other && worth(other, g) >= plan * 0.9 ? other : null), 'no buyer of ' + g + ' near the planned value (best ' + (other ? other.name + ' ' + other.prices[goodName(g)] : 'none') + ')');
     await pickStop(t => sameBuyer(PARSE.option(t), hit), hit.name, hit); return hit;
   }
@@ -5369,7 +5371,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
       if (o.changed) {
         let keep = 0; while (route && keep < o.stops.length && keep < o.was.length && like(o.was[keep], o.stops[keep])) keep++;
         if (route) await cutStops(keep);
-        for (let i = keep; i < o.stops.length; i++) { const s = o.stops[i]; if (s.at) await pickStop(t => t === names[i], names[i]); else chosen.push(await pickBuyer(s, (o.stops[i - 1] || s).pos)); await dressStop(stopRows().length - 1, s); }
+        for (let i = keep; i < o.stops.length; i++) { const s = o.stops[i]; if (s.at) await pickStop(t => t === names[i], names[i]); else chosen.push(await pickBuyer(s, (o.stops[i - 1] || s).pos, o.id)); await dressStop(stopRows().length - 1, s); }
       }
       for (const n of o.remove) { const t = (await editorTrucks()).find(x => x.num === n); if (t && t.checked) { const box = () => [...form().querySelectorAll('input[type=checkbox]')].find(i => i.value === t.id); box().click(); await nap(400); need(!box() || !box().checked, '#' + n + ' could not be taken off'); } }
       await tick(vs.map(v => v.id));

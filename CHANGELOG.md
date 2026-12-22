@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.77.0
+A new route sells to the buyer the plan named, or to a like one no other own route already fills. Routes 154 and 155 had gone to the shop Route 72 already sells to: it takes 30 an hour in all, so they brought nothing.
+
 ## 0.76.0
 The request limits are the measured ones: the game takes about 230 a minute, not 300-340. Every page change of the script waits until the last minute has room, and reading on through the offers pauses earlier still and for 20 s after a refusal. Sending jobs never waits.
 
