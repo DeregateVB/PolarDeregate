@@ -40,16 +40,11 @@ test('planner queue: no duplicates; a finished job leaves, a failed one stays fo
 });
 test('skills: only trees of a changed plan are reopened', () => {
   const kept = { 'Depot 1': 3, 'Mill 1': 4, 'Sawmill 1': 4, HQ: 2 };
-  const now = PLAN.planPrints({ depot: ['a'], mill: ['b'], hq: ['c'] });
-  assert.deepStrictEqual(PLAN.keptAfter(kept, null, now), { 'Depot 1': 3, 'Sawmill 1': 4, HQ: 2 });
-  assert.deepStrictEqual(PLAN.keptAfter(kept, now, now), kept);
-  assert.deepStrictEqual(PLAN.keptAfter(kept, { ...now, depot: 'x' }, now), { 'Mill 1': 4, 'Sawmill 1': 4, HQ: 2 });
-});
-test('skills: a producer whose output is not taken keeps its points', () => {
-  const full = [{ building: 'farm 1', cause: 'next building cannot take more' }, { building: 'forestry 3', cause: 'no working route' }];
-  assert.ok(PLAN.skillHold('farm', 'Farm 1', full));
-  assert.ok(!PLAN.skillHold('forestry', 'Forestry 3', full));
-  assert.ok(!PLAN.skillHold('mill', 'Mill 1', full));
+  const now = PLAN.planPrints({ depot: ['a'], hq: ['c'] });
+  // production buildings have no plan: they are judged from the game's own tree every time, so nothing is kept for them
+  assert.deepStrictEqual(PLAN.keptAfter(kept, null, now), { 'Depot 1': 3, HQ: 2 });
+  assert.deepStrictEqual(PLAN.keptAfter(kept, now, now), { 'Depot 1': 3, HQ: 2 });
+  assert.deepStrictEqual(PLAN.keptAfter(kept, { ...now, depot: 'x' }, now), { HQ: 2 });
 });
 test('dueToKeep: a stopped copy keeps the due time of the pass it finished, never over a later one', () => {
   const now = 1000, mine = { bus: 5, goods: 4000, capital: 7 };

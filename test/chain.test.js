@@ -25,7 +25,7 @@ test('learning: promised gains are scaled by what earlier works delivered', () =
   assert.strictEqual(PLAN.calibration([{ kind: 'upgrade', predictedPerDay: 4000, beforePerDay: 1000, nowPerDay: 3000 }]), 0.5);
 });
 test('building limits are read and respected', () => {
-  assert.deepStrictEqual(PARSE.caps('Mill\nGrain → Flour\n5/5\nDairy\nMilk → Dairy products\n2/4'), { mill: [5, 5], dairy: [2, 4] });
+  assert.deepStrictEqual(PLAN.typeCaps({ buildings: [{ type: 'mill' }, { type: 'mill' }, { type: 'glassworks' }], types: [{ type: 'mill', max: 2 }, { type: 'glassworks', max: 4 }] }), { mill: [2, 2], glassworks: [1, 4] });
 });
 test('open loans no longer hold own cash back from a feasible upgrade (v0.57.0, growth first)', () => {
   const p = debt => PLAN.capitalPlan({ cash: 500000, depots: [], buildings: [{ key: 'cement_works 1', type: 'cement_works', next: { level: 2, costEur: 100000 } }], gains: { 'cement_works 1': 2000 }, spent: 0, rate: 0.015, debt, dayLimit: 500000 }).actions.length;

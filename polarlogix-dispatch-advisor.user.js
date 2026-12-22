@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.57.1
+// @version      0.58.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.57.1'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.58.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -628,10 +628,12 @@
     return Object.assign({ profit: v(m[1]), revenue: v(m[2]), costs: v(m[3]) }, sat ? { satisfaction: +sat[1] } : {});
   };
   // Buildings tab: "Bus depot 1 · level 2 · 1/7" (buses parked) and "2 of 25 bus stops"
-  PARSE.busBuildings = function (text) {
+  PARSE.busBuildings = function (text, types) {
+    // v0.58.0: production buildings are told from bus stops by the type names the game sends, or by their number ("Mill 4")
+    const factory = l => { const n = l.split(' · ')[0]; return / \d+$/.test(n) && (!types || !types.length || types.some(t => n.toLowerCase().startsWith(String(t).replace(/_/g, ' ')))); };
     const stops = String(text || '').match(/(\d+) of \d+ bus stops/), depots = [...String(text || '').matchAll(/Bus depot \d+ · level \d+ · (\d+)\/\d+/g)];
     const names = lines(text).map(l => l.match(/^(.+?) · home [\d,]+ · destination [\d,]+$/)).filter(Boolean).map(m => m[1]);
-    const building = lines(text).filter(l => /^.+ · being built, ready /.test(l) && !/^(Bus depot|Depot) /.test(l) && !/^(Concrete plant|Mill|Sawmill|Quarry|Farm|Forestry|Cement|Dairy|Warehouse)/.test(l)).length;
+    const building = lines(text).filter(l => /^.+ · being built, ready /.test(l) && !/^(Bus depot|Depot) /.test(l) && !factory(l)).length;
     return stops && depots.length ? { stops: +stops[1], names, building, depots: depots.length, buses: depots.reduce((n, d) => n + +d[1], 0) } : null;
   };
   const upkeepPerDay = b => b.depots * BUS.upkeep.depot + b.stops * BUS.upkeep.stop + b.buses * BUS.upkeep.bus;
@@ -837,8 +839,6 @@
     return Math.min(o.maxMs, Math.max(0, o.quietMs - (now - Math.max.apply(null, recent))));
   };
   // what the route editor says around its lap line when the lap cannot be read (v0.34.23)
-  // v0.53.0: how many of each building there are and may be: "Mill\nGrain → Flour\n5/5"
-  PARSE.caps = text => Object.fromEntries([...String(text || '').matchAll(/^(Quarry|Farm|Forestry|Mill|Sawmill|Concrete plant|Dairy|Cement works)\n[^\n]*\n(\d+)\/(\d+)$/gm)].map(m => [m[1].toLowerCase().replace(' ', '_'), [+m[2], +m[3]]]));
   PARSE.lapDiag = function (text) {
     const t = String(text || '').replace(/\s+/g, ' ').trim(), i = t.indexOf('End:');
     return ' [form ' + (i >= 0 ? JSON.stringify(t.slice(Math.max(0, i - 60), i + 200)) : 'has no End line, last ' + JSON.stringify(t.slice(-200))) + ']';
@@ -973,7 +973,11 @@
   };
   // a good the table does not know is carried like its unit says (t: tipper rig, pallets: box rig) once a recipe has shown the unit
   const UNIT_RIG = { t: 'tipper', pallets: 'box' };
-  const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || (GOODS[good] && UNIT_RIG[GOODS[good]]) || null;
+  // v0.58.0: the game names the cargo of every good; one we have no rig for (liquid, refrigerated) is not carried, whatever its unit
+  const CARGO_RIG = { bulk: 'tipper', general: 'box', heavy: 'heavy' }, CARGO_OF = {};
+  const goodName = id => String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' ');
+  const learnCargo = goods => { for (const [g, c] of Object.entries(goods || {})) if (c) CARGO_OF[goodName(g)] = c; };
+  const rigOf = good => Object.keys(RIGS).find(k => RIGS[k].goods.includes(good)) || (good in CARGO_OF ? CARGO_RIG[CARGO_OF[good]] || null : (GOODS[good] && UNIT_RIG[GOODS[good]]) || null);
   const LOAD = { 'Stoltra Kiesel': 10, 'Norrig Zugpferd': 27, 'Stoltra Cityliner': 15, 'Grubner Schwerzug': 35 };
   const ROUTING = {
     everyMin: 60, minGain: 200, minShare: 0.05, minPerKm: 0.45, maxVehicles: 6, tries: 3, holdHours: 6, spareMin: 2000,
@@ -1145,17 +1149,12 @@
     return cost && batch && up ? { cost: num(cost[1]), takes: cost[2], batch: num(batch[2]) / num(batch[1]) - 1, upkeep: num(up[2]) - num(up[1]) } : null;
   };
   // ---------------- advisor actions (user, Dec 13): learn free skill points, sell a nearly full stock (pure, unit-tested)
+  // v0.58.0: only the depot, bus depot and HQ trees; production buildings are judged from the game's own tree data (skillLook).
   // Orders follow docs/game-plan.md and docs/skills.md. Skills whose drawback cancels the gain are left out.
   const SKILL_ORDER = {
     depot: ['Crew briefing', 'Pallet jacks', 'Loading lanes', 'Dispatch desk', 'Long bay row', 'Diesel contract', 'Yard lease', 'Night shift', 'Mega yard', 'Tidy yard', 'Eco driving', 'Fleet tuning', 'Tyre service', 'Quick checks', 'Kerb markings', 'Trailer yard', 'Bulk supplies', 'Grease pit', 'Spare parts shelf', 'Workshop crew', 'Coupling drill'],
     bus: ['Depot routine', 'Quick doors', 'All-door boarding', 'Fuel cards', 'Lean overheads', 'Workshop shifts', 'Wide yard', 'Dense network', 'Rush-hour timetable'],
     hq: ['Customer desk', 'Franchise network', 'Treasury', 'Shift planning'],
-    quarry: ['Crusher tuning', 'Drill pattern', 'Jaw crusher', 'Round-the-clock blasting', 'Loading ramp', 'Sand screening', 'Site office', 'Stockyard', 'Spoil heap', 'Weighbridge', 'Bunker bays', 'Shift rota', 'Haul roads', 'Loader fleet', 'Second loader'],
-    // v0.54.0: the paths recorded in docs/skills.md (cycle time first, then output); a name the tree does not have is passed over
-    farm: ['Crop rotation', 'Early sowing', 'Loading yard', 'Drainage plan', 'Double harvest', 'Farm office', 'Harvester fleet', 'Extra acreage'],
-    mill: ['Milling rhythm', 'Stone dressing', 'Roller speed', 'Round-the-clock milling'],
-    concrete_plant: ['Batch timing', 'Mixer speed', 'Twin-shaft mixer', 'Continuous batching', 'Loading bay', 'Silo extension', 'Gravel bins', 'Plant yard'],
-    forestry: ['Felling plan', 'Harvester fleet', 'Extra acreage'],
   };
   // only a truck depot has its branch fixed by the plan (Heavy haul); elsewhere picking one is left to the user
   const PICKS_BRANCH = { depot: true };
@@ -1170,15 +1169,11 @@
     return null;
   }
   // v0.54.0: a fingerprint per kind, so that only the trees whose plan changed are opened again
-  const planPrints = order => Object.fromEntries(Object.entries(order).map(([k, v]) => [k, (['depot', 'bus', 'hq', 'quarry'].includes(k) ? '' : 'v2|') + v.join('|')]));
-  const kindOfName = name => /^Bus depot/i.test(name) ? 'bus' : /^Depot/i.test(name) ? 'depot' : name === 'HQ' ? 'hq' : String(name).toLowerCase().replace(/ \d+$/, '').replace(/ /g, '_');
+  const planPrints = order => Object.fromEntries(Object.entries(order).map(([k, v]) => [k, v.join('|')]));
+  const kindOfName = name => /^Bus depot/i.test(name) ? 'bus' : /^Depot/i.test(name) ? 'depot' : name === 'HQ' ? 'hq' : 'production';
   function keptAfter(kept, before, now) {
-    // no record yet: the depot, bus and HQ plans are as they were; the building plans are new
-    const same = k => before ? before[k] === now[k] : ['depot', 'bus', 'hq'].includes(k) || !now[k];
-    return Object.fromEntries(Object.entries(kept).filter(([name]) => same(kindOfName(name))));
+    return Object.fromEntries(Object.entries(kept).filter(([name]) => { const k = kindOfName(name); return k in now && (!before || before[k] === now[k]); }));
   }
-  // a producer whose output nobody takes gains nothing from speed: the points wait (learning cannot be undone)
-  const skillHold = (kind, name, full) => /^(quarry|farm|forestry)$/.test(kind) && (full || []).some(f => f.building === String(name).toLowerCase() && f.cause === 'next building cannot take more');
   PARSE.points = function (text) { const m = String(text || '').match(/(\d+) (?:skill )?points? to spend/); return m ? +m[1] : null; };
   // market (user, Dec 13): the route lives off new production, so all above a small cushion is listed at the top price.
   // Listed units are locked until sold; buyers may take any part; a lot under minLot would waste one of the 5 places.
@@ -1274,9 +1269,8 @@
     return { samples: s.length, pallets: share(1), t: share(2), waiting: { pallets: left(1, 3), t: left(2, 4) } };
   }
   // list prices read Dec 12 2026 (docs/economy.md); land is what a quarry spot cost
-  const PRICE = { boxTruck: 7500, boxUpkeep: 25, tipper: 12000, tipperUpkeep: 40, quarry: 20000, quarryLand: 3500, quarryUpkeep: 80, quarryMax: 3, busStop: 15000, bus: 15000, depot: 30000 };
+  const PRICE = { boxTruck: 7500, boxUpkeep: 25, tipper: 12000, tipperUpkeep: 40, busStop: 15000, bus: 15000, depot: 30000 };
   // a quarry as it comes, without level or skills: skill points belong to the building that earned them
-  const NEW_QUARRY = { perHour: 30, costPerHour: 45 };
   const ADVISE = { minSamples: 45, idleNo: 0.3, idleYes: 0.1, marginalTruck: 0.5, clearly: 1.5 };
   // Would more tippers earn? From the bulk offers seen: typical profit of one tipper load x loads a day, and how
   // many tippers the offers coming in could keep busy. costPerKm = running 0.65 + maintenance 0.18 + wear 0.16;
@@ -1332,15 +1326,6 @@
       add('Tipper', mostlyIdle || !pays ? 'no' : 'yes', mostlyIdle ? 'a tipper already waits more than half the time' : !pays ? 'the bulk offers would not keep another one busy enough' : why, PRICE.tipper, gain, 'estimate');
     }
 
-    const q = f.production.find(p => /^Quarry/.test(p.name) && p.price && p.info.makes);
-    const quarries = f.production.filter(p => /^Quarry/.test(p.name)).length;
-    if (q && quarries < PRICE.quarryMax) {
-      const spare = f.idle.samples >= ADVISE.minSamples && f.idle.t > ADVISE.idleNo;
-      const cost = PRICE.quarry + PRICE.quarryLand + (spare ? 0 : PRICE.tipper);
-      // half the hours of the ceiling would still be a safe figure, so this is labelled an estimate
-      const gain = NEW_QUARRY.perHour * 24 * q.price - NEW_QUARRY.costPerHour * 24 - PRICE.quarryUpkeep - (spare ? 0 : PRICE.tipperUpkeep) - NEW_QUARRY.perHour * 24 / 10 * 1.5;
-      add('Another quarry' + (spare ? ' (use an idle tipper)' : ' + tipper'), 'yes', 'if it runs and sells all day, counted without skills (' + NEW_QUARRY.perHour + ' t/h; ' + q.name + ' now makes ' + q.info.makes.perHour.toFixed(1) + '). Needs quarry land, 8 h to build and a second buyer at about ' + q.price.toFixed(2), cost, gain, 'estimate');
-    }
     for (const p of f.production) {
       const u = p.info.upgrade; if (!u || !p.price || !p.info.makes) continue;
       const running = (p.info.recipe && p.info.recipe.cost) || 0;   // EUR an hour, as the building shows it now
@@ -1606,6 +1591,24 @@
     passive: { company: true, buildings: true, skills: true, stops: true, depots: false, routes: false },   // false: the page loads it on a visit or after a change, not on a timer: a fresh read needs the UI
     keepLoads: 20,
   };
+  // v0.58.0: one skill tree of one production building, as the game sends it when its page opens. The same shape for every building type.
+  // Whatever cannot be read safely is marked with a problem instead of being dropped; null = not a skill tree at all
+  PARSE.treeUrl = url => { const m = String(url || '').match(/\/api\/production-buildings\/([^/?]+)\/skills(\?|$)/); return m ? m[1] : null; };
+  PARSE.skillTree = function (j) {
+    if (!j || typeof j !== 'object' || !j.productionBuildingId) return null;
+    const out = { building: j.productionBuildingId, tree: j.tree || null }, whole = n => Number.isInteger(n) && n >= 0, words = l => l === undefined || l === null || (Array.isArray(l) && l.every(x => typeof x === 'string'));
+    const effect = e => e && typeof e.type === 'string' && Number.isFinite(e.perRank) && e.perRank > 0 ? { type: e.type, bp: e.perRank } : null;
+    if (!Array.isArray(j.nodes)) return { ...out, problem: 'the game sent no list of skills' };
+    if (!j.points || !whole(j.points.available)) return { ...out, problem: 'the game did not say how many points are free' };
+    const nodes = j.nodes.map(n => {
+      if (!n || typeof n.id !== 'string') return { id: null, problem: 'a skill without a name' };
+      const ok = whole(n.cost) && n.cost > 0 && whole(n.maxRank) && n.maxRank > 0 && whole(n.rank) && n.rank <= n.maxRank && effect(n.effect) && (!n.drawback || effect(n.drawback)) && words(n.links) && words(n.requires);
+      if (!ok) return { id: n.id, rank: whole(n.rank) ? n.rank : 0, problem: 'its data is incomplete' };
+      return { id: n.id, x: n.x, y: n.y, cost: n.cost, rank: n.rank, max: n.maxRank, effect: effect(n.effect), drawback: effect(n.drawback), links: n.links || [], requires: n.requires || [], entry: !!n.entry, branch: n.branch || null, reason: n.reason || null };
+    });
+    const mods = Object.fromEntries((Array.isArray(j.modifiers) ? j.modifiers : []).filter(m => m && Number.isFinite(m.uncapped) && Number.isFinite(m.cap)).map(m => [m.effect, { value: m.uncapped, cap: m.cap }]));
+    return { ...out, graph: !!j.graph, free: j.points.available, nodes, mods, forks: (Array.isArray(j.specializations) ? j.specializations : []).map(f => ({ id: f.id, branches: (f.branches || []).map(b => b.id), taken: f.taken || null })) };
+  };
   PARSE.worldKind = url => { const u = String(url || ''); return Object.keys(WORLD.kinds).find(k => WORLD.kinds[k].test(u)) || null; };
   // compact, normalised copies of the game's answers (EUR instead of cents, ms instead of ISO times); null when the answer does not look as expected
   PARSE.world = function (kind, j) {
@@ -1618,7 +1621,10 @@
     const terms = t => {
       if (!t || !(t.batchBp > 0) || !t.cycleTime || !(t.cycleTime.value > 0)) return null;
       const side = (list, sign) => (list || []).map(x => ({ good: id(x.good), units: x.base * t.batchBp / 1e4 * (1 + sign * ((x.modifier && x.modifier.value) || 0) / 1e4) }));
-      return { batch: t.batchBp / 1e4, sec: t.cycleTime.value, inputs: side(t.inputs, -1), outputs: side(t.outputs, 1), learned: ((t.cycleTime.modifier || {}).skills || []).map(x => x.node) };
+      const mod = x => (x && x.modifier && x.modifier.value) || 0, first = l => (l || [])[0];
+      // mods: what skills change now, as far as the building itself shows it - a stored skill tree must agree with it
+      return { batch: t.batchBp / 1e4, sec: t.cycleTime.value, inputs: side(t.inputs, -1), outputs: side(t.outputs, 1), cost: t.cost && Number.isFinite(t.cost.value) ? eur(t.cost.value) : null,
+        mods: { cycle_time: mod(t.cycleTime), operating_cost: mod(t.cost), yield: mod(first(t.outputs)), input_saving: mod(first(t.inputs)) } };
     };
     const nextOf = n => n ? { ...next(n), batch: n.batchBp > 0 ? n.batchBp / 1e4 : null, upkeepEur: Number.isFinite(n.upkeepCentsPerDay) ? eur(n.upkeepCentsPerDay) : null } : null;
     switch (kind) {
@@ -1638,7 +1644,9 @@
       }
       case 'buildings': {
         if (!Array.isArray(j.buildings)) return null;
-        return { buildings: j.buildings.map(b => ({ number: b.number, pos: b.position || null, placedAt: ms(b.placedAt), type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
+        const land = Object.fromEntries((j.types || []).map(t => [id(t.type), t.landuse || null])), cargo = {};
+        for (const t of j.types || []) for (const r of t.recipes || []) for (const x of (r.inputs || []).concat(r.outputs || [])) if (x.good && x.good.cargo) cargo[id(x.good)] = id(x.good.cargo);
+        return { cargo, buildings: j.buildings.map(b => ({ id: b.id || null, land: land[id(b.type)] || null, movableUntil: ms(b.relocatableUntil), number: b.number, pos: b.position || null, placedAt: ms(b.placedAt), type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
             construction: due(b.construction), next: nextOf(b.nextLevel), terms: terms(b.cycleTerms), stockCap: b.stockCapacity, skillPoints: b.skillPoints || 0, upkeepEur: eur(b.upkeepCentsPerDay),
             stock: (b.stock || []).map(s => ({ good: id(s.good), side: s.side, amount: s.amount, reserved: s.reserved, capacity: s.capacity })),
             recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
@@ -1796,7 +1804,6 @@
   // ---------------- v0.38.2, pure: open only what needs it (live Dec 19: a fifth of all requests were refused)
   const REUSE = { pageMs: 3 * 36e5, routeMs: 3 * 36e5, retryMs: 36e5 };
   const buildingKey = name => String(name).toLowerCase().replace(/ (?=\D)/g, '_');   // "Cement works 1" -> "cement_works 1"
-  const goodName = id => String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' ');
   // what changes a building's page or its route: level, recipe, free points, whether it stands still and why
   const buildingSig = b => b ? [b.level, b.recipe && b.recipe.id, b.skillPoints, b.state, b.stall && ((b.stall.good && b.stall.good.id) || b.stall.good)].join('|') : null;
   const pageSig = b => b ? [b.level, b.recipe && b.recipe.id, b.skillPoints, b.state === 'building'].join('|') : null;
@@ -1853,19 +1860,16 @@
   const memoValid = (seen, cur, now) => memoWhy(seen, cur, now) === null;
   // one line for the journal: how many decisions were reused, written, and why the others were looked at again
   const memoLine = st => 'Routes: memo - ' + st.reused + ' reused, ' + st.saved + ' written, looked at again: ' + (Object.entries(st.why).map(([k, n]) => n + ' ' + k).join(', ') || 'none');
-  // which skill pages to open: owned = [{name, kind}], buildings = snapshot (or null = unknown), points = snapshot skills (or null),
+  // which skill pages to open: owned = [{name, kind}], points = snapshot skills (or null),
   // kept = name -> points left there the last time because nothing in the plan could take them
-  function skillTargets(owned, buildings, points, kept) {
+  // wanted = keys of the production buildings whose tree is unread or has something worth learning
+  function skillTargets(owned, wanted, points, kept) {
     const k = kept || {}, isDepot = o => o.kind === 'depot' || o.kind === 'bus';
     const keptDepots = owned.filter(isDepot).reduce((n, o) => n + (k[o.name] || 0), 0);
-    const list = owned.filter(o => {
-      if (isDepot(o)) return !points || points.depots > keptDepots;
-      const b = buildings && buildings.find(x => x.key === buildingKey(o.name));
-      return !b || (b.skillPoints > 0 && b.skillPoints !== k[o.name]);
-    });
+    const list = owned.filter(o => isDepot(o) ? !points || points.depots > keptDepots : wanted.has(buildingKey(o.name)));
     return { list, hq: !points || (points.hq > 0 && points.hq !== k.HQ) };
   }
-  const rigOfId = id => Object.values(RIGS).some(r => r.goods.includes(String(id).charAt(0).toUpperCase() + String(id).slice(1).replace(/_/g, ' ')));
+  const rigOfId = id => !!rigOf(goodName(id));
   // v0.38.0, pure: which buildings should make something else. Only for a good that stalls a building AND is made too little
   // (supply < demand per hour; enough made = a transport problem, not a recipe one). A switch must not create a shortage of
   // what the building made before, its new inputs must be spare, and a truck type must be able to haul the good.
@@ -2066,38 +2070,138 @@
   // v0.51.0, pure: what one upgrade (+20 % batch) would add per day, only as far as the goods can really go on: a factory needs unused input, a producer a taker with room or a route that sells
   const UPGRADE = { afterCosts: 0.85, buyerDays: 3, asksPerPass: 2 };
   const sellKey = x => x.pos ? x.pos.map(n => (+n).toFixed(4)).join(',') : String(x.label);
-  // v0.57.1: skills that shorten the cycle, in the order they are learned, and their points. Free points come before a paid level: up to +39 % output for nothing
-  const SPEED = { points: [1, 1, 2, 3], quarry: ['crusher_tuning', 'drill_pattern', 'jaw_crusher', 'round_the_clock_blasting'], farm: ['crop_rotation', 'early_sowing', 'drainage_plan', 'double_harvest'],
-    mill: ['milling_rhythm', 'stone_dressing', 'roller_speed', 'round_the_clock_milling'], concrete_plant: ['batch_timing', 'mixer_speed', 'twin_shaft_mixer', 'continuous_batching'] };
   const placeName = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
-  // kept = the points the skill pass left because its plan had no use for them: those do not hold an upgrade back
-  function freeSpeed(b, kept = {}) {
-    const i = (SPEED[b.type] || []).findIndex(n => !((b.terms || {}).learned || []).includes(n));
-    return i >= 0 && b.skillPoints >= SPEED.points[i] && kept[placeName(b.key)] !== b.skillPoints;
+  // ---------------- v0.58.0, pure: skills of any production building, from its tree data alone (no list per building type)
+  // What an effect type changes in the building record: factor = 1 + sign * points / 10,000, a drawback counts against it. Checked on Dec 22 against all 30 buildings.
+  // No "on": the game says what it does, but its worth in EUR cannot be told from the building's figures. A type missing here is unknown: reported, never bought.
+  const EFFECTS = { cycle_time: { on: 'sec', sign: -1 }, yield: { on: 'outputs', sign: 1 }, input_saving: { on: 'inputs', sign: -1 }, operating_cost: { on: 'cost', sign: -1 }, upkeep: { on: 'upkeep', sign: -1 }, handling_time: {}, stock_capacity: {}, recipe_unlock: {} };
+  const modOf = (mods, type) => { const m = (mods || {})[type]; return m ? Math.min(m.cap, m.value) : 0; };
+  // the building as it would be with these skills learned
+  function withSkills(b, steps) {
+    const tree = b.tree, mods = { ...tree.mods }, spent = steps.reduce((n, x) => n + x.cost, 0), t = b.terms;
+    for (const n of steps) for (const [e, dir] of [[n.effect, 1], [n.drawback, -1]]) if (e && mods[e.type]) mods[e.type] = { ...mods[e.type], value: mods[e.type].value + dir * e.bp };
+    const f = type => { const s = EFFECTS[type].sign; return (1 + s * modOf(mods, type) / 1e4) / (1 + s * modOf(tree.mods, type) / 1e4); }, side = (list, k) => list.map(x => ({ ...x, units: x.units * k }));
+    const ids = new Set(steps.map(n => n.id)), took = new Set(steps.map(n => n.branch).filter(Boolean));
+    return { ...b, skillPoints: b.skillPoints - spent, terms: t && { ...t, sec: t.sec * f('cycle_time'), inputs: side(t.inputs, f('input_saving')), outputs: side(t.outputs, f('yield')), cost: t.cost === null || t.cost === undefined ? t.cost : t.cost * f('operating_cost') },
+      tree: { ...tree, mods, assumed: true, nodes: tree.nodes.map(n => ids.has(n.id) ? { ...n, rank: n.rank + 1 } : n), forks: tree.forks.map(k => k.taken ? k : { ...k, taken: k.branches.find(x => took.has(x)) || null }) } };
+  }
+  // every skill still open: the cheapest way to it (steps in learning order), or why it is put off. tilt: which of two equally cheap ways is the better one
+  const LOCKS = [null, 'insufficient_points', 'prerequisite_missing', 'max_rank', 'specialization_taken'];
+  function skillPaths(tree, tilt = () => 0) {
+    const by = new Map(tree.nodes.filter(n => n.id).map(n => [n.id, n])), deferred = [], open = new Set(), choice = new Set(), learned = new Set(tree.nodes.filter(n => n.rank > 0).map(n => n.id));
+    for (const n of tree.nodes) {
+      if (!n.problem && n.rank >= n.max) continue;
+      const no = why => deferred.push({ node: n.id, why });
+      if (n.problem) { no(n.problem); continue; }
+      const fork = n.branch && tree.forks.find(f => f.branches.includes(n.branch)), types = [n.effect, n.drawback].filter(Boolean).map(e => e.type), odd = types.find(t => !EFFECTS[t]), blind = types.find(t => EFFECTS[t] && EFFECTS[t].on && !tree.mods[t]);
+      if (n.branch && !fork) { no('its branch ' + n.branch + ' is unknown'); continue; }
+      if (fork && fork.taken && fork.taken !== n.branch) continue;   // closed for good
+      if (odd) { no('unknown effect ' + odd); continue; }
+      if (blind) { no('the game does not show its limit for ' + blind); continue; }
+      if (!LOCKS.includes(n.reason)) { no('locked for an unknown reason: ' + n.reason); continue; }
+      if (n.requires.some(r => !by.has(r))) { no('it needs a skill the game does not list'); continue; }
+      if (fork && !fork.taken) choice.add(n.id);
+      open.add(n.id);
+    }
+    const near = id => by.get(id).links.concat(tree.nodes.filter(n => (n.links || []).includes(id)).map(n => n.id));
+    // the cheapest chain from what is learned (or an entry) to a skill; a tree without a graph has only its requirements
+    const chain = (id, have) => {
+      if (!tree.graph) return [id];
+      const dist = new Map(), prev = new Map(), todo = new Set(open), w = x => by.get(x).cost - tilt(by.get(x)) / 1000;
+      for (const x of open) if (by.get(x).entry || near(x).some(y => have.has(y))) dist.set(x, w(x));
+      for (;;) {
+        const x = [...todo].filter(y => dist.has(y)).sort((p, q) => dist.get(p) - dist.get(q))[0];
+        if (x === undefined) return null;
+        if (x === id) break;
+        todo.delete(x);
+        for (const y of near(x)) if (todo.has(y) && !(dist.get(y) <= dist.get(x) + w(y))) { dist.set(y, dist.get(x) + w(y)); prev.set(y, x); }
+      }
+      const out = [id]; while (prev.has(out[0])) out.unshift(prev.get(out[0]));
+      return out;
+    };
+    const reach = (id, have, busy) => {
+      if (have.has(id)) return [];
+      const way = busy.has(id) || !open.has(id) ? null : chain(id, have), got = new Set(have), out = [];
+      if (!way) return null;
+      for (const c of way) {
+        for (const r of by.get(c).requires) { const x = reach(r, got, new Set([...busy, id, c])); if (!x) return null; for (const y of x) { got.add(y); out.push(y); } }
+        if (!got.has(c)) { got.add(c); out.push(c); }
+      }
+      return out;
+    };
+    const paths = [];
+    for (const id of open) {
+      const ids = learned.has(id) ? [id] : reach(id, learned, new Set());
+      if (!ids) { deferred.push({ node: id, why: 'no known way leads to it' }); continue; }
+      const steps = ids.map(x => by.get(x));
+      // the game itself must agree that the first step can be learned now
+      if (!tree.assumed && steps[0].reason && steps[0].reason !== 'insufficient_points') { deferred.push({ node: id, why: 'the game locks ' + steps[0].id + ', although its way looks open' }); continue; }
+      paths.push({ node: id, steps, cost: steps.reduce((n, x) => n + x.cost, 0), choice: ids.some(x => choice.has(x)) });
+    }
+    return { paths, deferred };
+  }
+  // does the stored tree still belong to the building as it is now?
+  const treeStale = b => !b.tree.assumed && (b.skillPoints < b.tree.free || (b.terms && b.terms.mods && Object.keys(b.terms.mods).some(k => b.tree.mods[k] && ((b.terms.inputs || []).length || k !== 'input_saving') && b.terms.mods[k] !== modOf(b.tree.mods, k))));
+  // what the free points of a building are best used for. judge(after) = the same evaluation an upgrade gets
+  // states: ready (learn steps now) / save (the best one needs more points) / choice (only a branch is left, the user picks) / blocked / unknown / unread / none
+  function skillLook(b, judge) {
+    const t = b.tree, say = (state, why, more) => ({ state, why, deferred: [], ...more });
+    if (!t) return b.skillPoints > 0 ? say('unread', 'its skill tree was not read yet') : say('none', 'no free points');
+    if (t.problem) return say('unknown', t.problem);
+    if (treeStale(b)) return b.skillPoints > 0 ? say('unread', 'its skill tree changed since it was read') : say('none', 'no free points');
+    if (!t.nodes.length) return say('none', 'it has no skills');
+    const solo = new Map(), first = skillPaths(t);
+    if (!(b.skillPoints > 0)) return say('none', first.paths.length ? 'no free points' : 'nothing left to learn', { deferred: first.deferred });
+    for (const p of first.paths) { const n = p.steps[p.steps.length - 1]; solo.set(n.id, Math.max(0, judge(withSkills(b, [n])).gain || 0)); }
+    const top = Math.max(1, ...solo.values()), { paths, deferred } = skillPaths(t, n => (solo.get(n.id) || 0) / top);
+    const all = paths.map(p => ({ ...p, look: judge(withSkills(b, p.steps)) })), rate = p => p.look.gain / p.cost, good = all.filter(p => p.look.state === 'ready').sort((x, y) => rate(y) - rate(x) || x.cost - y.cost);
+    const fork = good.find(p => p.choice), extra = { deferred, ...(fork ? { choice: { node: fork.node, gain: fork.look.gain, points: fork.cost } } : {}) }, best = good.find(p => !p.choice);
+    if (best) {
+      const it = { node: best.node, steps: best.steps, points: best.cost, gain: best.look.gain, raises: best.look.want > 0, evidence: best.look.evidence, ...extra };
+      return best.cost <= b.skillPoints ? say('ready', '', it) : say('save', 'keeps ' + b.skillPoints + ' of ' + best.cost + ' points for ' + placeName(best.node), it);
+    }
+    const blind = all.find(p => !p.choice && p.look.state === 'unknown'), full = all.find(p => !p.choice && p.look.want > 0);
+    if (blind) return say('unknown', blind.look.why, { ...extra, ask: blind.look.ask });
+    if (fork) return say('choice', 'only its branch is left to pick', extra);
+    if (!all.length) return say(deferred.length ? 'unknown' : 'none', deferred.length ? 'none of its open skills can be judged' : 'nothing left to learn', extra);
+    return say('blocked', full ? full.look.why : 'none of its open skills would earn anything now', extra);
+  }
+  // the affordable skills that raise a building's output most: its half of a complementary investment
+  function pushSkills(b) {
+    if (!b.tree || b.tree.problem || !(b.skillPoints > 0) || !b.terms || treeStale(b)) return null;
+    const speed = x => x.terms.outputs.length ? x.terms.outputs[0].units / x.terms.sec : 0;
+    const list = skillPaths(b.tree).paths.filter(p => !p.choice && p.cost <= b.skillPoints).map(p => ({ ...p, after: withSkills(b, p.steps) })).filter(p => speed(p.after) > speed(b) * 1.0001);
+    return list.sort((x, y) => speed(y.after) - speed(x.after) || x.cost - y.cost)[0] || null;
   }
   // v0.57.1, pure: every upgradable building, sorted into ready / complement (needs something else first) / blocked / unknown.
   // Effect and upkeep of the next level, yields and input savings are the game's own; a buyer takes what its page says an hour. What is not known never approves anything.
   // Works under way (and upgrades already planned) count with their new batch on both sides, so inputs, trucks and buyers are never given out twice.
   // evidence: confirmed = read in the game or seen in the stock; probable = calculated from the game's lap times and rates
-  function upgradeLook({ buildings, routes, vehicles, prices, buyers = {}, skip = [], kept = {}, now = Date.now() }) {
+  // v0.58.0: an investment is "the same building afterwards": a level higher, or with skills learned. Both are judged here, by the same figures, for every building type.
+  const upgraded = b => ({ ...b, construction: { toLevel: b.next.level } });
+  function upgradeLook({ buildings, routes, vehicles, prices, buyers = {}, skip = [], now = Date.now() }) {
     const all = buildings || [], base = new Map(all.map(b => [b.key, b])), flows = routeFlows(routes, all, vehicles).filter(f => f.operational);
     const left = new Set(skip.map(nameKey)), stops = new Map((routes || []).map(r => [r.number, r.stops.filter(x => x.actions.includes('sell'))]));
     const price = good => { const k = Object.keys(prices || {}).find(x => x.toLowerCase().replace(/ /g, '_') === String(good).toLowerCase().replace(/ /g, '_')); return k ? prices[k] : 0; };
     // names come as "Cement works 1" or as the key "cement_works 1"
     const skipped = b => left.has(nameKey(b.key));
-    function assess(key, planned) {
-      const byKey = new Map([...base].map(([k, b]) => [k, planned.includes(k) ? { ...b, construction: { toLevel: b.next.level } } : b])), b = byKey.get(key);
-      const out = x => (((x.recipe || {}).outputs || [])[0] || {}).good, inputs = x => ((x.recipe || {}).inputs || []).map(i => i.good);
+    // z = the building afterwards; others = changes assumed elsewhere
+    function assess(z, others = []) {
+      const key = z.key, byKey = new Map(base);
+      for (const o of others) byKey.set(o.key, o);
+      const b = byKey.get(key), outs = x => ((x.recipe || {}).outputs || []).map(o => o.good), out = x => outs(x)[0], inputs = x => ((x.recipe || {}).inputs || []).map(i => i.good);
       const boost = x => x.construction && x.level !== 0 && x.terms && x.next && x.next.batch ? x.next.batch / x.terms.batch : 1;
+      // the game shows upkeep before skills
+      const upkeep = x => (x.construction && x.level !== 0 && x.next && Number.isFinite(x.next.upkeepEur) ? x.next.upkeepEur : x.upkeepEur) * (1 - modOf((x.tree || {}).mods, 'upkeep') / 1e4);
       const rate = (x, side, good) => x.terms.sec ? x.terms[side].filter(i => i.good === good).reduce((n, i) => n + i.units, 0) * 3600 / x.terms.sec * boost(x) : 0;
       const made = (x, good) => x.terms && x.level !== 0 ? rate(x, 'outputs', good) : 0;                          // a building not finished yet supplies nothing
       const takes = (x, good) => x.terms ? rate(x, 'inputs', good) : perHour(x, 'inputs', good);                   // but it will want its inputs
       const sum = (keys, f) => [...new Set(keys)].reduce((n, k) => n + (byKey.has(k) ? f(byKey.get(k)) : 0), 0);
-      const carrying = x => flows.filter(f => f.sources.includes(x.key) && f.goods.includes(out(x)));
+      const carrying = (x, good = out(x)) => flows.filter(f => f.sources.includes(x.key) && f.goods.includes(good));
       const trucks = list => { const rigs = new Map(); for (const f of list) for (const n of f.suitable) rigs.set(n, Math.max(rigs.get(n) || 0, f.capPerRig || 0)); return list.every(f => f.capPerRig > 0) ? [...rigs.values()].reduce((n, c) => n + c, 0) : null; };
       // spare truck capacity for what leaves a building; everything that rides on the same leg counts
-      const haulSpare = x => {
-        const list = carrying(x), cap = trucks(list);
+      const haulSpare = (x, goods) => {
+        const list = [...new Set(goods.flatMap(g => carrying(x, g)))], cap = trucks(list);
         if (cap === null) return null;
         const load = new Set(list.flatMap(f => (f.takers.includes(x.key) ? [x.key] : f.sources.filter(k => !f.takers.includes(k))).flatMap(k => f.goods.map(g => k + '|' + g))));
         return cap - [...load].reduce((n, e) => { const [k, g] = e.split('|'); return n + made(byKey.get(k), g); }, 0);
@@ -2111,10 +2215,10 @@
       };
       const ask = new Set();
       // extra units an hour of a building's product that can leave and be used, and what one of them is worth in the end
-      const exit = (x, seen = []) => {
-        const list = carrying(x), good = out(x);
+      const exitOf = (x, good, seen) => {
+        const list = carrying(x, good);
         if (!list.length || seen.includes(x.key)) return { room: 0, why: 'no working route carries its ' + good, more: true };
-        const haul = haulSpare(x), takers = [...new Set(list.flatMap(f => f.takers))].filter(k => k !== x.key && inputs(byKey.get(k)).includes(good)).map(k => byKey.get(k));
+        const haul = haulSpare(x, [good]), takers = [...new Set(list.flatMap(f => f.takers))].filter(k => k !== x.key && inputs(byKey.get(k)).includes(good)).map(k => byKey.get(k));
         let room, why, each = 0, missing = haul === null ? 'the lap time or load of its trucks is unknown' : '', goodSold = good;
         if (takers.length) {
           const feeding = flows.filter(f => f.goods.includes(good) && f.takers.some(k => takers.some(t => t.key === k)));
@@ -2139,63 +2243,128 @@
         if (haul !== null && haul < room) { room = haul; why = 'its trucks cannot carry more'; }
         return { room: Math.max(0, room), why, missing, each, good: goodSold, more: why === 'its trucks cannot carry more' };
       };
+      // a building with several products runs only while all of them can leave: counted in units of the first one
+      const exit = (x, seen = []) => {
+        const goods = outs(x), main = made(x, goods[0]);
+        if (goods.length < 2 || !(main > 0)) return exitOf(x, goods[0], seen);
+        const parts = goods.map(g => ({ e: exitOf(x, g, seen), k: made(x, g) / main })), tight = parts.slice().sort((p, q) => p.e.room / p.k - q.e.room / q.k)[0], haul = haulSpare(x, goods), room = haul === null ? Infinity : haul / parts.reduce((n, p) => n + p.k, 0);
+        return { ...tight.e, room: Math.max(0, Math.min(tight.e.room / tight.k, room)), missing: (parts.find(p => p.e.missing) || { e: {} }).e.missing || '', each: parts.reduce((n, p) => n + p.e.each * p.k, 0), good: goods[0] };
+      };
       const put = (state, why, extra) => ({ state, why, ...extra });
-      if (skipped(b)) return put('blocked', 'it is in a running test, or its last upgrade added nothing');
-      if (b.stall && b.stall.reason === 'missing_inputs') return put('blocked', 'it lacks ' + (b.stall.good || inputs(b).join(' or ')));
-      if (b.stall && b.stall.reason === 'output_full') return put('complement', 'it stands with full output: trucks or a taker first');
-      if (!carrying(b).length) return put('complement', 'no working route carries its ' + out(b));
-      if (!b.terms || !(b.next.batch > b.terms.batch) || !Number.isFinite(b.next.upkeepEur) || !Number.isFinite(b.upkeepEur)) return put('unknown', 'the game does not say what the next level brings');
-      if (freeSpeed(b, kept)) return put('complement', b.skillPoints + ' free skill points first: they add output at no cost');
-      const step = b.next.batch / b.terms.batch - 1, more = step * made(b, out(b)), leaves = exit(b), limits = [{ part: leaves.room / more, why: leaves.why, more: leaves.more, unknown: leaves.missing }];
-      if (inputs(b).length) {
-        const feeds = feedsOf(b), need = inputs(b).map(g => step * takes(b, g)), spareTrucks = feedSpare(b);
-        inputs(b).forEach((g, i) => {
-          const of = feeds.filter(f => f.goods.includes(g)), spare = sum(of.flatMap(f => f.sources), x => made(x, g)) - sum(of.flatMap(f => f.takers), x => takes(x, g));
-          limits.push({ part: need[i] > 0 ? spare / need[i] : 1, why: 'too little spare ' + g });
-        });
-        limits.push(spareTrucks === null ? { part: Infinity, unknown: 'the lap time or load of the trucks feeding it is unknown' } : { part: spareTrucks / need.reduce((n, x) => n + x, 0), why: 'the trucks feeding it cannot bring more', more: true });
-      }
-      const tight = limits.slice().sort((x, y) => x.part - y.part)[0], share = Math.max(0, Math.min(1, tight.part)), miss = limits.find(x => x.unknown);
-      if (share < GROWTH.usable) return put(tight.more ? 'complement' : 'blocked', tight.why + ' (only ' + Math.round(share * 100) + ' % of the extra output could be used)', { share });
-      if (miss) return put('unknown', miss.unknown, { share, ask: [...ask] });
-      const gain = Math.round(more * share * leaves.each * 24 * UPGRADE.afterCosts - (b.next.upkeepEur - b.upkeepEur));
-      if (!(gain > 0)) return put('blocked', 'it would not cover its added upkeep', { share });
-      const stock = side => (b.stock || []).filter(x => x.side === side && x.capacity).map(x => x.amount / x.capacity), ins = stock('input'), outs = stock('output');
-      const evidence = { effect: 'confirmed', inputs: !inputs(b).length || (ins.length && ins.every(x => x >= 0.9)) ? 'confirmed' : 'probable', transport: outs.length && outs.every(x => x <= 0.5) ? 'confirmed' : 'probable', buyer: base.has(key) && leaves.good === out(b) ? 'confirmed' : 'probable' };
-      return put('ready', '', { share, gain, more: +(more * share).toFixed(2), evidence });
+      if (!b.terms || !z.terms || !(made(b, out(b)) > 0) || !Number.isFinite(boost(z)) || !Number.isFinite(upkeep(z)) || !Number.isFinite(upkeep(b)) || !Number.isFinite(b.terms.cost)) return put('unknown', 'the game does not say what this building makes, costs or would gain');
+      const was = made(b, out(b)), full = made(z, out(z)), want = full - was > was * 1e-6 ? full - was : 0, saved = upkeep(b) - upkeep(z), lacks = b.stall && b.stall.reason === 'missing_inputs', per = (x, g) => takes(x, g) / made(x, out(x));
+      const stop = skipped(b) ? put('blocked', 'it is in a running test, or its last upgrade added nothing')
+        : lacks && !inputs(b).some(g => (!b.stall.good || g === b.stall.good) && per(z, g) < per(b, g) * 0.999999) ? put('blocked', 'it lacks ' + (b.stall.good || inputs(b).join(' or ')))
+        : b.stall && b.stall.reason === 'output_full' ? put('complement', 'it stands with full output: trucks or a taker first')
+        : outs(b).some(g => !carrying(b, g).length) ? put('complement', 'no working route carries its ' + outs(b).find(g => !carrying(b, g).length)) : null;
+      // a building that cannot use more output still pays its upkeep: only that saving is certain
+      if (stop) return want || !(saved > 0) ? { ...stop, want } : put('ready', '', { gain: Math.round(saved), want: 0, side: saved, evidence: { effect: 'confirmed' } });
+      const leaves = exit(b), limits = x => {
+        const list = [{ max: was + leaves.room, why: leaves.why, more: leaves.more, unknown: leaves.missing }], top = made(x, out(x)), feeds = feedsOf(b);
+        if (!inputs(b).length) return list;
+        for (const g of inputs(b)) {
+          const of = feeds.filter(f => f.goods.includes(g)), spare = sum(of.flatMap(f => f.sources), y => made(y, g)) - sum(of.flatMap(f => f.takers), y => takes(y, g));
+          list.push({ max: takes(x, g) > 0 ? top * Math.max(0, takes(b, g) + spare) / takes(x, g) : Infinity, why: 'too little spare ' + g });
+        }
+        const room = feedSpare(b), load = y => inputs(b).reduce((n, g) => n + takes(y, g), 0);
+        list.push(room === null ? { max: Infinity, unknown: 'the lap time or load of the trucks feeding it is unknown' } : { max: top * Math.max(0, load(b) + room) / load(x), why: 'the trucks feeding it cannot bring more', more: true });
+        return list;
+      };
+      // what really leaves before and after: the building's own speed, or whatever holds it back
+      const bound = limits(z), runs = Math.min(was, ...limits(b).map(x => x.max)), will = Math.min(full, ...bound.map(x => x.max)), extra = will - runs;
+      const tight = bound.slice().sort((x, y) => x.max - y.max)[0], share = want ? Math.max(0, Math.min(1, extra / want)) : 1, miss = want || Math.abs(extra) > was * 1e-6 ? bound.find(x => x.unknown) : null;
+      if (share < GROWTH.usable) return put(tight.more ? 'complement' : 'blocked', tight.why + ' (only ' + Math.round(share * 100) + ' % of the extra output could be used)', { share, want });
+      if (miss) return put('unknown', miss.unknown, { share, want, ask: [...ask] });
+      const spend = (x, units) => x.terms.cost * boost(x) * 3600 / x.terms.sec * units / made(x, out(x)), side = (spend(b, runs) - spend(z, will)) * 24 + saved;
+      const gain = Math.round((extra ? extra * leaves.each * 24 * (extra > 0 ? UPGRADE.afterCosts : 1) : 0) + side);
+      if (!(gain > 0)) return put('blocked', want ? 'it would not cover its added upkeep and running costs' : 'it would earn nothing', { share, want });
+      const stock = side => (b.stock || []).filter(x => x.side === side && x.capacity).map(x => x.amount / x.capacity), ins = stock('input'), left_ = stock('output');
+      const evidence = { effect: 'confirmed', inputs: !inputs(b).length || (ins.length && ins.every(x => x >= 0.9)) ? 'confirmed' : 'probable', transport: left_.length && left_.every(x => x <= 0.5) ? 'confirmed' : 'probable', buyer: leaves.good === out(b) ? 'confirmed' : 'probable' };
+      return put('ready', '', { share, gain, want, side, more: +extra.toFixed(2), evidence });
     }
     const looks = {}, open = b => b && b.next && !b.construction && out0(b), out0 = b => (((b.recipe || {}).outputs || [])[0] || {}).good;
-    for (const b of all) if (open(b)) looks[b.key] = assess(b.key, []);
-    // a producer and its factory, each useless alone: judged as one investment, each with the other's upgrade in place
-    const pairs = [], seen = new Set();
+    // every building with a skill tree or free points, then every level: free points that add output come first, they cost nothing
+    const skills = {};
+    for (const b of all) if (b.level !== 0 && (b.tree || b.skillPoints > 0)) skills[b.key] = skillLook(b, z => assess(z));
+    for (const b of all) if (open(b)) {
+      const s = skills[b.key] || {}, r = b.next.batch > (b.terms || {}).batch && Number.isFinite(b.next.upkeepEur) ? assess(upgraded(b)) : { state: 'unknown', why: 'the game does not say what the next level brings' };
+      looks[b.key] = r.state !== 'ready' ? r : s.state === 'unread' ? { state: 'complement', why: s.why + ' (' + b.skillPoints + ' free points)', held: true }
+        : s.state === 'ready' && s.raises ? { state: 'complement', why: 'free skill points first: ' + s.steps.map(n => placeName(n.id)).join(', ') + ' add output at no cost', held: true } : r;
+    }
+    // a producer and its factory, each useless alone: judged as one investment (levels or skills), each with the other's change in place
+    const pairs = [], seen = new Set(), ways = new Map(), idle = r => r && r.state !== 'ready';
+    const waysOf = b => {
+      if (!ways.has(b.key)) { const p = pushSkills(b), s = skills[b.key]; ways.set(b.key, [open(b) && idle(looks[b.key]) && !looks[b.key].held && b.next.batch > (b.terms || {}).batch && { up: b.key, after: upgraded(b) }, p && idle(s) && { skill: { key: b.key, node: p.node, steps: p.steps, points: p.cost }, after: p.after }].filter(Boolean)); }
+      return ways.get(b.key);
+    };
     for (const f of flows) for (const a of f.sources) for (const c of f.takers) {
       const src = base.get(a), t = base.get(c), id = a + '+' + c;
-      if (a === c || seen.has(id) || !open(src) || !open(t) || !((t.recipe || {}).inputs || []).some(i => i.good === out0(src)) || looks[a].state === 'ready' || looks[c].state === 'ready') continue;
+      if (a === c || seen.has(id) || !src || !t || !((t.recipe || {}).inputs || []).some(i => ((src.recipe || {}).outputs || []).some(o => o.good === i.good))) continue;
       seen.add(id);
-      const x = assess(a, [c]), y = assess(c, [a]);
-      if (x.state !== 'ready' || y.state !== 'ready') continue;
-      const gain = y.gain - (src.next.upkeepEur - src.upkeepEur);
-      if (gain > 0) pairs.push({ keys: [a, c], gain, share: Math.min(x.share, y.share), evidence: y.evidence });
+      for (const p of waysOf(src)) for (const q of waysOf(t)) {
+        const x = assess(p.after, [q.after]), y = assess(q.after, [p.after]);
+        if (x.state !== 'ready' || y.state !== 'ready') continue;
+        const gain = Math.round(y.gain + x.side);
+        if (gain > 0) pairs.push({ keys: [p.up, q.up].filter(Boolean), skills: [p.skill, q.skill].filter(Boolean), gain, share: Math.min(x.share, y.share), evidence: y.evidence });
+      }
     }
-    return { looks, pairs };
+    return { looks, skills, pairs };
   }
   const upgradeGains = input => Object.fromEntries(Object.entries(upgradeLook(input).looks).filter(([, x]) => x.state === 'ready').map(([k, x]) => [k, x.gain]));
-  // pure: the upgrades worth starting, best return first; each one is assumed started before the next is judged
+  // pure: everything worth doing with buildings, best return first; each step is assumed done before the next is judged, so nothing is given out twice.
+  // Skills cost points, not money: they come before anything paid, best EUR a day per point first. learn = skills to learn now, queue = levels to buy
   function upgradeQueue(input) {
-    let list = input.buildings || [], first = null;
-    const queue = [];
-    for (;;) {
-      const { looks, pairs } = upgradeLook({ ...input, buildings: list }), by = k => list.find(b => b.key === k);
-      const items = Object.entries(looks).filter(([, x]) => x.state === 'ready').map(([k, x]) => ({ keys: [k], gain: x.gain, evidence: x.evidence })).concat(pairs.map(p => ({ keys: p.keys, gain: p.gain, evidence: p.evidence })));
-      for (const i of items) i.cost = i.keys.reduce((n, k) => n + by(k).next.costEur, 0);
-      if (!first) first = new Set(items.map(i => i.keys.join('+')));
-      const best = items.sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
-      if (!best) return { queue, states: looks, ask: [...new Set(Object.values(looks).flatMap(x => x.ask || []))] };
-      queue.push({ ...best, needsEarlier: !first.has(best.keys.join('+')) });
-      list = list.map(b => best.keys.includes(b.key) ? { ...b, construction: { toLevel: b.next.level } } : b);
+    let list = input.buildings || [], first = null, now0 = null, held = new Set();
+    const queue = [], learn = [], id = i => i.keys.concat(i.skills.map(s => s.key + '*')).join('+');
+    for (let n = 0; ; n++) {
+      const seen = upgradeLook({ ...input, buildings: list }), { looks, skills, pairs } = seen, by = k => list.find(b => b.key === k);
+      if (!n) now0 = seen;
+      const items = Object.entries(looks).filter(([, x]) => x.state === 'ready').map(([k, x]) => ({ keys: [k], skills: [], gain: x.gain, evidence: x.evidence }))
+        .concat(Object.entries(skills).filter(([, x]) => x.state === 'ready').map(([k, x]) => ({ keys: [], skills: [{ key: k, node: x.node, steps: x.steps, points: x.points }], gain: x.gain, evidence: x.evidence })), pairs);
+      for (const i of items) { i.cost = i.keys.reduce((m, k) => m + by(k).next.costEur, 0); i.points = i.skills.reduce((m, s) => m + s.points, 0); }
+      const free = items.filter(i => !i.cost).sort((a, b) => b.gain / b.points - a.gain / a.points)[0];
+      let best = free;
+      if (!free) {
+        const paid = items.filter(i => !held.has(id(i)));
+        if (!first) {
+          // a level that only pays once a skill is really learned waits for it: judged again when it is
+          const today = new Set(Object.entries(now0.looks).filter(([, x]) => x.state === 'ready').map(([k]) => k).concat(now0.pairs.map(id)));
+          held = new Set(paid.map(id).filter(x => learn.length && !today.has(x)));
+          first = new Set(paid.map(id));
+        }
+        best = paid.filter(i => !held.has(id(i))).sort((a, b) => b.gain / b.cost - a.gain / a.cost)[0];
+      }
+      if (!best) {
+        const states = { ...looks };
+        for (const k of Object.keys(states)) if (states[k].state === 'ready') states[k] = now0.looks[k].held ? now0.looks[k] : { state: 'complement', why: 'waits until the planned skills are learned' };
+        return { queue, learn, states, skills: now0.skills, ask: [...new Set(Object.values(looks).concat(Object.values(skills)).flatMap(x => x.ask || []))] };
+      }
+      if (best.cost) queue.push({ ...best, needsEarlier: !first.has(id(best)) }); else learn.push(...best.skills.map(s => ({ ...s, gain: best.gain, evidence: best.evidence })));
+      const steps = new Map(best.skills.map(s => [s.key, s.steps]));
+      list = list.map(b => best.keys.includes(b.key) ? upgraded(b) : steps.has(b.key) ? withSkills(b, steps.get(b.key)) : b);
     }
   }
+  // pure: a line for each building whose points are used, kept or cannot be judged - nothing is passed over silently
+  function skillNotes({ learn = [], skills = {} }) {
+    const nodes = l => l.map(placeName).join(', '), out = learn.map(x => placeName(x.key) + ': worth learning ' + nodes(x.steps.map(n => n.id)) + ' (' + x.points + ' points, +EUR ' + x.gain + '/day)');
+    for (const [k, x] of Object.entries(skills)) {
+      if (['save', 'unread', 'unknown', 'blocked', 'choice'].includes(x.state)) out.push(placeName(k) + ': skill points kept, ' + x.why + (x.choice ? ' - your choice: ' + placeName(x.choice.node) + ' +EUR ' + x.choice.gain + '/day' : ''));
+      if ((x.deferred || []).length) out.push(placeName(k) + ': not judged ' + x.deferred.map(d => placeName(d.node || '(unnamed)') + ' (' + d.why + ')').join(', '));
+    }
+    return out;
+  }
+  // skill pages opened back to back were refused by the server (429): a few unread trees a pass, those that hold a level back first
+  const TREES_PER_PASS = 6;
+  const treesToRead = ({ skills, states }) => { const wait = k => (states[k] || {}).held ? 0 : 1; return Object.keys(skills).filter(k => skills[k].state === 'unread').sort((a, b) => wait(a) - wait(b)).slice(0, TREES_PER_PASS); };
+  // the game draws each skill at its own x/y times one scale: found by place, checked by state, so no table of names is needed. drawn = [{ label, x, y }]
+  function skillOnPage(tree, id, drawn) {
+    const n = tree.nodes.find(x => x.id === id), far = l => Math.max(0, ...l.flatMap(p => [Math.abs(p.x), Math.abs(p.y)])), at = tree.nodes.filter(x => Number.isFinite(x.x) && Number.isFinite(x.y));
+    if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y) || drawn.length !== tree.nodes.length || !(far(at) > 0)) return -1;
+    const scale = far(drawn) / far(at), hits = drawn.map((p, i) => Math.abs(p.x - n.x * scale) < 1 && Math.abs(p.y - n.y * scale) < 1 ? i : -1).filter(i => i >= 0);
+    return hits.length === 1 && /, can be learned$/.test(drawn[hits[0]].label) ? hits[0] : -1;
+  }
   // goods that stand unused: what the producers of a good make beyond what all its factories take. A line for each good that would fill one more factory
+  const typeCaps = data => Object.fromEntries(((data || {}).types || []).map(t => [t.type, [data.buildings.filter(b => b.type === t.type).length, t.max]]));
   function surplusNotes(buildings, caps = {}) {
     const out = [], all = buildings || [], goods = new Set(all.flatMap(b => ((b.recipe || {}).inputs || []).map(i => i.good)));
     for (const g of goods) {
@@ -2220,9 +2389,8 @@
   // ---------------- v0.40.0, pure: is a building that can still be moved in the right place?
   // partners: the other stops of the routes that call there; without a route, the own buildings it trades goods with
   // the move window runs from when construction finishes (seen live: placedAt + build time + 48 h)
-  const PLACE = { auto: false, windowH: 48, minSaveKm: 4, minRatio: 0.25, maxCostEur: 10000, waitMin: 40,
-    buildH: { quarry: 8, farm: 8, forestry: 8, mill: 10, sawmill: 10, concrete_plant: 12, dairy: 12, cement_works: 12 }, raw: ['quarry', 'farm', 'forestry'] };
-  const movableUntil = b => b.placedAt + ((PLACE.buildH[b.type] || 0) + PLACE.windowH) * 3600000;
+  const PLACE = { auto: false, windowH: 48, minSaveKm: 4, minRatio: 0.25, maxCostEur: 10000, waitMin: 40, };
+  const movableUntil = b => b.movableUntil || b.placedAt + PLACE.windowH * 3600000;
   // moved on the script's own only when its wiring is simple enough to be rebuilt by the goods planner
   const simpleWiring = (key, routes) => { const at = (routes || []).filter(r => r.stops.some(s => s.label === key)); return at.length <= 1 && at.every(r => r.stops.length <= 3) ? at : null; };
   const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111;
@@ -2757,7 +2925,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { profitOf, freeSpeed, sellKey, planPrints, rigUse, borrowCovered, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, skillHold, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -2932,6 +3100,7 @@
   const world = {};   // v0.35.0: the world snapshot, kind -> { at, loads, data } (read only; see WORLD)
   // v0.37.0: answers that arrived before the script's runtime started
   const takeEarly = () => { for (const [kind, j, at] of early.splice(0)) { const d = PARSE.world(kind, j); if (d) worldNote(world, kind, kind === 'buildings' ? skilledBuildings(d, load('rates', {})) : d, at); } };
+  const trees = load('trees', {});   // v0.58.0: building id -> its skill tree as last seen
   let depotSnap = null;   // the game's own depot and vehicle list (/api/depots) as the page last loaded it
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
@@ -2944,8 +3113,10 @@
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
         answer.then(r => r.clone().json()).then(j => { const d = PARSE.depotsApi(j); if (d) depotSnap = Object.assign(d, { at: Date.now() }); }).catch(() => {});
       // v0.35.0: every answer the page loads for the world snapshot is read as it passes (status 200 only); nothing is requested
+      const tid = PARSE.treeUrl(String((args[0] && args[0].url) || args[0]));
+      if (tid) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const t = j && PARSE.skillTree(j); if (t && t.building === tid) { trees[tid] = { ...t, at: Date.now() }; save('trees', trees); } }).catch(() => {});
       const wk = PARSE.worldKind(String((args[0] && args[0].url) || args[0]));
-      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { if (wk === 'buildings') skilledBuildings(d, load('rates', {})); worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
+      if (wk) answer.then(r => (r && r.status === 200 ? r.clone().json() : null)).then(j => { const d = j && PARSE.world(wk, j); if (d) { if (wk === 'buildings') { skilledBuildings(d, load('rates', {})); learnCargo(d.cargo); } worldNote(world, wk, d, Date.now()); if (wk === 'depots' || wk === 'routes') loadWatch(wk); } }).catch(() => {});
       if (/\/contracts\/[^/]+\/vehicles(\?|$)/.test(String((args[0] && args[0].url) || args[0]))) {
         // v0.54.0: remembered from the moment it is asked, so a late answer is never taken for a later offer's
         const rec = { sent: Date.now() };
@@ -3936,7 +4107,7 @@
       need(await waitFor(() => /\d+ of \d+ bus stops/.test((panel() || {}).innerText || '')), 'the bus stop list did not open');
       await nap(300);
     }
-    const b = need(PARSE.busBuildings(panel().innerText), 'bus buildings not readable');
+    const b = need(PARSE.busBuildings(panel().innerText, typeNames()), 'bus buildings not readable');
     need(b.names.length + b.building === b.stops, 'bus stop names not readable');   // stops still being built have no name line yet
     return b;
   }
@@ -4365,6 +4536,33 @@
   const skillNodes = () => [...document.querySelectorAll('main g[role=button][aria-label]')];
   const labels = () => skillNodes().map(g => g.getAttribute('aria-label'));
   // on an open skill tree: follow the plan until the points are gone or the next planned skill needs more
+  // v0.58.0: what the company's buildings are worth doing with now, levels and skills together (null while the game's lists are not loaded)
+  const typeNames = () => ((world.buildings && world.buildings.data.types) || []).map(t => t.type);
+  const treeOf = id => { const t = trees[id]; return t && t.problem && Date.now() - t.at > 864e5 ? undefined : t; };   // an unreadable tree is tried again after a day
+  // buildings that get no more output for now: a chain under test, and one whose last upgrade added nothing
+  const upgradeSkip = () => {
+    const trial = load('trial', null), acted = load('actions', []), judged = judgeActions(acted, economy(), Date.now(), load('ledger', []));
+    return (trial && trial.route ? [trial.from, trial.to] : []).concat(acted.filter((x, i) => x.kind === 'upgrade' && judged[i].verdict === 'no gain' && Date.now() - x.t < LEDGER.forgetDays * 864e5).map(x => x.target)).map(nameKey);
+  };
+  const chainLook = (skip = []) => world.buildings && world.routes ? upgradeQueue({ buildings: world.buildings.data.buildings.map(b => ({ ...b, tree: treeOf(b.id) })), routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), skip }) : null;
+  // on an open production tree: learn exactly the steps judged worth it. Each one is checked on the page (place, state, price) before it is clicked
+  async function learnPlanned(b, where, did) {
+    need(await waitFor(() => trees[b.id] && trees[b.id].at > b.since && (trees[b.id].problem || skillNodes().length)), where + ': skill tree did not load');
+    const plan = chainLook(upgradeSkip()), mine = plan && plan.learn.filter(x => x.key === b.key).flatMap(x => x.steps), look = plan && plan.skills[b.key];
+    if (!mine || !mine.length) { did.push(where + ': ' + (look ? look.why || 'nothing to learn now' : 'routes not known, nothing learned')); return; }
+    const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
+    for (const step of mine) {
+      const i = skillOnPage(trees[b.id], step.id, drawn()), name = i >= 0 ? drawn()[i].label.replace(/, can be learned$/, '') : '';
+      if (i < 0) { did.push(where + ': ' + placeName(step.id) + ' not found as learnable on its page, points kept'); return; }
+      const learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && +m[1] === step.cost; });
+      skillNodes()[i].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await nap(900);
+      need(await waitFor(learn, 8000) && await click(learn), where + ': cannot learn ' + name);
+      need(await waitFor(() => skillNodes()[i] && skillNodes()[i].getAttribute('aria-label') === name + ', learned'), where + ': ' + name + ' not confirmed');
+      did.push(where + ': learned ' + name); log('Advisor: ' + where + ' learned ' + name);
+      await nap(900);
+    }
+  }
   async function learnHere(kind, where, did) {
     need(await waitFor(() => skillNodes().length && PARSE.points(pageText()) !== null), where + ': skill tree did not load');
     for (let n = 0; n < 15; n++) {
@@ -4391,17 +4589,23 @@
     // v0.54.0: "kept" was decided by the plan of that day - a changed plan looks at every tree again
     const plans = planPrints(SKILL_ORDER), before_ = load('keptPlan', null);
     if (JSON.stringify(before_) !== JSON.stringify(plans)) { save('keptPoints', keptAfter(load('keptPoints', {}), before_, plans)); save('keptPlan', plans); }
-    const kept = load('keptPoints', {}), snap = fresh_('buildings');
-    const todo = skillTargets(owned, snap && snap.buildings, fresh_('skills'), kept), report = allocation();
-    todo.list = todo.list.filter(b => !skillHold(b.kind, b.name, report && report.full));
+    const kept = load('keptPoints', {}), look = chainLook(upgradeSkip()), mine = look ? new Map(world.buildings.data.buildings.map(b => [b.key, b])) : new Map();
+    const wanted = look ? new Set(look.learn.map(x => x.key).concat(treesToRead(look))) : new Set();
+    const todo = skillTargets(owned, wanted, fresh_('skills'), kept);
     const keep = (name, n) => { kept[name] = n; save('keptPoints', kept); };
     for (const b of todo.list) {
       await buildingsList();
       need(await click(() => [...panel().querySelectorAll('button')].find(x => txt(x).startsWith(b.name + ' · '))), 'cannot open ' + b.name);
       const tree = () => [...panel().querySelectorAll('a')].find(a => /\/skills$/.test(a.getAttribute('href') || ''));
       const seen = need(await waitFor(() => { const p = panel() && tree() ? PARSE.points(panel().innerText) : null; return p === null ? null : { points: p }; }), b.name + ': skill points not readable');
-      if (!seen.points) { keep(b.name, 0); continue; }
+      if (!seen.points) { if (b.kind !== 'production') keep(b.name, 0); continue; }
+      const own = b.kind === 'production' && mine.get(buildingKey(b.name)), since = Date.now();
       need(await click(tree), b.name + ': cannot open the skill tree');
+      if (own) {
+        try { await learnPlanned({ id: own.id, key: own.key, since }, b.name, did); }
+        catch (e) { if (!(e instanceof Abort)) throw e; did.push(e.message); if (!trees[own.id] || trees[own.id].at < since) { trees[own.id] = { building: own.id, problem: 'its skill tree could not be read', at: Date.now() }; save('trees', trees); } }
+        await toMap(); continue;
+      }
       await learnHere(b.kind, b.name, did);
       keep(b.name, PARSE.points(pageText()) || 0);
       await toMap();
@@ -4487,7 +4691,7 @@
       await showCargo();
       const open = scan(), count = u => open.filter(o => o.unit === u).length;
       const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
-      const depots = PARSE.depots(check.listText), stops = PARSE.busBuildings(check.listText);
+      const depots = PARSE.depots(check.listText), stops = PARSE.busBuildings(check.listText, typeNames());
       const y = pnl.yesterday, hours = Math.max(1, berlinMinutes(new Date()) / 60);
       const newPerHour = arrivalRate(load('arrivals', []), load('arrivalsSince', 0), Date.now()), tippers = load('tippers', null);
       done = recommend({
@@ -5042,22 +5246,23 @@
     const today = () => load('capital', []).filter(x => Date.now() - x[0] < 864e5);
     // v0.51.0: judged on live figures - what each upgrade would add, what a bus really takes in fares, and what the company made yesterday
     const stats = load('earnings', null) || {}, buses = snap.data.depots.filter(d => d.mode !== 'freight').reduce((n, d) => n + (d.vehicles || []).length, 0);
-    const day = (stats.pnl && stats.pnl.yesterday) || {}, trial = load('trial', null);
+    const day = (stats.pnl && stats.pnl.yesterday) || {};
     const use = fleetUse(snap.data.depots, world.routes && world.routes.data.routes, NIGHT.prefix);
     if (world.routes) log('Director: fleet - ' + use.night + ' night contracts, ' + use.goods + ' goods routes, ' + use.onJob + ' on jobs, ' + use.reserved + ' reserved without a route, ' + use.workshop + ' workshop, ' + use.free + ' free');
-    for (const n of surplusNotes(world.buildings && world.buildings.data.buildings, load('caps', {}))) log('Director: ' + n);
+    for (const n of surplusNotes(world.buildings && world.buildings.data.buildings, typeCaps(world.buildings && world.buildings.data))) log('Director: ' + n);
     const bank = load('bank', null);
     if (!bank || Date.now() - bank.at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: bank not read, ' + e.message); } }
     const money = loanRoom();
     const acted = load('actions', []), judged = judgeActions(acted, economy(), Date.now(), load('ledger', [])), learned = calibration(judged);
-    // not upgraded again for now: a chain under test, and a building whose last upgrade added nothing
-    const skip = (trial && trial.route ? [trial.from, trial.to] : []).concat(acted.filter((x, i) => x.kind === 'upgrade' && judged[i].verdict === 'no gain' && Date.now() - x.t < LEDGER.forgetDays * 864e5).map(x => x.target)).map(nameKey);
-    const judge = () => world.buildings && world.routes ? upgradeQueue({ buildings: world.buildings.data.buildings, routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), kept: load('keptPoints', {}), skip }) : { queue: [], states: {}, ask: [] };
+    const skip = upgradeSkip();
+    const judge = () => chainLook(skip) || { queue: [], learn: [], states: {}, skills: {}, ask: [] };
     let ups = judge();
     // an upgrade that only lacks its buyer's hourly amount: read it at the route's sell stop (nothing is changed), then judge again
     if (ups.ask.length && await readBuyers(ups.ask)) ups = judge();
     for (const u of ups.queue) u.gain *= learned;
-    if (ups.queue.length) log('Director: feasible - ' + ups.queue.map(u => u.keys.map(placeName).join(' with ') + ' +EUR ' + Math.round(u.gain) + '/day (' + Object.entries(u.evidence).map(([k, v]) => k + ' ' + v).join(', ') + ')').join('; '));
+    if (ups.learn.length || Object.values(ups.skills).some(x => x.state === 'unread')) skillsAsked = true;   // v0.58.0: learned in the skill step
+    for (const n of skillNotes(ups)) log('Director: skills - ' + n);
+    if (ups.queue.length) log('Director: feasible - ' + ups.queue.map(u => u.keys.concat(u.skills.map(x => x.key + ' skills')).map(placeName).join(' with ') + ' +EUR ' + Math.round(u.gain) + '/day (' + Object.entries(u.evidence).map(([k, v]) => k + ' ' + v).join(', ') + ')').join('; '));
     for (const j of judged.filter(x => x.kind === 'upgrade' || x.kind === 'build')) log('Director: investment ' + j.what + ': ' + j.verdict + (j.daysLeft ? ', ' + j.daysLeft + ' days of figures to go' : '') + (j.nowPerDay !== undefined ? ', now EUR ' + j.nowPerDay + '/day against ' + j.beforePerDay + ' before (expected +' + j.predictedPerDay + ')' : ''));
     const plan = capitalPlan({ debt: (load('bank', null) || {}).open || 0, loan: money.available, rate: money.rate, queue: ups.queue, states: ups.states, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: profitOf(stats, Date.now()), cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: idleCount(load('idle', []), Date.now(), Math.max(0, ...load('capital', []).map(x => x[0]), ...load('rigsBought', []))), spent: today().reduce((n, x) => n + x[1], 0) });
     if (plan.skipped.length) log('Director: not bought - ' + plan.skipped.slice(0, 6).map(x => x.what + ': ' + x.why).join('; ') + ' (cash EUR ' + Math.round(head.cash) + ', loan room EUR ' + Math.round(money.available) + ')');
@@ -5100,7 +5305,7 @@
   }
   // spots to try, best first: free ground near the target, or for raw producers the matching land nearest to it
   function moveSpots(map, b, target) {
-    if (!PLACE.raw.includes(b.type)) return [[0, 0], [0.008, 0], [-0.008, 0], [0, 0.006], [0, -0.006]].map(([x, y]) => [target[0] + x, target[1] + y]);
+    if (!b.land) return [[0, 0], [0.008, 0], [-0.008, 0], [0, 0.006], [0, -0.006]].map(([x, y]) => [target[0] + x, target[1] + y]);
     const inside = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
     return map.querySourceFeatures('landuse').filter(f => f.geometry.type === 'Polygon').map(f => {
       const r = f.geometry.coordinates[0], p = [0, 1].map(i => r.reduce((n, q) => n + q[i], 0) / r.length);
@@ -5360,7 +5565,6 @@
       }
       await buildingsList();
       const text = panel().innerText, made = PARSE.production(text), names = made.map(b => b.name);
-      save('caps', PARSE.caps(text));
       const snap = world.depots, depots = rankDepots(snap && Date.now() - snap.at < WORLD.staleSec.depots * 1000 ? snap.data : null, [...text.matchAll(/^Depot (\d+) · level/gm)].map(m => +m[1]), goodsDepots);   // v0.35.3: the snapshot orders the depots when it is fresh, else the old fixed order
       const buildings = [];
       for (const b of made) {
@@ -5375,8 +5579,8 @@
           save('rates', { ...load('rates', {}), [b.name.toLowerCase().replace(/ (?=[a-z])/g, '_')]: { good: shown.good.toLowerCase().replace(/ /g, '_'), perHour: shown.perHour } });
           if (world.buildings) skilledBuildings(world.buildings.data, load('rates', {}));
         }
-        const r = info.recipe, processor = !/^(Quarry|Farm|Forestry)\b/.test(b.name);
-        if (!r || !r.outputs.length || (processor && !r.inputs.length)) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
+        const r = info.recipe, own = world.buildings && world.buildings.data.buildings.find(x => x.key === buildingKey(b.name)), needs = own && own.recipe ? own.recipe.inputs.length : null;   // v0.58.0: how many inputs its recipe has, from the game
+        if (!r || !r.outputs.length || needs === null || r.inputs.length < needs) { notes.push(b.name + ': recipe not readable, left alone'); continue; }
         for (const x of r.outputs.concat(r.inputs)) if (!GOODS[x.good] && UNIT_RIG[x.unit]) { GOODS[x.good] = x.unit; save('goods', { ...load('goods', {}), [x.good]: x.unit }); notes.push('new good ' + x.good + ' (' + x.unit + '): carried like other ' + x.unit + ' goods'); }
         if (!r.outputs.every(o => rigOf(o.good))) { notes.push(b.name + ': we have no vehicle for ' + r.outputs.map(o => o.good).join(', ')); continue; }
         buildings.push({ name: b.name, recipe: r, stock: info.stock, near });

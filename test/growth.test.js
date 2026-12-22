@@ -1,7 +1,7 @@
 // v0.57.0: growth first. Investment before repayment, borrowing for what can be used, nothing for what cannot.
 const test = require('node:test'), assert = require('node:assert');
 const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-const known = x => ({ ...x, upkeepEur: 110, next: { ...x.next, batch: 1.2, upkeepEur: 180 }, terms: { batch: 1, sec: x.recipe.cycleSec, inputs: x.recipe.inputs, outputs: x.recipe.outputs, learned: [] } });
+const known = x => ({ ...x, upkeepEur: 110, next: { ...x.next, batch: 1.2, upkeepEur: 180 }, terms: { batch: 1, sec: x.recipe.cycleSec, inputs: x.recipe.inputs, outputs: x.recipe.outputs, cost: 0 } });
 const b = (key, inputs, outputs, extra = {}) => ({ ...known({ key, type: key.split(' ')[0], level: 1, stock: [], next: { level: 2, costEur: 100000 }, recipe: { cycleSec: 3600, inputs, outputs } }), ...extra });
 const NOW = 1e12, takesAll = { at: NOW, goods: { flour: { perHour: 100 }, timber: { perHour: 100 }, concrete: { perHour: 100 } } }, buyers = { Town: takesAll };
 const G = (good, units) => [{ good, units }];
@@ -154,7 +154,7 @@ test('an unknown lap time proves no transport, on the way out and on the way in'
 });
 
 test('effect and upkeep are the game\'s own: level 3 adds 1.4 / 1.2, and no figures means unknown', () => {
-  const l2 = extra => mill(30, { level: 2, next: { level: 3, costEur: 275000, batch: 1.4, upkeepEur: 300 }, upkeepEur: 180, terms: { batch: 1.2, sec: 3600, inputs: G('grain', 30), outputs: G('flour', 24), learned: [] }, ...extra });
+  const l2 = extra => mill(30, { level: 2, next: { level: 3, costEur: 275000, batch: 1.4, upkeepEur: 300 }, upkeepEur: 180, terms: { batch: 1.2, sec: 3600, inputs: G('grain', 30), outputs: G('flour', 24), cost: 0 }, ...extra });
   const x = look([farm(60), l2()]).looks['mill 1'];
   assert.strictEqual(x.more, 4);
   assert.strictEqual(x.gain, Math.round(4 * 25 * 24 * 0.85 - 120));
@@ -179,12 +179,10 @@ test('more raw material is worth nothing when its factory cannot get its product
   assert.deepStrictEqual([fit(32).state, /cannot leave: its buyer/.test(fit(32).why)], ['blocked', true]);
 });
 
-test('free skill points come before a paid level; points the plan has no use for do not hold it back', () => {
-  const x = kept => look([farm(40), mill(30, { skillPoints: 8 })], { kept }).looks['mill 1'];
-  assert.deepStrictEqual([x({}).state, /8 free skill points first/.test(x({}).why)], ['complement', true]);
-  assert.strictEqual(x({ 'Mill 1': 8 }).state, 'ready');
-  assert.strictEqual(PLAN.freeSpeed({ key: 'mill 1', type: 'mill', skillPoints: 9, terms: { learned: ['milling_rhythm', 'stone_dressing', 'roller_speed', 'round_the_clock_milling'] } }), false);
-  assert.strictEqual(PLAN.freeSpeed({ key: 'mill 1', type: 'mill', skillPoints: 1, terms: { learned: ['milling_rhythm', 'stone_dressing'] } }), false, 'too few points');
+test('free skill points whose tree was not read yet are looked at before a level is paid', () => {
+  const x = look([farm(40), mill(30, { skillPoints: 8 })]).looks['mill 1'];
+  assert.deepStrictEqual([x.state, /not read yet \(8 free points\)/.test(x.why)], ['complement', true]);
+  assert.strictEqual(look([farm(40), mill(30, { skillPoints: 8, tree: { problem: 'its data is incomplete' } })]).looks['mill 1'].state, 'ready', 'an unreadable tree is reported, it does not hold a level back for ever');
 });
 
 test('evidence is said, and only what the game shows is called confirmed', () => {

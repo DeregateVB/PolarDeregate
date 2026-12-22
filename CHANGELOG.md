@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.58.0
+One model for all production buildings and their skill trees (docs/building-model.md). No list of building types or production skills is left in the script.
+- Skill trees are read from the game when a skill page opens (effects, costs, limits, links, branches). Points go where they earn most a day per point, judged by the same function as a level upgrade; unknown or incomplete skills are reported and put off.
+- Dairies, sawmills and cement works are now evaluated like the rest; a type the game adds later needs no code.
+- A skill and a level (or two skills) of a producer and its factory that only pay together are one investment. A paid level never rests on a skill that is not learned yet.
+- Running costs per cycle and the upkeep after skills count; a building with several products runs only while all can leave.
+- Skills are found on the page by their place in the tree and checked for state and price before the click.
+- Removed: per-type skill orders and speed lists, the per-type build hours, raw-producer lists, building limits read from text, the old "Another quarry" advice.
+
 ## 0.57.1
 Pre-deployment audit of the growth-first policy: feasibility rests on what the game says, and what is unknown approves nothing.
 - Upgrade effect and upkeep are read from the game (level 3 adds 16.7 %, not 20 %; upkeep EUR 50-140 a day, not 70), as are yields and input savings.

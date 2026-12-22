@@ -346,11 +346,9 @@ test('buildingSig: a state or stall change is a different signature', () => {
 });
 
 test('skillTargets: only pages with points the plan can use', () => {
-  const owned = [{ name: 'Depot 1', kind: 'depot' }, { name: 'Quarry 1', kind: 'quarry' }, { name: 'Quarry 2', kind: 'quarry' }, { name: 'Farm 1', kind: 'other' }];
-  const B = [{ key: 'quarry 1', skillPoints: 0 }, { key: 'quarry 2', skillPoints: 2 }, { key: 'farm 1', skillPoints: 1 }];
-  const r = PLAN.skillTargets(owned, B, { hq: 1, depots: 3, production: 3 }, { 'Farm 1': 1, 'Depot 1': 3, HQ: 1 });
-  assert.deepStrictEqual([r.list.map(o => o.name), r.hq], [['Quarry 2'], false]);
-  assert.strictEqual(PLAN.skillTargets(owned, null, null, {}).list.length, 4, 'no data: look everywhere');
+  const owned = [{ name: 'Depot 1', kind: 'depot' }, { name: 'Quarry 1', kind: 'quarry' }, { name: 'Quarry 2', kind: 'quarry' }, { name: 'Glass works 1', kind: 'production' }];
+  const r = PLAN.skillTargets(owned, new Set(['quarry 2', 'glass_works 1']), { hq: 1, depots: 3, production: 3 }, { 'Depot 1': 3, HQ: 1 });
+  assert.deepStrictEqual([r.list.map(o => o.name), r.hq], [['Quarry 2', 'Glass works 1'], false]);
 });
 
 // ---------------------------------------------------------------- v0.38.3: pacing and purchase ranking

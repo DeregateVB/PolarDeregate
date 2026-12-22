@@ -27,6 +27,8 @@ Pages: `/play/depots/<id>/skills`, `/play/production/<id>/skills`, HQ: `/play/co
 - Shared nodes + one branch = the point cap on depot, bus depot and HQ, so only branch choice is permanent; order is what matters.
 - Trailer spaces come with depot level 4 (4 spaces), so trailer skills can wait until those are filled.
 
+> v0.58.0: for production buildings the script no longer uses the lists below; it reads each tree from the game (docs/building-model.md). They stay as background; depots, bus depots and HQ still follow their list.
+
 ## Best paths per building type (Dec 16 2026, 22:40) - use `tools/skill-auto.js`
 Fast way: open `/play/<depots|production>/<id>/skills` (ids: Buildings tab, click the building, link "skills"; read the link AFTER the page rendered, a stale link from the previous building shows up first), paste `tools/skill-auto.js`, run `await skillAuto()`. It spends every point by score. Check "N points to spend" first; every production building earns its own point (free ones: Quarry 1 had 14).
 - **What pays (production):** cycle-time nodes first (-4, -4, -8, -12 % = -28 % cycle time = +39 % throughput), then output per cycle (+5 +5 % Loader fleet/Second loader or Harvester fleet/Extra acreage; keystone +12 % output costs +10 % cycle time: net small), then loading time (-10 %), recipe unlocks, stock room, upkeep. **Cost per cycle skills are nearly worthless** (quarry cost is EUR 16 a cycle): do not take Efficient loaders, Site fuel tank, Shift rota, Seed contract, Family labour, Skeleton site, Contract crews. Never take the "Lean operation" branch (it closes High output).

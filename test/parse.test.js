@@ -435,7 +435,6 @@ test('advisor ranks spending against the loan interest', () => {
   assert.strictEqual(of('Quarry 1 level 2').verdict, 'no');
   assert.strictEqual(of('Depot level 4').verdict, 'wait');
   assert.strictEqual(of('Another bus stop').verdict, 'no');
-  assert.ok(of('Another quarry + tipper').pct > 0.1);
   assert.match(r.next, /save about \d+ h|afford it now/);
   // too little idle data: trucks are not judged
   assert.strictEqual(PLAN.recommend({ ...facts, bulk: { pool: [], perHour: 0, tippers: 3 } }).options.find(o => o.name === 'Tipper').verdict, 'wait');

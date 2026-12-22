@@ -1,5 +1,9 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## STATE Dec 22 afternoon: v0.58.0 on main, NOT deployed (docs/building-model.md)
+- Generic production buildings and skill trees. Never run live: the learning step is tested on a fake page only. First run: watch one building learn before leaving it alone.
+- Dry run on the 14:30 data with 9 of 30 trees read: Mill 3 best (Milling rhythm, Stone dressing, Roller speed: 4 points, about +EUR 2,060/day); no level upgrade is feasible, buyers and raw material are the limit.
+
 ## STATE Dec 22 ~14:45 (v0.57.1 on main, NOT deployed; Director NOT running)
 - PC restarted 14:18: no history server, the in-app tab has no script, no switches and an empty browser storage. Last history save 08:30:31 (rev 922). Restore the history before any start (idle count, purchases, Farm 4 record).
 - v0.57.1 = audit corrections of growth first (docs/growth-policy.md). On live data it buys no building upgrade: Mills 3/4/5 have free skill points first; after them the buyer (+30 pallets an hour) is the limit, so a second flour buyer per mill comes before a mill level.

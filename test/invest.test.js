@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
-const known = x => ({ ...x, upkeepEur: 110, next: { ...x.next, batch: 1.2, upkeepEur: 180 }, terms: { batch: 1, sec: x.recipe.cycleSec, inputs: x.recipe.inputs, outputs: x.recipe.outputs, learned: [] } });
+const known = x => ({ ...x, upkeepEur: 110, next: { ...x.next, batch: 1.2, upkeepEur: 180 }, terms: { batch: 1, sec: x.recipe.cycleSec, inputs: x.recipe.inputs, outputs: x.recipe.outputs, cost: 0 } });
 const b = (key, inputs, outputs, extra = {}) => ({ ...known({ key, type: key.split(' ')[0], level: 1, stock: [], next: { level: 2, costEur: 100000 }, recipe: { cycleSec: 3600, inputs, outputs } }), ...extra });
 const buyers = { Haan: { at: Date.now(), goods: { timber: { perHour: 100 } } }, Town: { at: Date.now(), goods: { flour: { perHour: 100 } } } };
 const forest = b('forestry 2', [], [{ good: 'logs', units: 48 }]), saw = b('sawmill 2', [{ good: 'logs', units: 60 }], [{ good: 'timber', units: 48 }]);
