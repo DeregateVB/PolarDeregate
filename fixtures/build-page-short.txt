@@ -1,0 +1,23 @@
+Build a Cement works
+
+Search a town, or click on the map where it should go, in a licensed region.
+
+Limestone → Cement
+Upkeep at level 1
+€140.00/day
+Quarry 3 makes it.
+
+LAND PRICE
+Base price
+€2,500.00
+Land price
+€3,487.50
+
+This square kilometre has 255 buildings and 28 shops, offices and other businesses. Dense areas are close to customers, so their land costs more.
+
+Building here costs €30,987.50: €3,487.50 for the land and €27,500.00 for the building. It is ready 12 h later.
+
+You need €30,987.50 and have €27,453.90.
+
+Build here
+Cancel

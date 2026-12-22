@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.62.1
+A building spot was taken for rejected whenever the cash was lower than the price: the game greys out "Build here" until the money is there, and the script borrowed only afterwards. Now the price on the page decides, the missing sum is borrowed, then the button is pressed.
+
 ## 0.62.0
 The engine acts safely (lead's order of Dec 22, P0 and P1), from what its first hour alone showed.
 - Confirmation comes from the game's data: buildings, recipes and trailers from the lists the page loads, routes from a list the server sends after the save (it was compared with one five minutes old, so three good saves counted as failed, the wood route among them), and refusals from the server's answer.

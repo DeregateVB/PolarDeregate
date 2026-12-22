@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.62.0
+// @version      0.62.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.62.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.62.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -353,6 +353,8 @@
   const berlinMinutes = d => toMin(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d));
 
   // one vehicle row of the Fleet table (first cell): "Stoltra Cityliner #10" and, on the next line, RESERVED
+  // the build page once a spot is chosen: what it costs there, and what cash is short
+  PARSE.buildOffer = text => { const eur = s => parseFloat(s.replace(/,/g, '')), t = String(text || ''), m = t.match(/Building here costs €([\d,]+(?:\.\d+)?)/), l = t.match(/You need €([\d,]+(?:\.\d+)?) and have €([\d,]+(?:\.\d+)?)/); return m ? { cost: eur(m[1]), short: l ? Math.max(0, eur(l[1]) - eur(l[2])) : 0 } : null; };
   PARSE.fleetRow = text => { const m = String(text || '').match(/#(\d+)/); return m ? { num: +m[1], reserved: /^\s*reserved\s*$/im.test(text) } : null; };
 
   // the game marks a paused route with an icon only (aria-label "Paused"): the row's text does not say it
@@ -579,7 +581,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.62.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.62.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -5195,13 +5197,14 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
         map.jumpTo({ center: s, zoom: 14 }); await nap(1200);
         const at = new Point(s[0], s[1]), old = panel().innerText; map.fire('click', { lngLat: at, point: map.project(at), originalEvent: new MouseEvent('click') });
         await waitFor(() => panel().innerText !== old, 5000);
-        await waitFor(() => go() || !/Checking the spot/.test(panel().innerText), 12000);
-        if (!await waitFor(go, 1500)) { const lines = new Set(old.split('\n')), said = panel().innerText.split('\n').filter(l => l.trim() && !lines.has(l)); save('spotSaid', { at: Date.now(), type: o.type, pos: s, text: panel().innerText.slice(0, 3000) }); why = said.filter(l => /\b(closed|only|cannot|can't|too|must|not|another)\b/i.test(l)).pop() || said.pop() || why; const m = why.match(/only ([\d.]+) km/); if (m && +m[1] >= gap() - 0.3) save('spacingKm', +m[1] + 0.15); continue; }
-        const m = panel().innerText.match(/Building here costs €([\d,.]+)/), cost = m ? parseFloat(m[1].replace(/,/g, '')) : null;
-        need(cost, 'the price is not readable');
+        // the spot is good when the game names its price; the button may still be grey because the cash is borrowed only after this
+        const fits = () => PARSE.buildOffer(panel().innerText) && panelButton(/^Build here$/);
+        await waitFor(() => fits() || !/Checking the spot/.test(panel().innerText), 12000);
+        if (!await waitFor(fits, 1500)) { const lines = new Set(old.split('\n')), said = panel().innerText.split('\n').filter(l => l.trim() && !lines.has(l)); save('spotSaid', { at: Date.now(), type: o.type, pos: s, text: panel().innerText.slice(0, 3000) }); why = said.filter(l => /\b(closed|only|cannot|can't|too|must|not|another)\b/i.test(l)).pop() || said.pop() || why; const m = why.match(/only ([\d.]+) km/); if (m && +m[1] >= gap() - 0.3) save('spacingKm', +m[1] + 0.15); continue; }
+        const cost = need(PARSE.buildOffer(panel().innerText), 'the price is not readable').cost;
         if (cost > o.cost + RUN.landMax) { why = 'the land is too dear: EUR ' + cost; continue; }
         await pay(cost, o.key, async hook => {
-          await hook('buy-click'); const b = go(); if (!b || !allowedBuild(txt(b))) throw Object.assign(new Abort('Build here is gone'), { noClick: true });
+          await waitFor(go, 12000); await hook('buy-click'); const b = go(); if (!b || !allowedBuild(txt(b))) throw Object.assign(new Abort('Build here is gone'), { noClick: true });
           audit('BUY', b); b.click();
           need(await waitFor(() => !go() && world.buildings.data.buildings.some(b => b.key === o.key), 20000), 'the building does not show in the game data');
         });

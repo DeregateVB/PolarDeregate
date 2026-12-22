@@ -52,3 +52,7 @@ test('sequence: trucks held for a plan that ended go back to the contracts, thos
 test('sequence: the same step fails three times under other words and then rests', () => {
   const G = game({ vehicles: [] }), op = { op: 'build', key: 'dairy 3', cost: 1 }; for (const what of ['a', 'b', 'c']) G.g.failed({ what, ops: [op] }, 'no place'); const f = JSON.parse(G.store.engineFails); assert.deepEqual(Object.keys(f), ['build dairy 3']); assert.equal(f['build dairy 3'].n, 3);
 });
+test('building: a spot is good when the game names its price, also while cash is short (seen Dec 22: it was taken for a rejected spot)', () => {
+  const { PARSE } = require('../polarlogix-dispatch-advisor.user.js'), page = fs.readFileSync(path.join(__dirname, '../fixtures/build-page-short.txt'), 'utf8');
+  assert.deepEqual(PARSE.buildOffer(page), { cost: 30987.5, short: 30987.5 - 27453.9 }); assert.equal(PARSE.buildOffer('Checking the spot …'), null); assert.equal(PARSE.buildOffer('Keep at least 5 km between two Cement works'), null);
+});
