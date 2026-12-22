@@ -216,7 +216,7 @@ test('when the Director runs later, an unfinished record still stops purchases a
   // the runtime's own rig purchase, with such a record present
   const code = src.slice(src.indexOf('  async function buyRigs('), src.indexOf('  // one building that cannot be served'));
   const notes = [], boom = () => { throw new Error('nothing may be bought'); };
-  const buyRigs = vm.runInContext(code + '; buyRigs', vm.createContext({ need: v => v, PARSE: { header: () => ({ cash: 1e9 }) }, document: { querySelector: () => null }, load: (k, d) => d, openOps: () => [record], borrow: boom, buyRig: boom, guardedBuy: boom, readDepotInfos: boom }));
+  const buyRigs = vm.runInContext(code + '; buyRigs', vm.createContext({ need: v => v, PARSE: { header: () => ({ cash: 1e9 }) }, document: { querySelector: () => null }, load: (k, d) => d, save() {}, may: () => true, openOps: () => [record], borrow: boom, buyRig: boom, guardedBuy: boom, readDepotInfos: boom }));
   assert.strictEqual(await buyRigs([{ name: 'F', rig: 'tipper', perDay: 5000 }], notes), 0);
   assert.match(notes[0], /unfinished/);
 });

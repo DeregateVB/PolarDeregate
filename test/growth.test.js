@@ -80,7 +80,7 @@ test('complementary: a producer and its factory that are useless alone are one i
 });
 
 test('a depot level and its vehicles: both start when the money is there', () => {
-  const depot = { mode: 'freight', number: 7, slots: 9, used: 8, next: { level: 4, slots: 12, costEur: 30000 } };
+  const depot = { mode: 'freight', number: 7, slots: 9, used: 8, parks: ['van', 'box_truck'], next: { parks: ['van', 'box_truck'], level: 4, slots: 12, costEur: 30000 } };
   const p = PLAN.capitalPlan({ cash: 200000, depots: [depot], idle: 0 });
   assert.deepStrictEqual(p.actions.map(a => a.kind), ['vehicle', 'upgrade'], 'best return first');
 });
@@ -106,9 +106,9 @@ test('an upgrade that depends on an unfunded one waits', () => {
 
 test('nothing worthwhile: the surplus repays', () => {
   const p = PLAN.capitalPlan(money([farm(30), mill(30, { stall: { reason: 'missing_inputs' } })], { cash: 200000 }));
-  const r = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: p.skipped.filter(x => x.cost), now: 1e12 });
+  const r = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: p.skipped.filter(x => x.cost), evidence: { unknown: [], since: 1e12 - 7 * 36e5 }, now: 1e12 });
   assert.ok(r.amount > 150000, String(r.amount));
-  const held = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: [{ what: 'Mill 1', cost: 110000 }], now: 1e12 });
+  const held = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: [{ what: 'Mill 1', cost: 110000 }], evidence: { unknown: [], since: 1e12 - 7 * 36e5 }, now: 1e12 });
   assert.ok(held.amount <= r.amount - 109000);
 });
 
@@ -193,7 +193,7 @@ test('evidence is said, and only what the game shows is called confirmed', () =>
 });
 
 test('the best return comes first, whatever its kind', () => {
-  const p = PLAN.capitalPlan(money([farm(40), mill(30)], { cash: 125000, loan: 0, idle: 0, depots: [{ mode: 'freight', number: 8, slots: 6, used: 4, next: null }] }));
+  const p = PLAN.capitalPlan(money([farm(40), mill(30)], { cash: 125000, loan: 0, idle: 0, depots: [{ mode: 'freight', number: 8, slots: 6, used: 4, parks: ['van', 'box_truck'], next: null }] }));
   assert.deepStrictEqual(p.actions.map(a => a.kind), ['vehicle', 'vehicle'], 'EUR 105,000 free: two trucks at 33 % a day, not the mill at 2 %');
   assert.strictEqual(p.skipped.find(x => /Mill/.test(x.what)).cost, 100000);
 });
@@ -207,7 +207,7 @@ test('a better investment that is payable within the hour is not pushed back by 
 });
 
 test('few idle trucks do not prove room for six more, and empty slots come before a new depot level', () => {
-  const depots = [{ mode: 'freight', number: 8, slots: 6, used: 0, next: { level: 2, slots: 8, costEur: 7500 } }];
+  const depots = [{ mode: 'freight', number: 8, slots: 6, used: 0, parks: ['van', 'box_truck'], next: { parks: ['van', 'box_truck'], level: 2, slots: 8, costEur: 7500 } }];
   const p = idle => PLAN.capitalPlan({ cash: 500000, depots, idle, dayLimit: 600000 });
   assert.deepStrictEqual([0, 1, 2, 3].map(i => p(i).actions.length), [3, 2, 1, 0]);
   assert.match(p(0).skipped.find(x => /level 2/.test(x.what)).why, /3 slots are still empty/);

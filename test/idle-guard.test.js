@@ -6,7 +6,7 @@ const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a);
 
 const NOW = 1e12, MIN = 60000;
 // the live shape: full-slot depots except where six trucks fitted
-const depot = (number, used, mode = 'freight') => ({ mode, number, slots: 14, used, next: null });
+const depot = (number, used, mode = 'freight') => ({ mode, number, slots: 14, used, parks: mode === 'freight' ? ['van', 'box_truck'] : ['solo_bus'], next: null });
 const six = [depot(2, 13), depot(3, 13), depot(4, 12), depot(5, 13), depot(6, 13)];
 const plan = idle => PLAN.capitalPlan({ cash: 127481, depots: six, waiting: 0, idle, spent: 0, dayLimit: 591135 });
 const trucks = p => p.actions.filter(a => a.kind === 'vehicle').length;
@@ -50,7 +50,7 @@ test('a purchase makes the older sample unusable', () => {
 });
 
 test('depot level-ups wait for the count too; buses keep their own passenger guard', () => {
-  const d = { mode: 'freight', number: 1, slots: 9, used: 9, next: { level: 2, slots: 11, costEur: 1000 } };
+  const d = { mode: 'freight', number: 1, slots: 9, used: 9, parks: ['van', 'box_truck'], next: { parks: ['van', 'box_truck'], level: 2, slots: 11, costEur: 1000 } };
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [d], idle: null }).actions, []);
   assert.strictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [d], idle: 0 }).actions.length, 1);
   assert.deepStrictEqual(PLAN.capitalPlan({ cash: 9e5, depots: [depot(1, 12, 'passenger')], waiting: undefined, idle: 0 }).actions, []);
@@ -60,7 +60,7 @@ test('the sample is not part of the backup, so an unreachable or restored server
   const keys = cut('const HISTORY = {', '};');
   assert.doesNotMatch(keys, /'idle'/);
   assert.strictEqual((src.match(/load\('idle', \[\]\)\.slice\(-1\)/g) || []).length, 0);
-  assert.match(src, /idle: idleCount\(load\('idle', \[\]\), Date\.now\(\)/);
+  assert.match(src, /idleNow = idleCount\(load\('idle', \[\]\), Date\.now\(\)[\s\S]{0,1200}idle: idleNow,/);
 });
 
 test('a free-truck list that was not read is marked unknown, a real zero is not', async () => {
@@ -92,7 +92,7 @@ test('routes pass: the depot list decides whether "no free truck" is known', asy
 test('routes pass: no rig without a read truck list; with one it is bought', async () => {
   const run = async freeKnown => {
     const bought = [], notes = [];
-    const env = { fleetNow: () => [], need: v => v, PARSE: { header: () => ({ cash: 1e6 }) }, document: { querySelector: () => null }, load: (k, d) => d, save() {}, openOps: () => [], rigVeto: () => null, RIGS: { box: { tractor: 'Stoltra Cityliner', trailer: null, cost: 7500 } },
+    const env = { fleetNow: () => [], need: v => v, PARSE: { header: () => ({ cash: 1e6 }) }, document: { querySelector: () => null }, load: (k, d) => d, save() {}, may: () => true, openOps: () => [], rigVeto: () => null, RIGS: { box: { tractor: 'Stoltra Cityliner', trailer: null, cost: 7500 } },
       mayBuy: () => null, RIG_UPKEEP: 0, loanRoom: () => ({ available: 0 }), readDepotInfos: async () => [], pickDepot: () => ({ n: 1, free: 1 }), ROUTING: { cashReserve: 20000 }, asAbort: f => f(), opsLog: {},
       guardedBuy: async () => bought.push(1), recordAct() {}, coupleTrailers: async () => {}, reservedSeen: null, soonAgain: false };
     const buyRigs = vm.runInContext(cut('  async function buyRigs(', '  // one building that cannot be served') + '; buyRigs', vm.createContext(env));

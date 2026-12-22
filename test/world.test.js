@@ -461,7 +461,8 @@ test('allowedCapital: the two upgrade buttons only, the price near the plan', ()
   for (const [t, c] of [['Build for €40,000.00', 24000], ['Build for €24,000.00', 0], ['Demolish', 1e6], ['Relocate', 1e6], ['Sell', 1e6], ['Finish now for 3 coins', 1e6], ['Build for 3 coins', 1e6]]) assert.ok(!allowedCapital(t, c), t);
 });
 
-const d = (mode, number, slots, used, level, cost, more) => ({ mode, number, slots, used, next: level ? { level, costEur: cost, slots: more } : null, construction: null });
+const PARKS = { freight: ['van', 'box_truck'], passenger: ['solo_bus'] };
+const d = (mode, number, slots, used, level, cost, more) => ({ mode, number, slots, used, parks: PARKS[mode], next: level ? { parks: PARKS[mode], level, costEur: cost, slots: more } : null, construction: null });
 test('capitalPlan: free slots first, then the depot level', () => {
   const p = PLAN.capitalPlan({ cash: 200000, depots: [d('freight', 7, 9, 7, 4, 24000, 12), d('passenger', 3, 9, 9, 4, 24000, 12)], waiting: 1000, idle: 0 });
   assert.deepStrictEqual(p.actions.map(a => [a.kind, a.depot]), [['vehicle', 'Depot 7'], ['vehicle', 'Depot 7'], ['upgrade', 'Depot 7']]);

@@ -28,7 +28,7 @@ test('spare cash buys the best upgrade (every feasible one); a bus slot is value
   const buildings = [{ ...forest }, { ...mill }];
   const p = PLAN.capitalPlan({ cash: 200000, depots: [], buildings, gains: { 'forestry 2': 4100, 'mill 1': 2500 }, spent: 0, loan: 100000, dayLimit: 600000 });
   assert.deepStrictEqual(p.actions.map(a => a.depot), ['Forestry 2', 'Mill 1'], 'every feasible one, best first');
-  const d = { number: 3, mode: 'passenger', slots: 10, used: 10, next: { level: 4, costEur: 200000, slots: 12 } };
+  const d = { number: 3, mode: 'passenger', slots: 10, used: 10, parks: ['solo_bus'], next: { parks: ['solo_bus'], level: 4, costEur: 200000, slots: 12 } };
   const plan = perSlot => PLAN.capitalPlan({ cash: 400000, depots: [d], waiting: 2000, perSlot, spent: 0, dayLimit: 300000 }).actions.length;
   assert.strictEqual(plan({}), 1);   // v0.57.0: no payback limit; the waiting passengers are the demand test
   assert.strictEqual(plan({ passenger: 4000 }), 1);

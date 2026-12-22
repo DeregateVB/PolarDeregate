@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert');
 const { PARSE, PLAN } = require('../polarlogix-dispatch-advisor.user.js');
 const H = 3600000, now = 100 * H;
-const base = { cash: 113000, open: 1000000, rate: 0.015, opCostPerDay: 120000, depots: [], now };
+const base = { cash: 113000, open: 1000000, rate: 0.015, opCostPerDay: 120000, depots: [], now, evidence: { unknown: [], since: now - 7 * H, last: now } };
 const depot = dueH => ({ mode: 'freight', number: 7, slots: 9, next: { slots: 11 }, construction: { dueAt: now + dueH * H } });
 
 test('repayment: everything above the reserve, rounded down', () => {

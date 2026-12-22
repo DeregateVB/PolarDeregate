@@ -242,12 +242,12 @@ test('source guard: no list of building types or production skills is left in th
 });
 
 // the runtime step on a fake page: it clicks only what was judged, found by place, open and at the expected price
-function page({ price = n => n.cost, state = () => 'can be learned' } = {}) {
+function page({ price = n => n.cost, state = () => 'can be learned', allow = { skills: ['Glassworks 1'] }, may = () => true, skillPause = async () => true } = {}) {
   const src = fs.readFileSync(path.join(__dirname, '../polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r/g, ''), i = src.indexOf('  async function learnPlanned('), code = src.slice(i, src.indexOf('\n  }\n', i) + 4);
   const tree = { ...PARSE.skillTree(glassTree([node('one', 1, 'yield', 500, { x: -3, y: 0 }), node('two', 2, 'yield', 500, { x: 6, y: 2 })])), at: 2 }, clicked = []; let open = null; const done = new Set();
   const nodes = tree.nodes.map(n => ({ getAttribute: a => a === 'transform' ? 'translate(' + n.x * 40 + ' ' + n.y * 40 + ')' : 'Label ' + n.id + ', ' + (done.has(n.id) ? 'learned' : state(n)), dispatchEvent: () => { open = n; } }));
   class Abort extends Error {}
-  const env = { trees: { g1: tree }, skillNodes: () => nodes, chainLook: () => ({ learn: [{ key: 'glassworks 1', steps: [tree.nodes[0]] }, { key: 'other 1', steps: [] }, { key: 'glassworks 1', steps: [tree.nodes[1]] }], skills: {} }), upgradeSkip: () => [], skillOnPage: PLAN.skillOnPage, placeName: x => x, nap: async () => {}, log() {}, MouseEvent: class {},
+  const env = { may, skillPause, skillsAsked: false, chainInput: () => ({ buildings: [], routes: [], vehicles: [] }), skillWork: PLAN.skillWork, permits: () => PLAN.permitsOf(allow), trees: { g1: tree }, skillNodes: () => nodes, chainLook: () => ({ learn: [{ key: 'glassworks 1', steps: [tree.nodes[0]] }, { key: 'other 1', steps: [] }, { key: 'glassworks 1', steps: [tree.nodes[1]] }], skills: { 'glassworks 1': { state: 'ready' } } }), upgradeSkip: () => [], skillOnPage: PLAN.skillOnPage, placeName: x => x, nap: async () => {}, log() {}, MouseEvent: class {},
     waitFor: async f => f(), need: (x, why) => { if (!x) throw new Abort(why); return x; }, txt: x => x.text, document: { querySelectorAll: () => open ? [{ text: 'Learn · ' + price(open) + ' point' + (price(open) > 1 ? 's' : '') }] : [] }, click: async f => { if (!f()) return false; clicked.push(open.id); done.add(open.id); return true; } };
   return { clicked, run: async () => { const did = []; await new Function(...Object.keys(env), code + '\nreturn learnPlanned;')(...Object.values(env))({ id: 'g1', key: 'glassworks 1', since: 1 }, 'Glassworks 1', did); return did; } };
 }
@@ -255,6 +255,10 @@ test('learning on the page: the whole plan of the building in order, nothing els
   const p = page(); assert.deepStrictEqual(await p.run(), ['Glassworks 1: learned Label one', 'Glassworks 1: learned Label two']); assert.deepStrictEqual(p.clicked, ['one', 'two']);
   const dear = page({ price: () => 9 }); await assert.rejects(dear.run(), /cannot learn/); assert.deepStrictEqual(dear.clicked, []);
   const shut = page({ state: () => 'locked' }); assert.match((await shut.run())[0], /points kept/); assert.deepStrictEqual(shut.clicked, []);
+  // v0.58.1: not allowed, switched off half way, no room in the request budget
+  for (const allow of [null, { skills: ['Mill 3'] }, { invest: true, repay: true }]) { const no = page({ allow }); assert.match((await no.run())[0], /not allowed/); assert.deepStrictEqual(no.clicked, []); }
+  let asked = 0; const off = page({ may: () => ++asked < 2 }); assert.match((await off.run())[1], /switched off/); assert.deepStrictEqual(off.clicked, ['one']);
+  let pages = 0; const full = page({ skillPause: async () => ++pages < 2 }); assert.match((await full.run())[1], /budget is used up/); assert.deepStrictEqual(full.clicked, ['one']);
 });
 
 test('unread trees: a few a pass, those that hold a level back first', () => {

@@ -105,7 +105,7 @@ Fare ~EUR 0.15 per person-km. Stop EUR 15,000, upkeep 20/day, catchment 400 m, m
 Bus depot level 3: EUR 12,000, 12 h. Maintenance 0.14/km on top of running cost.
 
 ## Truck service (read Dec 12, box truck)
-Price = restored points x EUR 12.50 (to 100 %). Time = 15 min + 30 s per point, -7 % (HQ Service network + Regional partners). From 38.8 %: EUR 765.50, 42 min. Wear 1.30 points per 100 km (about EUR 0.16/km on top of running cost and maintenance). Below 50 % "Service due", at or below 30 % may break down (above it never).
+Price = restored points x EUR 12.50 for a box truck, **EUR 30.00 for a semi tractor** (#53, Dec 22: 60.59 points = 1,817.70), to 100 %. So the EUR 1,500 limit refuses every semi below 50 %. Time = 15 min + 30 s per point, -7 % (HQ Service network + Regional partners). From 38.8 %: EUR 765.50, 42 min. Wear 1.30 points per 100 km (about EUR 0.16/km on top of running cost and maintenance). Below 50 % "Service due", at or below 30 % may break down (above it never).
 
 ## Bulk offers (list read Dec 12 17:52, 10 open)
 9-40 t, EUR 384-3,539; most need 3-4 tippers. Median about EUR 260 profit per tipper load, about 30 min. Tipper maintenance EUR 0.18/km.

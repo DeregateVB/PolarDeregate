@@ -1,9 +1,9 @@
-// Deploys the script copy of this repository into the running in-app browser without leaving the Director stopped.
+// Deploys the script copy of this repository into the running in-app browser and brings back the switches that were on.
 // Served by tools/history-server.js at /deploy; in the Imprint page run:
 //   (0,eval)(await (await fetch('http://127.0.0.1:8765/deploy',{credentials:'omit'})).text()); then read window.deployResult (a string) a few seconds later.
 // Order: (1) everything that can fail is checked BEFORE the Director is stopped (the copy can be fetched, parses, names its version; a frame exists),
 // (2) stop, then wait for the running pass to end (never cut a pass; if it does not end in time nothing is removed, call again),
-// (3) reload the script, (4) verify the right version runs and the Director is on; a failed restart is reported, with one more attempt.
+// (3) reload the script, (4) put back exactly the switches that were on before (v0.58.1: nothing ran = nothing is started) and verify them; a failed load is tried once more.
 async function plaDeploy(env = {}) {
   const w = env.window || (typeof window !== 'undefined' ? window : {}), doc = env.document || w.document;
   const sleep = env.sleep || (ms => new Promise(r => setTimeout(r, ms))), now = env.now || Date.now;
@@ -22,12 +22,18 @@ async function plaDeploy(env = {}) {
   if (!doc || !doc.body) return 'ABORT before stopping: no page to load the script into';
   const old = adv();
   if (old && !(old.state && old.stop && old.history)) return 'ABORT before stopping: the running copy lacks stop/state/history';
+  const names = ['director', 'jobs', 'recurring', 'bus', 'routes'];
+  const read = x => { const s = x.state(); let dir = s.director; if (dir === undefined) try { dir = JSON.parse((env.storage || w.localStorage).getItem('plaAdvisor.runningDirector')); } catch (e) { dir = false; } return Object.fromEntries(names.map(k => [k, !!(k === 'director' ? dir : s[k])])); };
+  const list = x => names.filter(k => x[k]).join(', ') || 'nothing';
+  // a run that was stopped for this deployment and called again (WAITING) still knows what was on
+  const was = old ? w.deployWas || read(old) : read({ state: () => ({ director: false }) });
   // (2) stop and wait for the pass
   if (old) {
     const t0 = now();
+    w.deployWas = was;
     old.stop();
     while (old.state().busy && now() - t0 < limit) await sleep(1000);
-    if (old.state().busy) return 'WAITING: a pass is still running; the old copy stops after it and the Director stays STOPPED until you run this line again (nothing was removed)';
+    if (old.state().busy) return 'WAITING: a pass is still running; the old copy stops after it and everything stays STOPPED until you run this line again (nothing was removed)';
     try { await old.history(); } catch (e) {}
   }
   // (3) load the new copy (the harness replaces the page body and keeps the script alive across game reloads)
@@ -40,14 +46,16 @@ async function plaDeploy(env = {}) {
   };
   let a = await load();
   if (!a) a = await load();
-  if (!a) return 'FAILED: the new copy did not load after two tries; the Director is STOPPED, load it by hand';
+  if (!a) return 'FAILED: the new copy did not load after two tries; everything is STOPPED (was on: ' + list(was) + '), load it by hand';
   // (4) start and verify
-  a.startDirector();
+  if (names.some(k => was[k])) a.switches(was);
   await sleep(2500);
   const st = adv() && adv().state();
   const v = adv() && adv().version;
-  if (v !== want) return 'FAILED: running version ' + v + ', expected ' + want + '; the Director may be stopped';
-  if (!st || st.status === 'Stopped') return 'FAILED: version ' + v + ' loaded but the Director did not start (status ' + (st && st.status) + ')';
-  return 'OK: version ' + v + ' running, status ' + st.status + ', ' + (a.queue ? a.queue().length : '?') + ' queued, at ' + new Date(now()).toLocaleTimeString('de-DE');
+  if (v !== want) return 'FAILED: running version ' + v + ', expected ' + want;
+  const is = st ? read(adv()) : null;
+  if (!is || names.some(k => is[k] !== was[k])) return 'FAILED: version ' + v + ' loaded, but on is ' + (is ? list(is) : 'unknown') + ' instead of ' + list(was);
+  delete w.deployWas;
+  return 'OK: version ' + v + ' running, on: ' + list(is) + ', ' + (a.queue ? a.queue().length : '?') + ' queued, at ' + new Date(now()).toLocaleTimeString('de-DE');
 }
 if (typeof module !== 'undefined') module.exports = { plaDeploy };

@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.58.0.
+Keep it up to date with every change. Current version: 0.58.1.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
@@ -87,6 +87,9 @@ One switch: jobs, recurring, bus and routes on, plus a loop that starts the matc
 ## Advisor (own window, no button; v0.13.0, grew out of the route watch of 0.12.0)
 **Intention (user, Dec 12):** a recommendation feature that checks everything in the game and says what the next game plan should be: are the production routes still good, and how should the money earned meanwhile be used (buses, bus stations/depots, buildings, trucks, depot levels, building levels)? It gets its own window that states its conclusions with the facts behind them. It never buys, builds, repays or resets anything.
 **Acts first (v0.25.0, user Dec 13: "check for skill points and then use them ... check production buildings ... put a market listing for the highest possible price"):**
+- **Permissions (v0.58.1):** skills, investments (upgrades, vehicles incl. the routes button's trucks, loans for them) and repayment are each off until switched on: `__plaAdvisor.permit('skills', ['Mill 3'])`, `permit('invest', true)`, `permit('repay', true)`; `permits()` and the panel show them. Not in the backup: a new browser starts with all off. Depots, bus depots and HQ learn only when named.
+- **Repayment evidence (v0.58.1):** surplus repays only after 6 h of passes that knew every candidate and bought none; anything unread keeps the cash.
+- **Skill order (v0.58.1):** a building learns once every tree and buyer in its chain (shared goods, trucks, buyers) is read; skill pages open only with room in the request budget.
 - **Production buildings and skills (v0.58.0, docs/building-model.md):** every production building, whatever its type, is judged from the game's own data; its skill tree is read when its page opens (at most 6 unread trees a pass) and its free points go to the best EUR a day per point that can be used. Unknown skills are reported and put off. The list below is only for depots, bus depots and HQ.
 - Skills: reads each building's free points (panel) and HQ's (Company page); learns in the order of `SKILL_ORDER` (from skills.md). A planned skill that needs more points is waited for. Drawback skills are not in the list; a branch is only picked on truck depots (Heavy haul).
 - Market: removed in v0.27.0 (user, Dec 14). Listings rarely sold and the reserved units blocked storage; goods routes sell instead.

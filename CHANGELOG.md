@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.58.1
+Spending needs its own permission, and what is unknown never repays a loan (activation check of Dec 22).
+- Three permissions, all off by default and not in the backup: `permit('skills', ['Mill 3'] | true | false)`, `permit('invest', true)`, `permit('repay', true)`. Every click that spends asks again. The panel shows them. `true` for skills means production buildings; depots, bus depots and HQ only by name.
+- "Investments" covers upgrades, vehicles, loans for them AND the trucks the routes button buys. "Check now" learns nothing without permission.
+- Repayment waits until every candidate is known (skill trees, buyers, next levels, idle trucks, parking, profit, bank) and no pass of 6 h found anything to buy. Dec 22 it would have repaid EUR 204,000 because nothing had been read yet.
+- Skills: a building learns only when all trees and buyers of its chain are read. More output of unknown worth, or a better branch, keeps the points from small savings.
+- Skill pages open only with room in the shared request budget (minute and last 10 s); a refusal ends the pass. The page's 43 equal reads of one tree share one answer.
+- No vehicle for a depot that does not park it, or whose parking is unknown; the depot page is checked again before the shop opens. A level that opens unusable places counts all of them.
+- /deploy brings back the switches that were on instead of starting the Director. New: `switches({ jobs: true })`.
+- The service note says the price (a semi costs EUR 30 a point, a box truck 12.50).
+
 ## 0.58.0
 One model for all production buildings and their skill trees (docs/building-model.md). No list of building types or production skills is left in the script.
 - Skill trees are read from the game when a skill page opens (effects, costs, limits, links, branches). Points go where they earn most a day per point, judged by the same function as a level upgrade; unknown or incomplete skills are reported and put off.

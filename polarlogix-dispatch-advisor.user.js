@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.58.0
+// @version      0.58.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSION = '0.58.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.58.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -1638,7 +1638,7 @@
           const trailers = d.trailers || [];
           return { number: d.number, pos: d.position || null, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
             trailerSpaces: d.trailerSpaces || 0, trailerRoom: (d.trailerSpaces || 0) - trailers.length, idleTrailers: trailers.filter(t => !t.coupledTo).map(t => ({ num: t.number, model: id(t.model), cap: t.capacity })),
-            upkeepEur: eur(d.upkeepCentsPerDay), construction: due(d.construction), next: next(d.nextLevel), vehicles };
+            upkeepEur: eur(d.upkeepCentsPerDay), construction: due(d.construction), next: d.nextLevel ? { ...next(d.nextLevel), parks: d.nextLevel.parkingClasses ? d.nextLevel.parkingClasses.map(id) : null } : null, vehicles };
         });
         return { depots, maxDepots: j.maxDepots, maxBusDepots: j.maxBusDepots, nextDepotLevel: j.nextDepotLevel, nextBusDepotLevel: j.nextBusDepotLevel };
       }
@@ -1959,7 +1959,27 @@
   const allowedBorrow = text => /^Borrow( €[\d,.]+)?$/.test(String(text || '').trim());
   // v0.54.0 (user, Dec 20): surplus cash repays loans - a certain 1.5 % a day. Surplus = cash above what is about to be needed
   // Repaying frees the same credit at the same rate (no fee seen), so only what falls due soon is held
-  const REPAY = { operatingH: 6, horizonH: 6, min: 5000, step: 1000, afterBorrowH: 6, slot: { freight: 21000, passenger: 15000 }, maxLoans: 15, jumpEur: 60000, everyMin: 15 };
+  const REPAY = { operatingH: 6, horizonH: 6, min: 5000, step: 1000, afterBorrowH: 6, slot: { freight: 21000, passenger: 15000 }, maxLoans: 15, jumpEur: 60000, everyMin: 15, quietH: 6, gapMin: 60 };
+  // v0.58.1: what is not known yet about the investments. Anything in this list means "not evaluated", never "nothing worth doing"
+  function capitalUnknown({ look, idle, depots, profit, bank }) {
+    const out = [], n = l => l.slice(0, 3).join(', ') + (l.length > 3 ? ' and ' + (l.length - 3) + ' more' : '');
+    if (!look) return ['the buildings and routes'];
+    const trees = Object.keys(look.skills || {}).filter(k => look.skills[k].state === 'unread'), levels = Object.keys(look.states || {}).filter(k => look.states[k].state === 'unknown');
+    if (trees.length) out.push('the skill trees of ' + n(trees.map(placeName)));
+    if ((look.ask || []).length) out.push('the buyers of routes ' + n(look.ask));
+    if (levels.length) out.push('the next level of ' + n(levels.map(placeName)));
+    if (!Number.isInteger(idle)) out.push('the idle trucks');
+    if (!depots || depots.some(d => CAPITAL[d.mode] && parksClass(d, CAPITAL[d.mode].cls) === null)) out.push('what each depot parks');
+    if (!(profit > 0)) out.push('the profit of a day');
+    if (!bank) out.push('the bank');
+    return out;
+  }
+  // v0.58.1: one pass that selects nothing proves nothing (trucks idle for an hour, a stall being repaired). Repayment waits until every pass of REPAY.quietH hours
+  // knew all candidates and bought none; an unknown, a purchase, or a gap without passes starts the count again
+  function repayEvidence(prev, { unknown, bought }, now) {
+    const steady = prev && prev.since > 0 && now >= prev.last && now - prev.last <= REPAY.gapMin * 60000;
+    return { unknown, last: now, since: unknown.length || bought ? 0 : steady ? prev.since : now };
+  }
   const allowedRepay = text => /^Repay( €[\d,.]+)?$/.test(String(text || '').trim());
   // dearest first, then biggest (fewer payments)
   function repayOrder(loans, amount) {
@@ -1978,7 +1998,7 @@
       .map(b => ({ what: 'truck for ' + b.key, cost: (RIGS[rigOf(b.recipe.outputs[0].good)] || RIGS.box).cost }));
   }
   // pure: what may be repaid now, and the reserve it leaves, item by item. opCostPerDay unknown = nothing is repaid
-  function repayPlan({ cash, open, rate, opCostPerDay, depots, waiting, lastBorrow, now }) {
+  function repayPlan({ cash, open, rate, opCostPerDay, depots, waiting, lastBorrow, evidence, now }) {
     const parts = [], hold = why => ({ amount: 0, reserve: parts.reduce((n, p) => n + p.eur, 0), parts, why });
     if (!(open > 0)) return hold('no loan is open');
     if (!(opCostPerDay > 0)) return hold('running costs not measured yet');
@@ -1987,17 +2007,22 @@
     for (const d of depots || []) {
       const c = d.construction, k = REPAY.slot[d.mode];
       if (!c || !d.next || !k || !(c.dueAt - now < REPAY.horizonH * 3600000)) continue;
-      const slots = d.next.slots - d.slots;
-      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * k });
+      const slots = d.next.slots - (parksClass(d, CAPITAL[d.mode].cls) === false ? d.used || 0 : d.slots);
+      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * (d.mode === 'freight' && parksClass(d.next, 'semi') === false ? CAPITAL.freight.price : k) });
     }
     for (const w of waiting || []) parts.push({ what: w.what + ' (waits for money)', eur: w.cost });
     const reserve = parts.reduce((n, p) => n + p.eur, 0);
     if (lastBorrow && now - lastBorrow < REPAY.afterBorrowH * 3600000) return hold('borrowed less than ' + REPAY.afterBorrowH + ' h ago');
+    if (!evidence) return hold('the investments were not evaluated');
+    if (evidence.unknown.length) return hold('not all investments are known: ' + evidence.unknown.join('; '));
+    if (!(evidence.since > 0) || now - evidence.since < REPAY.quietH * 3600000) return hold('investments come first: nothing worthwhile was found for ' + (evidence.since > 0 ? Math.floor((now - evidence.since) / 360000) / 10 : 0) + ' of ' + REPAY.quietH + ' h');
     const amount = Math.min(open, Math.floor(((cash || 0) - reserve) / REPAY.step) * REPAY.step);
     return amount >= REPAY.min ? { amount, reserve, parts, why: null } : hold('cash is not above the reserve by ' + REPAY.min);
   }
   const CAPITAL = { reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
-    freight: { model: 'Stoltra Cityliner', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', price: 15000, perSlot: 3400 } };
+    freight: { model: 'Stoltra Cityliner', cls: 'box_truck', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', cls: 'solo_bus', price: 15000, perSlot: 3400 } };
+  // v0.58.1: does this depot (or its next level) park that class? null = the game did not say, which never approves a purchase
+  const parksClass = (d, cls) => d && Array.isArray(d.parks) && d.parks.length ? d.parks.includes(cls) : null;
   // v0.56.2: free box trucks from the jobs pass's samples [time, box, bulk, ...], or null = unknown. Unknown is never zero.
   // Usable: whole numbers, not from the future, no older than fleet data may be (WORLD.staleSec.depots), and newer than the last purchase (it changed the count)
   function idleCount(samples, now, boughtAt) {
@@ -2036,6 +2061,8 @@
     for (const d of depots || []) {
       const k = CAPITAL[d.mode], free = d.slots - d.used;
       if (!k) continue;
+      const fits = parksClass(d, k.cls);
+      if (fits !== true) { if (free > 0) skipped.push({ what: k.model + ' for ' + name(d), why: fits === null ? 'which vehicles it parks is unknown' : 'it does not park this vehicle at level ' + d.level }); continue; }   // its empty places are of no use yet
       if (free > 0 && !wanted(d)) skipped.push({ what: k.model + ' for ' + name(d), why: whyNot(d) });
       for (let i = 0; i < free; i++) {
         if (wanted(d) && (d.mode !== 'freight' || trucks-- > 0)) items.push({ list: [{ kind: 'vehicle', depot: name(d), model: k.model, cost: k.price }], what: k.model + ' for ' + name(d), rank: Math.max(k.perSlot, perSlot[d.mode] || 0) / k.price });
@@ -2046,8 +2073,9 @@
     for (const d of depots || []) {
       const k = CAPITAL[d.mode];
       if (!k || !d.next || d.construction) continue;
-      const gain = d.next.slots - d.slots, what = name(d) + ' to level ' + d.next.level, worth = gain * Math.max(k.perSlot, perSlot[d.mode] || 0), whole = d.next.costEur + gain * k.price;
-      if (!(worth > 0)) skipped.push({ what, why: 'it parks no more vehicles' });
+      const then = parksClass(d.next, k.cls), gain = d.next.slots - (parksClass(d, k.cls) ? d.slots : d.used), what = name(d) + ' to level ' + d.next.level, worth = gain * Math.max(k.perSlot, perSlot[d.mode] || 0), whole = d.next.costEur + gain * k.price;
+      if (then !== true) skipped.push({ what, why: then === null ? 'which vehicles its next level parks is unknown' : 'its next level does not park a ' + k.model });
+      else if (!(worth > 0)) skipped.push({ what, why: 'it parks no more vehicles' });
       else if (!wanted(d)) skipped.push({ what, why: whyNot(d) });
       else if (slots[d.mode] > 0) skipped.push({ what, why: slots[d.mode] + ' slots are still empty' });
       else { items.push({ list: [{ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(whole / worth) }], what, rank: worth / whole }); break; }
@@ -2071,6 +2099,15 @@
   const UPGRADE = { afterCosts: 0.85, buyerDays: 3, asksPerPass: 2 };
   const sellKey = x => x.pos ? x.pos.map(n => (+n).toFixed(4)).join(',') : String(x.label);
   const placeName = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
+  // ---------------- v0.58.1, pure: what the script may spend. Off unless the user switched exactly this on; not in the backup, so a new browser starts with everything off.
+  // skills: false, true (every production building) or a list of names. Depots, bus depots and HQ follow a fixed list and are not judged by earnings: only by name
+  const PERMITS = ['skills', 'invest', 'repay'];
+  function permitsOf(saved) {
+    const p = saved && typeof saved === 'object' ? saved : {}, names = Array.isArray(p.skills) ? p.skills.filter(x => typeof x === 'string' && x.trim()).map(nameKey) : null;
+    return { skills: names ? (names.length ? names : false) : p.skills === true, invest: p.invest === true, repay: p.repay === true };
+  }
+  const permitted = (p, what, name, judged = true) => !PERMITS.includes(what) ? false : Array.isArray(p[what]) ? p[what].includes(nameKey(name)) : p[what] === true && (what !== 'skills' || judged);
+  const permitLine = p => 'Allowed: skills ' + (Array.isArray(p.skills) ? p.skills.map(placeName).join(', ') : p.skills ? 'all production' : 'no') + ' · investments ' + (p.invest ? 'yes' : 'no') + ' · repayment ' + (p.repay ? 'yes' : 'no');
   // ---------------- v0.58.0, pure: skills of any production building, from its tree data alone (no list per building type)
   // What an effect type changes in the building record: factor = 1 + sign * points / 10,000, a drawback counts against it. Checked on Dec 22 against all 30 buildings.
   // No "on": the game says what it does, but its worth in EUR cannot be told from the building's figures. A type missing here is unknown: reported, never bought.
@@ -2156,12 +2193,16 @@
     const top = Math.max(1, ...solo.values()), { paths, deferred } = skillPaths(t, n => (solo.get(n.id) || 0) / top);
     const all = paths.map(p => ({ ...p, look: judge(withSkills(b, p.steps)) })), rate = p => p.look.gain / p.cost, good = all.filter(p => p.look.state === 'ready').sort((x, y) => rate(y) - rate(x) || x.cost - y.cost);
     const fork = good.find(p => p.choice), extra = { deferred, ...(fork ? { choice: { node: fork.node, gain: fork.look.gain, points: fork.cost } } : {}) }, best = good.find(p => !p.choice);
+    // v0.58.1: more output of unknown worth may be the best use of these points: nothing smaller is learned before it is known
+    const blind = all.find(p => !p.choice && p.look.state === 'unknown' && p.look.want > 0) || (best ? null : all.find(p => !p.choice && p.look.state === 'unknown'));
+    if (blind) return say('unknown', blind.look.why, { ...extra, ask: blind.look.ask });
+    // a branch that earns more a point and could not be paid any more afterwards: the points are kept for the user's pick
+    if (best && fork && rate(fork) > rate(best) && b.skillPoints - best.cost < fork.cost) return say('choice', 'its branch would earn more than what is open without it', extra);
     if (best) {
       const it = { node: best.node, steps: best.steps, points: best.cost, gain: best.look.gain, raises: best.look.want > 0, evidence: best.look.evidence, ...extra };
       return best.cost <= b.skillPoints ? say('ready', '', it) : say('save', 'keeps ' + b.skillPoints + ' of ' + best.cost + ' points for ' + placeName(best.node), it);
     }
-    const blind = all.find(p => !p.choice && p.look.state === 'unknown'), full = all.find(p => !p.choice && p.look.want > 0);
-    if (blind) return say('unknown', blind.look.why, { ...extra, ask: blind.look.ask });
+    const full = all.find(p => !p.choice && p.look.want > 0);
     if (fork) return say('choice', 'only its branch is left to pick', extra);
     if (!all.length) return say(deferred.length ? 'unknown' : 'none', deferred.length ? 'none of its open skills can be judged' : 'nothing left to learn', extra);
     return say('blocked', full ? full.look.why : 'none of its open skills would earn anything now', extra);
@@ -2355,7 +2396,49 @@
   }
   // skill pages opened back to back were refused by the server (429): a few unread trees a pass, those that hold a level back first
   const TREES_PER_PASS = 6;
-  const treesToRead = ({ skills, states }) => { const wait = k => (states[k] || {}).held ? 0 : 1; return Object.keys(skills).filter(k => skills[k].state === 'unread').sort((a, b) => wait(a) - wait(b)).slice(0, TREES_PER_PASS); };
+  const treesToRead = ({ skills, states }, first) => { const wait = k => first && first.has(k) ? -1 : (states[k] || {}).held ? 0 : 1; return Object.keys(skills).filter(k => skills[k].state === 'unread').sort((a, b) => wait(a) - wait(b)).slice(0, TREES_PER_PASS); };
+  // v0.58.1: everything a building shares goods, trucks or a buyer with. Its points are only spent once all of that can be compared
+  function chainOf(key, { buildings, routes, vehicles }) {
+    const flows = routeFlows(routes, buildings, vehicles), sold = new Map((routes || []).map(r => [r.number, r.stops.filter(x => x.actions.includes('sell')).map(sellKey)])), keys = new Set([key]), nums = new Set();
+    for (let more = true; more;) {
+      more = false;
+      const rigs = new Set(flows.filter(f => nums.has(f.number)).flatMap(f => f.vehicles)), shops = new Set([...nums].flatMap(n => sold.get(n) || []));
+      for (const f of flows) if (!nums.has(f.number) && (f.sources.concat(f.takers).some(k => keys.has(k)) || f.vehicles.some(v => rigs.has(v)) || (sold.get(f.number) || []).some(x => shops.has(x)))) { nums.add(f.number); f.sources.concat(f.takers).forEach(k => keys.add(k)); more = true; }
+    }
+    return { keys, routes: nums };
+  }
+  // pure: what the next skill step opens: trees to read, and buildings that may learn now, best use of points first. waits = why the others do not
+  function skillWork(look, input, permits, points = {}) {
+    const mine = Object.keys(look.skills).filter(k => permitted(permits, 'skills', k)), chains = new Map(mine.map(k => [k, chainOf(k, input)])), first = new Set([...chains.values()].flatMap(c => [...c.keys]));
+    // money needs every tree known (a level waits for free points); skills alone need only the chains of the buildings that may learn
+    const all = permits.invest || permits.repay, skills = all ? look.skills : Object.fromEntries(Object.entries(look.skills).filter(([k]) => first.has(k)));
+    const read = treesToRead({ ...look, skills }, first), learn = [], waits = {};
+    for (const key of new Set(look.learn.map(x => x.key))) {
+      if (!chains.has(key)) { waits[key] = 'learning is not allowed for it'; continue; }
+      const c = chains.get(key), tree = [...c.keys].find(k => (look.skills[k] || {}).state === 'unread'), buyer = (look.ask || []).find(n => c.routes.has(n));
+      if (tree) waits[key] = 'the skill tree of ' + placeName(tree) + ' in its chain was not read yet';
+      else if (buyer !== undefined) waits[key] = 'what the buyer of route ' + buyer + ' in its chain takes was not read yet';
+      else learn.push(key);
+    }
+    return { read, learn, waits };
+  }
+  // v0.58.1, measured Dec 22: a skill page asks for its tree about 43 times (48 requests); the 6th page within 7 s was refused at 232 requests in 10 s, and the page's own retries then doubled the calls.
+  // A page is opened only when the shared budget has room for all of it, in the minute and in the last 10 seconds, and not while the server refuses
+  const SKILL_PAGE = { reqs: 50, burstMs: 10000, burst: 150, reuseMs: 2000 };
+  const skillPageWait = (reqs, hits, now, o = BUDGET) => Math.max(budgetWait(reqs, hits, now, 'plan', { ...o, plan: o.plan - SKILL_PAGE.reqs }), budgetWait(reqs, hits, now, 'plan', { ...o, windowMs: SKILL_PAGE.burstMs, plan: SKILL_PAGE.burst - SKILL_PAGE.reqs }));
+  // identical reads of one skill tree share one answer (also a refusal) while it is on its way and shortly after. Any write clears it. send = the page's own request
+  function sharedReads(clock = Date.now, ttl = SKILL_PAGE.reuseMs) {
+    const open = new Map();
+    const get = (key, send) => {
+      let h = open.get(key), first = false;
+      if (!h || (h.at !== null && clock() - h.at >= ttl)) {
+        first = true; h = { at: null, answer: send() }; open.set(key, h);
+        const mine = h; h.answer.then(() => { mine.at = clock(); }, () => { if (open.get(key) === mine) open.delete(key); });
+      }
+      return { first, answer: h.answer.then(r => r.clone(), e => { if (first) throw e; return get(key, send).answer; }) };   // the first asker gave up (page left): the next one asks itself
+    };
+    return { get, clear: () => open.clear() };
+  }
   // the game draws each skill at its own x/y times one scale: found by place, checked by state, so no table of names is needed. drawn = [{ label, x, y }]
   function skillOnPage(tree, id, drawn) {
     const n = tree.nodes.find(x => x.id === id), far = l => Math.max(0, ...l.flatMap(p => [Math.abs(p.x), Math.abs(p.y)])), at = tree.nodes.filter(x => Number.isFinite(x.x) && Number.isFinite(x.y));
@@ -2925,7 +3008,7 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, repayEvidence, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   if (typeof document === 'undefined') { // Node (tests)
     module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
@@ -3105,9 +3188,13 @@
   const nativeFetch = window.fetch;
   const hits429 = [];   // v0.34.31: when the game answered 429 (only the status is looked at, nothing of the request or the answer)
   const reqs = [];   // v0.44.0: when the page made a request (only the time), for the shared request budget
+  const treeReads = sharedReads();
   window.fetch = function (...args) {
-    const answer = nativeFetch.apply(window, args);
-    reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600);
+    const send = () => { const a = nativeFetch.apply(window, args); reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600); return a; };
+    let answer;
+    const get = ((args[1] && args[1].method) || (args[0] && args[0].method) || 'GET').toUpperCase() === 'GET', tree = get && PARSE.treeUrl(String((args[0] && args[0].url) || args[0]));
+    if (tree) { const r = treeReads.get(tree, send); if (!r.first) return r.answer; answer = r.answer; }
+    else { answer = send(); if (!get) { treeReads.clear(); answer.then(() => treeReads.clear(), () => {}); } }
     try {
       answer.then(r => { if (r && r.status === 429) { hits429.push(Date.now()); hits429.splice(0, hits429.length - 2000); } }).catch(() => {});
       if (/\/api\/depots(\?|$)/.test(String((args[0] && args[0].url) || args[0])))
@@ -3391,7 +3478,7 @@
       need(await waitFor(payButton), 'no price shown for ' + tag);
       const price = money(txt(payButton()));
       if (!(price !== null && price <= S.serviceMaxEur)) { const sk = load('svcSkip', {}); sk[t.num] = Date.now(); save('svcSkip', sk); }
-      need(price !== null && price <= S.serviceMaxEur, 'service of ' + tag + ' costs more than EUR ' + S.serviceMaxEur + ', left to you');
+      need(price !== null && price <= S.serviceMaxEur, 'service of ' + tag + ' costs ' + (price === null ? 'an unreadable amount' : 'EUR ' + Math.round(price)) + ', the limit is EUR ' + S.serviceMaxEur + ': left to you');
       need(await click(payButton), 'cannot pay the service of ' + tag);
       booked.set(t.num, Date.now());
       need(await waitFor(() => !payButton()), 'service of ' + tag + ' not confirmed');
@@ -4544,14 +4631,22 @@
     const trial = load('trial', null), acted = load('actions', []), judged = judgeActions(acted, economy(), Date.now(), load('ledger', []));
     return (trial && trial.route ? [trial.from, trial.to] : []).concat(acted.filter((x, i) => x.kind === 'upgrade' && judged[i].verdict === 'no gain' && Date.now() - x.t < LEDGER.forgetDays * 864e5).map(x => x.target)).map(nameKey);
   };
-  const chainLook = (skip = []) => world.buildings && world.routes ? upgradeQueue({ buildings: world.buildings.data.buildings.map(b => ({ ...b, tree: treeOf(b.id) })), routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), skip }) : null;
+  const chainInput = (skip = []) => world.buildings && world.routes ? { buildings: world.buildings.data.buildings.map(b => ({ ...b, tree: treeOf(b.id) })), routes: world.routes.data.routes, vehicles: fleetNow(), prices: load('prices', {}), buyers: load('buyers', {}), skip } : null;
+  const chainLook = skip => { const i = chainInput(skip); return i && upgradeQueue(i); };
+  // may a skill page be opened now? the jobs go on while it has to wait, so nothing sleeps here for long
+  const skillRoom = () => skillPageWait(reqs, hits429, Date.now());
+  async function skillPause() { for (let ms, t0 = Date.now(); (ms = skillRoom()) > 0 && Date.now() - t0 < SKILL_PAGE.burstMs + 2000;) await sleep(Math.min(ms, 500)); return !skillRoom(); }
   // on an open production tree: learn exactly the steps judged worth it. Each one is checked on the page (place, state, price) before it is clicked
   async function learnPlanned(b, where, did) {
     need(await waitFor(() => trees[b.id] && trees[b.id].at > b.since && (trees[b.id].problem || skillNodes().length)), where + ': skill tree did not load');
     const plan = chainLook(upgradeSkip()), mine = plan && plan.learn.filter(x => x.key === b.key).flatMap(x => x.steps), look = plan && plan.skills[b.key];
     if (!mine || !mine.length) { did.push(where + ': ' + (look ? look.why || 'nothing to learn now' : 'routes not known, nothing learned')); return; }
+    const work = skillWork(plan, chainInput(upgradeSkip()), permits());
+    if (!work.learn.includes(b.key)) { did.push(where + ': skill tree read, points kept, ' + work.waits[b.key]); return; }
     const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
     for (const step of mine) {
+      if (!may('skills', b.key)) { did.push(where + ': learning was switched off'); return; }
+      if (!await skillPause()) { did.push(where + ': the request budget is used up, ' + placeName(step.id) + ' later'); skillsAsked = true; return; }
       const i = skillOnPage(trees[b.id], step.id, drawn()), name = i >= 0 ? drawn()[i].label.replace(/, can be learned$/, '') : '';
       if (i < 0) { did.push(where + ': ' + placeName(step.id) + ' not found as learnable on its page, points kept'); return; }
       const learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && +m[1] === step.cost; });
@@ -4566,6 +4661,8 @@
   async function learnHere(kind, where, did) {
     need(await waitFor(() => skillNodes().length && PARSE.points(pageText()) !== null), where + ': skill tree did not load');
     for (let n = 0; n < 15; n++) {
+      if (!may('skills', where, false)) { did.push(where + ': learning is not allowed for it'); return; }
+      if (!await skillPause()) { did.push(where + ': the request budget is used up, the rest later'); skillsAsked = true; return; }
       const left = PARSE.points(pageText()), next = nextSkill(kind, labels());
       if (!left) return;
       if (!next) { did.push(where + ': ' + left + ' skill point(s) free, nothing in the plan for them - your choice'); return; }
@@ -4589,29 +4686,39 @@
     // v0.54.0: "kept" was decided by the plan of that day - a changed plan looks at every tree again
     const plans = planPrints(SKILL_ORDER), before_ = load('keptPlan', null);
     if (JSON.stringify(before_) !== JSON.stringify(plans)) { save('keptPoints', keptAfter(load('keptPoints', {}), before_, plans)); save('keptPlan', plans); }
-    const kept = load('keptPoints', {}), look = chainLook(upgradeSkip()), mine = look ? new Map(world.buildings.data.buildings.map(b => [b.key, b])) : new Map();
-    const wanted = look ? new Set(look.learn.map(x => x.key).concat(treesToRead(look))) : new Set();
-    const todo = skillTargets(owned, wanted, fresh_('skills'), kept);
+    const kept = load('keptPoints', {}), input = chainInput(upgradeSkip()), look = input && upgradeQueue(input), mine = look ? new Map(world.buildings.data.buildings.map(b => [b.key, b])) : new Map();
+    const work = look ? skillWork(look, input, permits()) : { read: [], learn: [], waits: {} }, order = work.learn.concat(work.read), wanted = new Set(order);
+    const todo = skillTargets(owned, wanted, fresh_('skills'), kept), place = b => { const i = order.indexOf(buildingKey(b.name)); return i < 0 ? order.length : i; };
+    todo.list = todo.list.filter(b => b.kind === 'production' || may('skills', b.name, false)).sort((a, b) => place(a) - place(b));
+    todo.hq = todo.hq && may('skills', 'HQ', false);
+    // a refusal while a page is open: leave it (its retries stop with it) and go on in a later pass
+    const refused = (since, name) => { if (!hits429.some(t => t >= since)) return false; did.push('Skills: the server refused requests at ' + name + ', the rest later'); skillsAsked = true; return true; };
     const keep = (name, n) => { kept[name] = n; save('keptPoints', kept); };
     for (const b of todo.list) {
+      if (!await skillPause()) { did.push('Skills: the request budget is used up, ' + b.name + ' and the rest later'); skillsAsked = true; return; }
+      const opened = Date.now();
       await buildingsList();
+      await gate(b.name);
       need(await click(() => [...panel().querySelectorAll('button')].find(x => txt(x).startsWith(b.name + ' · '))), 'cannot open ' + b.name);
       const tree = () => [...panel().querySelectorAll('a')].find(a => /\/skills$/.test(a.getAttribute('href') || ''));
       const seen = need(await waitFor(() => { const p = panel() && tree() ? PARSE.points(panel().innerText) : null; return p === null ? null : { points: p }; }), b.name + ': skill points not readable');
       if (!seen.points) { if (b.kind !== 'production') keep(b.name, 0); continue; }
       const own = b.kind === 'production' && mine.get(buildingKey(b.name)), since = Date.now();
+      treeReads.clear();   // this look needs a new answer
       need(await click(tree), b.name + ': cannot open the skill tree');
       if (own) {
         try { await learnPlanned({ id: own.id, key: own.key, since }, b.name, did); }
-        catch (e) { if (!(e instanceof Abort)) throw e; did.push(e.message); if (!trees[own.id] || trees[own.id].at < since) { trees[own.id] = { building: own.id, problem: 'its skill tree could not be read', at: Date.now() }; save('trees', trees); } }
-        await toMap(); continue;
+        catch (e) { if (!(e instanceof Abort)) throw e; did.push(e.message); if (!hits429.some(t => t >= since) && (!trees[own.id] || trees[own.id].at < since)) { trees[own.id] = { building: own.id, problem: 'its skill tree could not be read', at: Date.now() }; save('trees', trees); } }
+        await toMap(); if (refused(opened, b.name)) return; continue;
       }
       await learnHere(b.kind, b.name, did);
       keep(b.name, PARSE.points(pageText()) || 0);
       await toMap();
+      if (refused(opened, b.name)) return;
     }
     if (!todo.hq) { if (did.length === before) did.push('Skills: no free points'); return; }
     // HQ: its points are only shown on the Company page
+    if (!await skillPause()) { did.push('Skills: the request budget is used up, HQ later'); skillsAsked = true; return; }
     need(await click(linkTo('/play/company')), 'no Company link');
     const hq = () => [...document.querySelectorAll('main a, main button')].find(a => /^HQ skills$/i.test(txt(a)));
     need(await waitFor(hq) && await click(hq), 'HQ skills not found');
@@ -5158,12 +5265,21 @@
     await buildingsList();
     return out;
   }
+  const permits = () => permitsOf(load('permits', null)), may = (what, name, judged) => permitted(permits(), what, name, judged);
+  function setPermit(what, v) {
+    if (!PERMITS.includes(what)) return 'unknown permission ' + what + ': ' + PERMITS.join(', ');
+    save('permits', { ...load('permits', {}), [what]: what === 'skills' && typeof v === 'string' ? [v] : v });
+    log('Director: ' + permitLine(permits())); render();
+    return permits();
+  }
   async function buyClick(find, price) {
+    if (!may('invest')) return false;
     const el = find(); if (!el || el.disabled || !allowedBuy(txt(el), price)) return false;
     audit('BUY', el); el.click();
     return true;
   }
   async function capitalClick(find, cost) {
+    if (!may('invest')) return false;
     const el = find(); if (!el || el.disabled || !allowedCapital(txt(el), cost)) return false;
     audit('BUY', el); el.click();
     return true;
@@ -5260,15 +5376,20 @@
     // an upgrade that only lacks its buyer's hourly amount: read it at the route's sell stop (nothing is changed), then judge again
     if (ups.ask.length && await readBuyers(ups.ask)) ups = judge();
     for (const u of ups.queue) u.gain *= learned;
-    if (ups.learn.length || Object.values(ups.skills).some(x => x.state === 'unread')) skillsAsked = true;   // v0.58.0: learned in the skill step
+    const work = skillWork(ups, chainInput(skip), permits());
+    if (work.read.length || work.learn.length) skillsAsked = true;   // v0.58.0: learned in the skill step
     for (const n of skillNotes(ups)) log('Director: skills - ' + n);
     if (ups.queue.length) log('Director: feasible - ' + ups.queue.map(u => u.keys.concat(u.skills.map(x => x.key + ' skills')).map(placeName).join(' with ') + ' +EUR ' + Math.round(u.gain) + '/day (' + Object.entries(u.evidence).map(([k, v]) => k + ' ' + v).join(', ') + ')').join('; '));
     for (const j of judged.filter(x => x.kind === 'upgrade' || x.kind === 'build')) log('Director: investment ' + j.what + ': ' + j.verdict + (j.daysLeft ? ', ' + j.daysLeft + ' days of figures to go' : '') + (j.nowPerDay !== undefined ? ', now EUR ' + j.nowPerDay + '/day against ' + j.beforePerDay + ' before (expected +' + j.predictedPerDay + ')' : ''));
-    const plan = capitalPlan({ debt: (load('bank', null) || {}).open || 0, loan: money.available, rate: money.rate, queue: ups.queue, states: ups.states, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: profitOf(stats, Date.now()), cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: idleCount(load('idle', []), Date.now(), Math.max(0, ...load('capital', []).map(x => x[0]), ...load('rigsBought', []))), spent: today().reduce((n, x) => n + x[1], 0) });
+    const profit = profitOf(stats, Date.now()), idleNow = idleCount(load('idle', []), Date.now(), Math.max(0, ...load('capital', []).map(x => x[0]), ...load('rigsBought', [])));
+    const plan = capitalPlan({ debt: (load('bank', null) || {}).open || 0, loan: money.available, rate: money.rate, queue: ups.queue, states: ups.states, perSlot: { passenger: buses && day.Fare ? Math.round(day.Fare / buses * 0.75) : 0 }, dayLimit: profit, cash: head.cash, depots: snap.data.depots, waiting: stops && stops.data.waiting, buildings: world.buildings && world.buildings.data.buildings, idle: idleNow, spent: today().reduce((n, x) => n + x[1], 0) });
     if (plan.skipped.length) log('Director: not bought - ' + plan.skipped.slice(0, 6).map(x => x.what + ': ' + x.why).join('; ') + ' (cash EUR ' + Math.round(head.cash) + ', loan room EUR ' + Math.round(money.available) + ')');
     const waiting = openOps('buy')[0], failed = [];
     if (waiting && plan.actions.length) log('Director: nothing is bought, a purchase is unfinished: ' + waiting.target + ' (' + waiting.stage + ')');
-    for (const a of waiting ? [] : plan.actions) {
+    const allowed = may('invest');
+    if (!allowed && plan.actions.length) log('Director: investments are not allowed, would do - ' + plan.actions.map(a => (a.model ? a.model + ' for ' + a.depot : a.depot + ' to level ' + a.level) + ' EUR ' + a.cost).join('; '));
+    for (const a of waiting || !allowed ? [] : plan.actions) {
+      if (!may('invest') || !runDirector) { failed.push({ what: a.depot, cost: a.cost }); continue; }   // switched off during the pass: the rest stays undone
       try {
         const tractor = a.kind === 'vehicle' ? { model: a.model, price: a.cost } : null;
         const spec = { target: a.depot, depot: +a.depot.match(/\d+/)[0], cost: a.cost, borrow: a.borrow || 0, openBefore: (load('bank', null) || {}).open, tractor, trailer: null, upgrade: a.kind === 'vehicle' ? null : { depot: a.depot, level: a.level }, before: fleetNow().map(v => v.num) };
@@ -5276,7 +5397,7 @@
         const counted = hook => async stage => { if (stage === 'buy-click') save('capital', today().concat([[Date.now(), a.cost]])); await hook(stage); };
         await asAbort(() => guardedBuy(opsLog, spec, {
           borrow: (n, hook) => borrow(n, hook),
-          buy: hook => buyRig({ tractor: a.model, tractorPrice: a.cost }, +a.depot.match(/\d+/)[0], a.depot, counted(hook)),
+          buy: hook => buyRig({ tractor: a.model, tractorPrice: a.cost, parks: /^Bus/.test(a.depot) ? null : RIGS.box.parks }, +a.depot.match(/\d+/)[0], a.depot, counted(hook)),
           upgrade: async hook => { upgraded = await upgradeDepot(a, counted(hook)); },
         }));
         if (a.kind === 'vehicle') { log('Director: bought ' + a.model + ' for ' + a.depot + ' (EUR ' + a.cost + ')'); }
@@ -5285,7 +5406,10 @@
       } catch (e) { if (!(e instanceof Abort)) throw e; failed.push({ what: a.depot, cost: a.cost }); log('Director: ' + a.depot + ': ' + e.message); }
       finally { await toMap(); }
     }
-    await repayStep(failed.concat(plan.skipped.filter(x => x.cost).map(x => ({ what: x.what, cost: x.cost }))));
+    const unknown = capitalUnknown({ look: chainLook(skip), idle: idleNow, depots: snap.data.depots, profit, bank: load('bank', null) });
+    const evidence = repayEvidence(load('repayQuiet', null), { unknown, bought: plan.actions.length > 0 }, Date.now());
+    save('repayQuiet', evidence);
+    await repayStep(failed.concat(allowed ? [] : plan.actions.map(a => ({ what: a.depot, cost: a.cost })), load('rigWaits', []).filter(x => Date.now() - x.at < 864e5), plan.skipped.filter(x => x.cost).map(x => ({ what: x.what, cost: x.cost }))), evidence);
   }
   // v0.40.1: move a building (user, Dec 19). Only these two buttons; forbidden() keeps blocking them everywhere else.
   async function moveClick(find) {
@@ -5381,6 +5505,7 @@
   async function buyRig(key, depotN, place, hook) {
     const rig = typeof key === 'object' ? key : RIGS[key], page = () => (document.querySelector('main') || document.body).innerText;
     if (place) await openPlace(place); else await openDepot(depotN);
+    if (rig.parks) { const at = need(await waitFor(() => panel() && PARSE.depotInfo(panel().innerText)), 'what the depot parks is not readable'); need(at.parks.includes(rig.parks), 'depot ' + depotN + ' does not park a ' + rig.parks + ' (it parks ' + at.parks.join(', ') + ')'); }
     const shop = () => [...document.querySelectorAll('a')].find(a => txt(a) === 'Buy vehicle');
     need(await buyClick(shop, 1), 'cannot open the shop of depot ' + depotN);
     need(await waitFor(() => PARSE.shop(page()), 15000), 'shop not readable');
@@ -5429,6 +5554,7 @@
   const loanRoom = () => { const l = load('bank', null); return { available: l ? l.available : 0, rate: l ? l.rate : FINANCE.rate }; };
   // v0.52.0 (user, Dec 20): take exactly what a decided purchase is short, never money to leave lying
   async function borrow(short, hook) {
+    if (!may('invest')) throw Object.assign(new Abort('investments are not allowed'), { noClick: true });
     const amount = Math.max(FINANCE.minLoan, Math.ceil(short));
     const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
     const main = () => document.querySelector('main') || document.body;
@@ -5453,6 +5579,7 @@
   }
   // v0.54.0: repay loan by loan through the loan's own form; each payment must show up in the open sum before the next one
   async function repay(amount) {
+    need(may('repay'), 'repayment is not allowed');
     const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
     const main = () => document.querySelector('main') || document.body;
     const rows = () => [...main().querySelectorAll('tr')];
@@ -5489,19 +5616,24 @@
     } finally { await toMap(); }
   }
   // after the investments: what is left over and not needed soon pays off loans
-  async function repayStep(waiting) {
+  async function repayStep(waiting, evidence) {
+    if (!may('repay')) return;
+    if (!runDirector) return;   // stopped during the pass
     if (openOps('buy').length || !storageOk()) { log('Director: no repayment while a purchase is unfinished or this browser cannot save'); return; }
     const head = PARSE.header((document.querySelector('header') || {}).innerText), bank = load('bank', null), stats = load('earnings', null);
     if (!head || !bank || !world.depots) return;
     const day = (stats && stats.pnl && stats.pnl.yesterday) || {}, now = Date.now();
-    const p = repayPlan({ cash: head.cash, open: bank.open, rate: bank.rate, opCostPerDay: -(day['Operating costs'] || 0), depots: world.depots.data.depots, waiting: waiting.concat(buildWaits(world.buildings && world.buildings.data.buildings, now)), lastBorrow: load('borrowedAt', 0), now });
+    const p = repayPlan({ cash: head.cash, open: bank.open, rate: bank.rate, opCostPerDay: -(day['Operating costs'] || 0), depots: world.depots.data.depots, waiting: waiting.concat(buildWaits(world.buildings && world.buildings.data.buildings, now)), lastBorrow: load('borrowedAt', 0), evidence, now });
     log('Director: reserve EUR ' + p.reserve + ' (' + p.parts.map(x => x.what + ' ' + x.eur).join(', ') + '), ' + (p.amount ? 'repaying EUR ' + p.amount : 'no repayment: ' + p.why));
     save('repayMark', head.cash - p.amount);
     if (!p.amount) return;
     try { await repay(p.amount); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: repayment stopped, ' + e.message); }
   }
   async function buyRigs(wants, notes) {
-    if (!wants.length) return 0;
+    if (!wants.length) { save('rigWaits', []); return 0; }
+    const unpaid = [];   // v0.58.1: wanted trucks that only lack money or permission keep their price out of a repayment
+    save('rigWaits', unpaid);
+    if (!may('invest')) { for (const w of wants) { unpaid.push({ what: 'truck for ' + w.name, cost: RIGS[w.rig].cost, at: Date.now() }); notes.push(w.name + ': no truck bought, investments are not allowed'); } save('rigWaits', unpaid); return 0; }
     const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
     let cash = head.cash, bought = 0, depots = null;
     const waiting = openOps('buy')[0];
@@ -5512,6 +5644,7 @@
       if (veto) { notes.push(w.name + ': no truck added, ' + veto); continue; }
       if (w.freeKnown !== true) { notes.push(w.name + ': no truck bought, the free trucks of the depot were not read'); continue; }
       const rig = RIGS[w.rig], why = mayBuy({ cash, cost: rig.cost, perDay: w.perDay - RIG_UPKEEP, used: w.used, boughtToday: day.length, boughtPass: bought, loan: loanRoom().available });
+      if (/^cash and loan/.test(why || '')) { unpaid.push({ what: 'truck for ' + w.name, cost: rig.cost, at: Date.now() }); save('rigWaits', unpaid); }
       if (why) { notes.push(w.name + ': no ' + rig.tractor + ' bought, ' + why); continue; }
       depots = depots || await readDepotInfos();
       const d = pickDepot(depots, rig);
@@ -5986,7 +6119,7 @@
       await jobsStep(); return;
     }
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
-    if (runDirector && skillsAsked && onContracts()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
+    if (runDirector && skillsAsked && onContracts() && !skillRoom()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
     if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); keepDue(); await investCapital(); if (!await goHome()) return; }
     if (runDirector && repairAsked && onContracts()) { repairAsked = false; await repairSupplies(); if (!await goHome()) return; }
     await jobsStep();   // v0.44.0: dispatch first; planning follows
@@ -6171,7 +6304,7 @@
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
-    h += button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div>';
+    h += button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div><div style="font-size:11px">' + esc(permitLine(permits())) + '</div>';
     if (recon.line) h += '<div style="font-size:11px;margin:2px 0">' + esc('Startup check (read only): ' + recon.line) + '</div>';
     for (const n of safetyNotes().slice(0, 4)) h += '<div style="color:#c00;font-weight:700">' + esc('Safety: ' + n) + '</div>';
     h += button('day', runDay, 'jobs') + '<div>' + esc(status) + '</div>';
@@ -6232,6 +6365,10 @@
     world: full => worldView(world, Date.now(), !!full),
     observe: () => { takeEarly(); return observe(world, Date.now(), load('stallSince', {}), load('switched', {})); },   // v0.36.0: what the Director would do; reads only
     startDirector: () => setDirector(true), stopDirector: () => setDirector(false),
+    // v0.58.1: what may be spent, all off by default: permit('skills', ['Mill 3'] | true | false), permit('invest', true|false), permit('repay', true|false)
+    permit: (what, v) => setPermit(what, v), permits: () => permits(),
+    // exactly these switches on, the others off (deployment brings back what ran before)
+    switches: o => { const w = o || {}; if (!!w.director !== !!runDirector) setDirector(!!w.director); for (const [k, on, set] of [['jobs', runDay, setDay], ['recurring', runNight, setNight], ['bus', runBus, setBus], ['routes', runGoods, setGoods]]) if (!!w[k] !== on) set(!!w[k]); },
     history: () => syncHistory(),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
@@ -6258,7 +6395,7 @@
     ops: () => opsLog.all(),
     // only you: close a record after looking at the game yourself
     resolveOp: async (id, why) => { await opsLog.close(id, 'resolved', 'by hand: ' + (why || '')); return opsLog.all().find(o => o.id === id); },
-    state: () => ({ safety: safetyNotes(), nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
+    state: () => ({ safety: safetyNotes(), director: runDirector, permits: permits(), nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the route manager: reads, fills editors and cancels them; {fresh: true} plans as if no route existed

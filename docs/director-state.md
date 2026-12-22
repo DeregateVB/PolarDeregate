@@ -1,5 +1,12 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## STATE Dec 22 15:30: v0.58.0 runs LIVE with ONLY jobs on; v0.58.1 is on main, NOT deployed
+- Live since 15:17 (in-app browser, Imprint page, loaded with `/resume`, then `G().start()`). Director, recurring, bus, routes off. First 10 minutes: 22 jobs accepted and sent, 0 refused requests, no service paid, no loan, skill, purchase or route change.
+- Service: semis cost EUR 30 a point, so #38, #53, #102 (idle, below 40 %, get no jobs) and #130 are refused by the EUR 1,500 limit. The estimate of EUR 9,590 in the check below was wrong for semis. Open decision for the user: a higher limit for semis.
+- v0.58.1 (CHANGELOG): permissions off by default, no repayment on unknowns, whole-chain skills, budgeted skill pages, depot parking. Tests 494/494; forbidden() and allowedBuy() unchanged. The new fetch sharing of equal skill-tree reads and the permissions were never run live.
+- The checkout D:/ClaudeCOde stays on the commit before v0.58.1 so that `/resume` cannot load it by accident. To deploy, on the user's word: `git pull` there, then `/deploy` (brings back only the switches that were on).
+- First test after that: Director on, routes/bus/recurring as wanted, `permit('skills', ['Mill 3'])` only. It reads Farm 3 and Mill 3, needs the buyers of routes 72 (and 69's chain), then learns; note it may go past the 4 planned points to Grain contract (+69/day).
+
 ## Activation check v0.58.0, Dec 22 15:15: jobs switch alone GO, full Director NO-GO (nothing started)
 - `/deploy` ends with startDirector() = every switch on. For a controlled start use `/resume`, then `G().start()` (jobs only). Skills, investment, borrowing for them and repayment run only with the Director flag; the "check now"/advise() call also learns skills. The routes switch alone can buy rigs.
 - Stop never cuts a running step: an investment or skill pass finishes everything it planned. Skills and repayments leave no operation record.
