@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.72.0
+A step survives an interruption at any moment. It is written down before its first click; when it is taken up again it first looks whether the game already shows the result (recipe, upgrade, building, move, route), so nothing is done twice and the way back is never lost. A saved route the game has not listed yet is looked at again later, not given up.
+
 ## 0.71.0
 - Why trucks stand idle is recorded every ten minutes, from the game's own calculation of each open offer: no truck of the type, too late (and by how much), loses money, would miss a night route.
 - The engine's workshop visits found no page ("wrong page"): the model name was missing in the check.

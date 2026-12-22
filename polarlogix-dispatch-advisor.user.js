@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.71.0
+// @version      0.72.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.71.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.72.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.71.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.72.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -5098,11 +5098,27 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   const pending = () => load('enginePending', []), savePending = p => save('enginePending', p), later = why => Object.assign(new Abort(why), { wait: true });
   let pendAt = 0; const engineDue = () => runEngine && (Date.now() - ((load('earnings', null) || {}).at || 0) > MEASURE.everyMin * 60000 || (engineResult && !engineResult.acted) || (engineResult && Date.now() - servAt > 3 * 60000 && serviceNow().length > 0) || (pending().length > 0 && Date.now() - pendAt > RUN.pendMin * 60000));
   // carries a package out as far as it goes now; true = finished
+  // A step that was begun once (the page or the PC went off, or the game had not shown the result yet): does the game show its result by now? Then it is not done twice, and its way back is written down
+  function stepDone(o, p) {
+    const b = o.key && world.buildings.data.buildings.find(x => x.key === o.key), undo = x => { (p.undo = p.undo || []).push(x); };
+    if (o.op === 'recipe') { if (!b || !b.recipe || b.recipe.id !== o.to) return false; if (!(p.undo || []).some(x => x.op === 'recipe' && x.key === o.key)) undo({ op: 'recipe', key: o.key, from: o.to, to: o.from }); return true; }
+    if (o.op === 'upgrade') return !!b && (b.level >= o.level || !!(b.construction && b.construction.toLevel >= o.level));
+    if (o.op === 'depot') { const d = world.depots.data.depots.find(x => 'Depot ' + x.number === o.key && x.mode === 'freight'); return !!d && (d.level >= o.level || !!(d.construction && d.construction.toLevel >= o.level)); }
+    if (o.op === 'build') return !!b;
+    if (o.op === 'move') return !!b && !!b.pos && kmBetween(b.pos, o.to) < 3 && !(o.from && kmBetween(b.pos, o.from) < 0.05);
+    if (o.op === 'dropRoute') return false;   // looks for itself
+    if (o.op !== 'route') return false;
+    const real = n => n < 0 ? p.refs[n] : n, add = o.add.map(real), same = (r, l) => r.stops.length === l.length && l.every((s, i) => !s.at || r.stops[i].at === s.at), old = o.id && world.routes.data.routes.find(x => x.number === o.id);
+    if (o.id) { if (!old || !add.every(n => old.vehicles.includes(n)) || o.remove.some(n => old.vehicles.includes(n)) || (o.changed && !same(old, o.stops))) return false; p.route = o.id; undo({ op: 'route', id: o.id, depot: old.depot, goods: o.goods, was: o.stops, stops: o.was || o.stops, add: o.remove, remove: add, changed: o.changed, lapMin: 0 }); }
+    else { const made = add.length && world.routes.data.routes.find(x => x.kind !== 'passenger' && add.every(n => x.vehicles.includes(n)) && same(x, o.stops)); if (!made) return false; p.route = made.number; undo({ op: 'dropRoute', id: made.number, key: o.stops[0].label }); }
+    p.held = (p.held || []).filter(n => !add.includes(n)).concat(o.remove); return true;
+  }
   async function carry(p) {
     while (p.i < p.ops.length) {
       if (!runEngine) return false;
       const o = p.ops[p.i];
-      try { await engineDo(o, p); p.i++; p.why = ''; p.did = (p.did || 0) + 1; p.again = 0; }
+      try { if (p.begun !== p.i) { p.begun = p.i; savePending(pending().filter(x => x.at !== p.at).concat(p)); } else if (stepDone(o, p)) { log('Engine: ' + o.op + ' ' + (o.key || o.id || p.route || '') + ' was done before the interruption'); p.i++; p.begun = -1; savePending(pending().filter(x => x.at !== p.at).concat(p.i < p.ops.length ? p : [])); continue; }
+        await engineDo(o, p); p.i++; p.why = ''; p.did = (p.did || 0) + 1; p.again = 0; }
       catch (e) {
         if (!(e instanceof Abort) && !(e instanceof Unsafe)) { await undoPlan(p); throw e; }
         // the page was not ready: once more from the start of this step
@@ -5347,7 +5363,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
       await asAbort(() => guarded(opsLog, 'route', names[0], { route: o.id || null, expected: names, before: route ? route.stops.map(s => s.label) : null, vehiclesBefore: route ? route.vehicles.length : 0, vehicles: (route ? route.vehicles.length - o.remove.length : 0) + vs.length, known: [...before] }, 0, async hook => {
         const at = Date.now(); await saveForm(hook); const said = writes.filter(w => w.at >= at && /^\/api\/routes(\/[\w-]+)?$/.test(w.path)).pop();
         if (said && said.status >= 400) throw new Abort('the game refused the route (answer ' + said.status + ')');
-        need(await freshRoutes(at, depot), 'the route was sent' + (said ? ' and accepted (' + said.status + ')' : '') + ', but the game sent no new route list yet');
+        if (!await freshRoutes(at, depot)) throw later('the route was sent' + (said ? ' and accepted (' + said.status + ')' : '') + ', but the game sent no new route list yet');
         const seen = world.routes.data.routes.find(x => route ? x.number === o.id : !before.has(x.number) && vs.every(v => x.vehicles.includes(v.num))), wrong = !seen ? 'it is not in the list' : seen.stops.length !== o.stops.length ? seen.stops.length + ' stops instead of ' + o.stops.length : !vs.every(v => seen.vehicles.includes(v.num)) ? 'a truck is missing' : o.remove.some(n => seen.vehicles.includes(n)) ? 'a truck is still on it' : '';
         need(!wrong, 'the saved route differs from the plan: ' + wrong);
         p.route = seen.number; save('switched', { ...load('switched', {}), [seen.number]: Date.now() });

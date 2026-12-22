@@ -1,0 +1,37 @@
+const { test } = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r/g, '');
+const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i > 0 && j > i, from); return src.slice(i, j); };
+const code = cut('  function stepDone(o, p) {', '  // no truck without a trailer:');
+class Off extends Error {}   // the PC goes off: nothing after it runs, only what is on disk stays
+// crash = { op number, 'before' | 'after' } the click; refuse = the game says no at that step
+function company(disk, game, { crash = null, refuse = null } = {}) {
+  const env = { runEngine: true, logs: [] }, make = new Function('env', 'disk', 'game', 'crash', 'refuse', 'Off', `
+    class Abort extends Error {} class Unsafe extends Error {}
+    const RUN = { pendHours: 14 }, ENGINE = { keysOf: () => [] }, toMap = async () => {}, log = x => env.logs.push(x), release = async () => {}, kmBetween = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 100;
+    const pending = () => JSON.parse(disk.pending || '[]'), savePending = p => { if (!env.dead) disk.pending = JSON.stringify(p); }, later = w => Object.assign(new Abort(w), { wait: true });
+    const world = { get buildings() { return { data: { buildings: game.buildings } }; }, get routes() { return { data: { routes: game.routes } }; }, get depots() { return { data: { depots: [] } }; } }; let runEngine = true, n = 0;
+    async function engineDo(o, p) {
+      const k = n++; if (crash && crash[0] === k && crash[1] === 'before') { env.dead = true; throw new Off(); } if (refuse === k) throw new Abort('the game says no'); game.clicks.push(o.op + ' ' + (o.key || o.id || 'new'));
+      const b = game.buildings.find(x => x.key === o.key), r = game.routes.find(x => x.number === o.id), cut = () => { if (crash && crash[0] === k && crash[1] === 'after') { env.dead = true; throw new Off(); } };
+      if (o.op === 'recipe') { b.recipe = { id: o.to }; cut(); (p.undo = p.undo || []).push({ op: 'recipe', key: o.key, from: o.to, to: o.from }); }
+      else if (o.op === 'dropRoute') { game.routes = game.routes.filter(x => x.number !== o.id); cut(); }
+      else if (r) { r.vehicles = r.vehicles.filter(v => !o.remove.includes(v)).concat(o.add); r.stops = o.stops; cut(); (p.undo = p.undo || []).push({ op: 'route', id: o.id, was: o.stops, stops: o.was, add: o.remove, remove: o.add, changed: true }); }
+      else { const number = 100 + game.routes.length; game.routes.push({ number, kind: 'freight', vehicles: o.add.slice(), stops: o.stops }); cut(); (p.undo = p.undo || []).push({ op: 'dropRoute', id: number }); }
+    }
+    ${code}
+    return { carry, pending };`);
+  return Object.assign(env, make(env, disk, game, crash, refuse, Off));
+}
+const fresh = () => ({ clicks: [], buildings: [{ key: 'quarry 1', recipe: { id: 'gravel' }, level: 2 }], routes: [{ number: 5, kind: 'freight', vehicles: [7], stops: [{ at: 'quarry 1' }, { label: 'X' }] }] });
+const plan = () => ({ what: 'p', at: Date.now(), i: 0, refs: {}, held: [], ops: [{ op: 'recipe', key: 'quarry 1', from: 'gravel', to: 'limestone' }, { op: 'route', id: 5, was: [{ at: 'quarry 1' }, { label: 'X' }], stops: [{ at: 'quarry 1' }, { at: 'cement_works 3' }], add: [8], remove: [], changed: true }, { op: 'route', id: null, was: null, stops: [{ at: 'cement_works 3' }, { label: 'Y' }], add: [9], remove: [], changed: true }] });
+const state = g => JSON.stringify([g.buildings, g.routes.map(r => [r.number, r.vehicles, r.stops])]);
+const finish = async (disk, game) => { for (let k = 0; k < 5; k++) { const c = company(disk, game), l = c.pending(); if (!l.length) return; for (const p of l) try { await c.carry(p); } catch (e) { if (e instanceof Off) throw e; } } };
+test('the PC goes off before or after the click of any step: the plan ends the same, nothing is done twice', async () => {
+  const good = fresh(); await company({}, good).carry(plan()); const want = state(good); assert.equal(good.clicks.length, 3);
+  for (const k of [0, 1, 2]) for (const when of ['before', 'after']) { const disk = {}, game = fresh(); await assert.rejects(company(disk, game, { crash: [k, when] }).carry(plan()), Off); assert.equal(JSON.parse(disk.pending).length, 1, 'the plan is on disk'); await finish(disk, game); assert.equal(state(game), want, k + ' ' + when); assert.equal(game.clicks.length, 3, 'no second click: ' + k + ' ' + when); assert.equal(disk.pending, '[]'); }
+});
+test('the game refuses a step: everything before it is taken back, also when the PC goes off during the undo', async () => {
+  const was = state(fresh());
+  for (const k of [1, 2]) { const disk = {}, game = fresh(); await assert.rejects(company(disk, game, { refuse: k }).carry(plan()), /says no/); assert.match(disk.pending, /undo: p/); await finish(disk, game); assert.equal(state(game), was, 'refused at ' + k); }
+  for (const when of ['before', 'after']) for (const j of [0, 1]) { const disk = {}, game = fresh(); await assert.rejects(company(disk, game, { refuse: 2 }).carry(plan()), /says no/); const c = company(disk, game, { crash: [j, when] }); await assert.rejects(c.carry(c.pending()[0]), Off); await finish(disk, game); assert.equal(state(game), was, 'undo cut ' + when + ' ' + j); }
+});
