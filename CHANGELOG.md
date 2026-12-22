@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.74.0
+Fewer requests: the truck service check uses the fleet data the game has already sent. Before, every start and every ten minutes it opened all eight depots and the page of every worn truck, also of those out on a job; the game loaded a page for every vehicle there and refused 54 requests in a minute.
+
 ## 0.73.0
 Idle trucks: an offer that was never opened now says which filter skipped it (type or size, estimate, the game's answer to an easier offer, still waiting to be read).
 

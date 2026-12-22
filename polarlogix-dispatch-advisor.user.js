@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.73.0
+// @version      0.74.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.73.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.74.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.73.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.74.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -4183,13 +4183,16 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
       return 'servicing ' + tag + ' at ' + t.condition + ' % for EUR ' + price.toFixed(0);
     } finally { await toMap(); }
   }
+  // the fleet as the game last sent it: no page is opened for it (opening the eight depots made the game load a page for every vehicle, 54 refusals in a minute on Dec 22)
+  const knownFleet = () => !world.depots || Date.now() - world.depots.at > 5 * 60000 ? null : world.depots.data.depots.filter(d => d.mode === 'freight').flatMap(d => (d.vehicles || []).map(v => ({ model: v.model.split('_').map(x => x[0].toUpperCase() + x.slice(1)).join(' '), num: v.num, condition: v.cond, depot: d.number, away: !!v.onJob, shop: !!v.inService })));
   async function servicePass(dry) {
     const notes = [];
     try {
-      const trucks = await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
+      const trucks = knownFleet() || await readFleet(), dueList = trucks.filter(t => t.condition < S.serviceBelow);
       save('due', dueList.map(t => t.num));
       save('tippers', trucks.filter(t => unitOfModel(t.model) === 't').length);
-      for (const t of dueList) try { notes.push(await serviceTruck(t, dry)); } catch (e) { notes.push(e.message); }
+      const out = dueList.filter(t => t.away && !t.shop); if (out.length) notes.push(out.length + ' worn trucks are serviced when they come home: ' + out.map(t => '#' + t.num).join(', '));
+      for (const t of dueList.filter(x => !x.away && !x.shop)) try { notes.push(await serviceTruck(t, dry)); } catch (e) { notes.push(e.message); }
     } finally {
       await toMap();
       if (tab(/^BUILDINGS/i) && tab(/^BUILDINGS/i).getAttribute('aria-selected') === 'true') await buildingsList();
