@@ -1,5 +1,14 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## Activation check v0.58.0, Dec 22 15:15: jobs switch alone GO, full Director NO-GO (nothing started)
+- `/deploy` ends with startDirector() = every switch on. For a controlled start use `/resume`, then `G().start()` (jobs only). Skills, investment, borrowing for them and repayment run only with the Director flag; the "check now"/advise() call also learns skills. The routes switch alone can buy rigs.
+- Stop never cuts a running step: an investment or skill pass finishes everything it planned. Skills and repayments leave no operation record.
+- Dry run on live data: the first Director pass would repay EUR 204,000 of EUR 317,000 (bank 2,108,499 open, last loan Dec 21 22:41; borrowedAt not in the backup) because buyers and trees are unread, and buy nothing. The skill step runs before the jobs (keptPlan changed) and has no per-building limit: about 83 points in 17 buildings within 5 passes, plus depot points by the fixed list.
+- Needed before the Director (proposed fix, not built): (1) no repayment while candidates are unread/unknown, and only after several full passes agree; (2) stored permissions per function (skills with a building list, investment, repayment), all off by default; (3) /deploy starts what was on before, not everything; (4) small cost skills wait while the building's output skills are unknown for an unread buyer (Mill 5 would lose its +594 chain); (5) skill pages go through the request budget; (6) no box truck for a depot that only parks vans.
+- Mill 3 rechecked: Milling rhythm 1, Stone dressing 1, Roller speed 2 = 4 of 8 points, 24.0 -> 28.6 flour/h; grain 35.7/h needed, Farm 3 makes 55.6; truck 41/h; buyer +30/h (read 14:35). Calculated +EUR 2,061/day at full running, not measured. Mill 4 the same. Reset EUR 3,000 a point, 24 h cooldown.
+- 429 measured without the Director: a skill page asks for its tree about 43 times. 5 pages in 7 s went through, from the 6th on 1,098 refusals in 20 s (232 calls in the 10 s before the first), the page's retries doubled the calls. Quiet again within 5 s. Map page alone: 90-160 calls a minute, 0 refusals.
+- 11 trucks under 40 % condition: the jobs switch pays about EUR 9,590 for service.
+
 ## Depot 8: level 2 building, baseline Dec 22 15:06 (user decision: stays in Essen; level 3 only on evidence)
 - Started 15:06:29 local, EUR 7,500 from cash, ready 21:06:29. Site 7.0137/51.4512, chosen over Krefeld, Kaarst, Dormagen, Hagen, Dortmund W (empty km over 417 finished jobs). Movable until Dec 24 09:45. Relocate is NOT offered while an upgrade runs (seen live).
 - Level 1 -> 2: slots 6 -> 8, one-off offers 6 -> 8, recurring offers 1 -> 2, recurring contracts 2 -> 3, upkeep EUR 50 -> 80 a day, box trucks allowed (no trailer spaces).
