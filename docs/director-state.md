@@ -1,6 +1,6 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## Decision engine: where it stands (Dec 22 2026, 21:55, v0.83.1)
+## Decision engine: where it stands (Dec 22 2026, 21:55, v0.83.2)
 On in the built-in browser: engine, jobs, recurring, bus. Director and routes off. Overview: docs/lead-briefing-2.md.
 **Done this evening (v0.65-v0.75):** midnight cash from real PC-off income and the services really due; every step judged in the whole planned company with limited buyers (read live: concrete 36, flour 30, timber 60, dairy 24, gravel 40, limestone 40 an hour); idle movable buildings tried beside every supplier; buses, bigger buses and stops ranked; workshop visits for buses and route trucks; steps survive an interruption (test/interrupt.test.js); offers known to be good are taken at once; request limit as measured (v0.76, v0.78.1); a new route takes the planned buyer and an existing one can change its buyer (v0.77, v0.78).
 **Line change of 20:29:** 5 buses (#46, #47, #104, #105, #164) from Line 8 to new Line 11 on the stops of Line 10. Forecast +24,615 a day. Judged by the engine after the first whole day (Dec 23, 22:00); a loss is taken back. Lines 8, 10 and 11 rest until then.
@@ -10,7 +10,7 @@ On in the built-in browser: engine, jobs, recurring, bus. Director and routes of
 **Not seen live yet:** relocation, a bus swap, the judgement after 24 h and taking back a losing step. Stops are ranked, not built by the engine (+303 a day for 15,000).
 **Late evening (v0.79-v0.82):** the saved route is confirmed from the game's answer; own buyers are recognised by name and distance; prices seen in the list are kept; a route carries only what its stops take (a farm lists grain and milk); no taking back of own changes within 24 h, further changes from EUR 1,000 a day. Milk package: Routes 156-159, forecast +14,314 a day.
 **21:45, bus #158 sold without a replacement (own fault, repaired 21:51 with #183 on Line 9):** the loan room was smaller than remembered. Since v0.83.1 nothing is sold unless the cash alone pays for the new one, and an owed purchase is never given up. The panel has one Start/Stop button (v0.83.0).
-**Open:** Farm 1 was set to milk at 21:22; its grain stock still rose until 21:51 and no milk was seen yet. Check that the first milk comes (22:07 at the latest).
+**Milk:** Farm 1 was set to milk at 21:22; the grain batch under way was finished first. Milk store seen 22:09, already emptied; the arrival at Dairy 1 is still to be confirmed.
 **Deploy:** only a script that passed tools/check.js (fingerprint in tools/deploy.js); the commit hook needs `git config core.hooksPath .githooks` once per clone. `switches({...})` turns everything off that is not named: always give the full set.
 
 ## Lead engineer, Dec 22 17:40

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.83.2
+The list of free trucks no longer stops the pass with an error when the page redraws at that moment (seen Dec 22, 22:00).
+
 ## 0.83.1
 - Nothing is sold before the new vehicle is payable from the cash alone. If something was sold, the purchase is never given up and may use the workshop's share of the reserve. On Dec 22, 21:45 bus #158 was sold and the Gelenkbus could not be paid: loan room for EUR 1,472, the plan had counted on more.
 - Several building sites near a town have the same name: the one as far away as planned is taken, not the nearest. Route 149 was "moved" to the same site three times and counted each time.
