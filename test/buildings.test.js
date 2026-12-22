@@ -229,6 +229,7 @@ test('a skill is found on the page by its place, whatever it is called, and only
   t.nodes.forEach((n, i) => assert.strictEqual(PLAN.skillOnPage(t, n.id, drawn), i));
   assert.strictEqual(PLAN.skillOnPage(t, 'preheater_tower', drawn.map(d => ({ ...d, label: 'X, locked' }))), -1);
   assert.strictEqual(PLAN.skillOnPage(t, 'preheater_tower', drawn.map(d => ({ ...d, label: 'X, can be learned, picks a branch' }))), -1);
+  assert.ok(PLAN.skillOnPage(t, 'preheater_tower', drawn.map(d => ({ ...d, label: 'X, can be learned, picks a branch' })), true) >= 0, 'the engine judged both branches');
   assert.strictEqual(PLAN.skillOnPage(t, 'preheater_tower', drawn.slice(1)), -1);
   assert.strictEqual(PLAN.skillOnPage(t, 'nothing', drawn), -1);
 });

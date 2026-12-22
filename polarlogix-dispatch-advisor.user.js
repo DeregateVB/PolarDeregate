@@ -2417,11 +2417,11 @@
     return { get, clear: () => open.clear() };
   }
   // the game draws each skill at its own x/y times one scale: found by place, checked by state, so no table of names is needed. drawn = [{ label, x, y }]
-  function skillOnPage(tree, id, drawn) {
+  function skillOnPage(tree, id, drawn, branch = false) {   // branch: may open a branch (it closes the other one); only for a caller that judged both
     const n = tree.nodes.find(x => x.id === id), far = l => Math.max(0, ...l.flatMap(p => [Math.abs(p.x), Math.abs(p.y)])), at = tree.nodes.filter(x => Number.isFinite(x.x) && Number.isFinite(x.y));
     if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y) || drawn.length !== tree.nodes.length || !(far(at) > 0)) return -1;
     const scale = far(drawn) / far(at), hits = drawn.map((p, i) => Math.abs(p.x - n.x * scale) < 1 && Math.abs(p.y - n.y * scale) < 1 ? i : -1).filter(i => i >= 0);
-    return hits.length === 1 && /, can be learned(, picks a branch)?$/.test(drawn[hits[0]].label) ? hits[0] : -1;
+    return hits.length === 1 && (branch ? /, can be learned(, picks a branch)?$/ : /, can be learned$/).test(drawn[hits[0]].label) ? hits[0] : -1;
   }
   // goods that stand unused: what the producers of a good make beyond what all its factories take. A line for each good that would fill one more factory
   const typeCaps = data => Object.fromEntries(((data || {}).types || []).map(t => [t.type, [data.buildings.filter(b => b.type === t.type).length, t.max]]));
@@ -5124,7 +5124,7 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
     for (const id of o.steps) {
       const n = trees[b.id].nodes.find(x => x.id === id); if (n && n.rank > 0) continue;
       // the page opens the next skill a moment after the one before it is learned
-      let i = -1; await waitFor(() => (i = skillOnPage(trees[b.id], id, drawn())) >= 0, 8000); need(i >= 0, placeName(id) + ' is not learnable on the page (' + (drawn().map(d => d.label).find(l => l.startsWith(placeName(id))) || 'not shown') + ')');
+      let i = -1; await waitFor(() => (i = skillOnPage(trees[b.id], id, drawn(), true)) >= 0, 8000); need(i >= 0, placeName(id) + ' is not learnable on the page (' + (drawn().map(d => d.label).find(l => l.startsWith(placeName(id))) || 'not shown') + ')');
       const name = drawn()[i].label.replace(/, can be learned(, picks a branch)?$/, ''), learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && (!n || +m[1] === n.cost); });
       skillNodes()[i].dispatchEvent(new MouseEvent('click', { bubbles: true })); await nap(600);
       need(await waitFor(learn, 8000), 'cannot learn ' + name); await hook('learn-click'); need(await click(learn), 'cannot learn ' + name);
