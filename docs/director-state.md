@@ -1,5 +1,9 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
+## STATE Dec 22 17:05: v0.58.2 runs LIVE with ONLY jobs on (replaces the state of 15:30 below)
+- Deployed 17:04:44-17:04:48 with tools/deploy.js between two jobs, from commit 6f8ffbf (tests 547/547 in a fresh clone). Director, recurring, bus, routes off; every spending permission off. forbidden() and allowedBuy() unchanged.
+- The checkout D:/ClaudeCOde is on main again.
+
 ## Whole-company planner, Dec 22 17:00: report-only tool on main, NOT part of the script
 - docs/company-model.md (how, roadmap, unknowns), docs/company-report-2026-12-22.md (result). Best packages: wood +32,820 a day for EUR 42,000, concrete plants 2 and 3 +16,460 for nothing, Cement works 2 +7,302 for EUR 39,500. All calculated, none measured.
 - Open for the user: the concrete package (Quarries 2 and 4 to the mix, Routes 67 and 68). Never change Route 67 alone: plant 3 would stand.
