@@ -1,12 +1,12 @@
 # Director state (session handoff, read this first after CLAUDE.md and docs/director.md)
 
-## Decision engine: where it stands (Dec 22 2026, 18:32, v0.61.1, stopped by the usage limit)
-Task: one engine that sees, generates, values, acts, checks and survives (docs/engine-design.md, docs/rules.md). On in the built-in browser: engine, jobs, recurring, bus. Director and routes are off.
-**Live and done by itself today:** Forestry 2 to level 3 (EUR 250,000, EUR 237,105 borrowed), skills at several buildings, #38 changed from a box to a tipper trailer, open records settled, a stuck Reserved truck freed.
-**Written, not yet seen to finish live:** a new route (Sawmill 1 -> Mettmann waits for #166 to come home), stop changes in an existing route, a new building placed by the engine, a truck sold and replaced by another model. Watch the first of each.
-**Known fault:** taking #130 off route 69 was answered with "Something went wrong" by the game (18:23); since v0.60.1 it is tried again up to three times.
-**Missing:** relocation while a building can be moved (Mill 5 until Dec 22 19:41, Cement works 2; old code movePass/moveBuilding deletes the route and relies on the routes planner, so the engine must rebuild the routes itself); buses, stops and single contracts on the engine's scale; forecast against actual with keep or undo and correction factors; removal of the replaced parts (capital plan, recipe fixer, routes planner, Director); phone alarm, start with Windows in the user's browser, self-update with rollback; the test on wood, concrete (15:10 capture) and Depot 8; docs/lead-briefing-2.md.
-**Next times:** Depot 8 level 2 21:06 and trial check 21:26; Cement works 2 stands 05:54 (routes 70 and 74 then serve it by the engine's plan); verdict of the concrete trial Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
+## Decision engine: where it stands (Dec 22 2026, 20:00, v0.64.1, live)
+On in the built-in browser: engine, jobs, recurring, bus. Director and routes off. Overview: docs/lead-briefing-2.md. Own browser: docs/switchover.md.
+**Next times:** Depot 8 level 2 21:06 (the engine then buys trucks one by one); concrete trial check 21:26; Cement works 2 stands 05:54 (routes 70 and 74 serve it; first building that can be moved); Cement works 3, 4, 5 at 07:10, 07:43, 07:45; Concrete plant 5 07:17; trial verdict Dec 23 17:23, hold until 17:30. The check timers live only in the Claude session.
+**Watch:** limestone. Quarry 3 cannot feed more than Cement works 1 and part of 2 (docs/lead-briefing-2.md, mistake of the evening).
+**Not seen live yet:** relocation, recipe change, a taken-back plan, trucks for free places, the judgement after 24 h, everything of the watchdog in the own browser.
+**Missing:** buses, stops and day jobs on the engine's scale. Measured Dec 22 07:43-19:53, profit a day: Line 7 122,000 (13 buses), Line 8 48,000 (13), Line 9 54,000 (8), Line 10 66,000 (5). 79 of 230 stops are built, a line holds 20.
+**Deploy:** only a script that passed tools/check.js (fingerprint in tools/deploy.js); the commit hook needs `git config core.hooksPath .githooks` once per clone.
 
 ## Lead engineer, Dec 22 17:40
 - A lead engineer reviews the reports and writes the tasks. It sees only the reports and the repo. Overview of everything: docs/lead-briefing.md (open decisions in its section 10).
