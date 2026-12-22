@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.61.0
+// @version      0.61.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.61.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.61.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -579,7 +579,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.61.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.61.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -3420,7 +3420,7 @@ function contextOf(src) {
   const kindVehicle = g => (cargo[g] === 'liquid' ? [{ name: 'Zugpferd with tank trailer', model: 'norrig_zugpferd', size: 25, price: 16000, tractorPrice: 9000, trailerPrice: 7000, perKm: 0.85, upkeepEur: 62, class: 'semi', trailer: { body: 'tanker', cap: 25 } }] : cargo[g] === 'refrigerated' ? [{ name: 'Cityliner Frost', model: 'stoltra_cityliner_frost', size: 12, price: 8700, perKm: 0.5, upkeepEur: 28, class: 'box_truck', trailer: null }] : models.filter(m => (m.trailer ? m.trailer.body === body[cargo[g]] : m.kind === (cargo[g] === 'bulk' ? 'tipper' : cargo[g] === 'general' ? 'box' : 'x')))), memo = new Map();
   // one unit of each choice: the matching truck that earns least on contracts, and a new one in the place of the truck that earns least of all
   const pool = (cfg, goods, used, home) => {
-    const list = [].concat(goods), out = [], at = v => home === undefined || !v || v.depot === home, own = free.filter(v => !used.has(v.num) && at(v) && !(cfg.sold || []).includes(v.num) && list.every(g => hauls(v.num, g))).map(v => ({ v, d: daily(v.num) })).filter(x => x.d !== null).sort((a, b) => a.d - b.d || a.v.num - b.v.num), sizes = new Set();
+    const list = [].concat(goods), out = [], at = v => home === undefined || !v || v.depot === home, own = free.filter(v => !used.has(v.num) && at(v) && !(cfg.sold || []).includes(v.num) && list.every(g => hauls(v.num, g))).map(v => ({ v, d: daily(v.num) })).filter(x => x.d !== null).sort((a, b) => a.d + (a.v.onJob ? 300 : 0) - b.d - (b.v.onJob ? 300 : 0) || a.v.num - b.v.num), sizes = new Set();
     for (const x of own) { const z = sizeOf(x.v.num); if (sizes.has(z)) continue; sizes.add(z); out.push({ num: x.v.num, how: '#' + x.v.num + ' (' + z + ', earns ' + Math.round(x.d) + '/day on contracts)', cost: 0, day: x.d }); }
     for (const n of (cfg.idle0 || []).filter(n => !used.has(n) && at(V.get(n)) && list.every(g => hauls(n, g)))) out.push({ num: n, how: '#' + n + ' (taken off its route)', cost: 0, day: 0 });
     const gone = cfg.steps.flatMap(s => (s.what.match(/in the place of #\d+/g) || []).map(x => +x.slice(17)));
@@ -6053,7 +6053,8 @@ return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keys
         const sw = () => [...document.querySelectorAll('button')].find(b => txt(b) === 'Reserved' && b.hasAttribute('aria-checked'));
         need(await waitFor(sw, 15000), 'no Reserved switch for #' + num);
         if (sw().getAttribute('aria-checked') !== String(want)) {
-          need(await click(sw), 'cannot switch Reserved for #' + num);
+          const all = () => [...document.querySelectorAll('button')].find(b => txt(b) === 'All trips' && b.hasAttribute('aria-checked'));   // one of three choices: Reserved is left by choosing another
+          need(await click(want ? sw : all), 'cannot switch Reserved for #' + num);
           need(await waitFor(() => sw() && sw().getAttribute('aria-checked') === String(want), 10000), 'Reserved was not switched for #' + num);
           done.push(num);
         }

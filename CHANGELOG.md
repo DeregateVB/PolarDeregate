@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.61.1
+A truck set to Reserved can be freed again: the page offers three choices (All trips, Part of the day, Reserved), and only choosing another one leaves Reserved. Until now the script clicked Reserved again and trucks taken off a route stayed out of the contracts. Between trucks worth the same, one that is at home is taken first.
+
 ## 0.61.0
 Production before contracts (standing rule).
 - Trucks the engine's plan uses or replaces, now or when its works are finished, get no new recurring contract.
