@@ -99,3 +99,19 @@ test('a recipe switch leaves a factory under construction its inputs', () => {
   assert.strictEqual(PLAN.recipeSwitch(data(false), () => true).switches.length, 1);
   assert.strictEqual(PLAN.recipeSwitch(data(true), () => true).switches.length, 0);
 });
+
+test('random networks: never more given out than made, the same answer in any order, nobody already served gets less', () => {
+  let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  for (let k = 0; k < 300; k++) {
+    const src = [...Array(1 + rnd(4))].map((_, i) => plain('quarry ' + (i + 1), [], G('limestone', rnd(60)))), use = [...Array(1 + rnd(5))].map((_, i) => works(i + 1, { terms: { batch: 1, sec: 3600, inputs: G('limestone', 5 + rnd(30)), outputs: G('cement', 10), cost: 0 } }));
+    const net = []; for (const s of src) for (const u of use) if (rnd(2)) net.push(feed(net.length + 1, s.key, 'limestone', u.key, { vehicles: [1] }));
+    const a = PLAN.materials({ buildings: [...src, ...use], routes: net, vehicles }, 'limestone'), z = PLAN.materials({ buildings: [...use.slice().reverse(), ...src.slice().reverse()], routes: net.slice().reverse(), vehicles }, 'limestone');
+    const total = o => Object.values(o).reduce((n, x) => n + x, 0), made = src.reduce((n, b) => n + PLAN.makesOf(b, 'limestone'), 0), need = use.reduce((n, b) => n + PLAN.takesOf(b, 'limestone'), 0);
+    assert.ok(Object.values(a.left).every(x => x >= -1e-6) && Math.abs(need - total(a.unmet) + total(a.left) - made) < 1e-6, 'every unit once, case ' + k);
+    for (const u of use) {
+      const x = a.to(u.key).units, rest = use.filter(o => o !== u), without = PLAN.materials({ buildings: [...src, ...rest], routes: net.filter(r => r.stops[1].label !== u.key), vehicles }, 'limestone');
+      assert.ok(Math.abs(x - z.to(u.key).units) < 1e-6, 'order, case ' + k);
+      assert.ok(x + rest.reduce((n, o) => n + PLAN.takesOf(o, 'limestone'), 0) - total(without.unmet) <= made + 1e-6, 'others keep theirs, case ' + k);
+    }
+  }
+});
