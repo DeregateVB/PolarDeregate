@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.78.0
+// @version      0.78.1
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.78.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.78.1'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.78.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.78.1: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1719,8 +1719,10 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.78.0: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
-  const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 200, read: 170, quietMs: 20000, maxWaitMs: 90000 };
+  // v0.78.1: measured Dec 22 20:43: about 230 accepted a minute, more was refused and asked again by the page (73 refusals in a minute). step = every own page change, read = going on reading offers without a pause
+  // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
+  const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
+  const BUDGET = { windowMs: 60000, job: Infinity, run: 230, plan: 200, step: 215, read: 170, quietMs: 20000, maxWaitMs: 90000 };
   function budgetWait(reqs, hits, now, cls, o = BUDGET) {
     if (!(o[cls] < Infinity)) return 0;
     const recent = (reqs || []).filter(t => now - t >= 0 && now - t < o.windowMs);
@@ -3107,7 +3109,7 @@
     const sum = {}; for (const x of Object.values(by)) for (const [k, n] of Object.entries(x)) sum[k] = (sum[k] || 0) + n; late.sort((a, b) => a - b); const mid = late.length ? Math.round(late[Math.floor(late.length / 2)]) : null;
     return { offers: offers.length, by, sum, lateMin: mid, text: Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, n]) => n + ' ' + k + (k === 'too late' ? ' (middle one by ' + mid + ' min)' : '')).join(', ') };
   }
-  const PLAN = { whyIdle, serviceLimit, PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { countsForLimit, whyIdle, serviceLimit, PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
 
   // ================================================================== THE ENGINE: the model of the whole company (docs/engine-design.md, docs/company-model.md)
   // Pure: works on data only, runs in a worker of the page and in Node. Nothing in here clicks, sends or stores.
@@ -3888,7 +3890,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   const treeReads = sharedReads();
   const writes = [];
   window.fetch = function (...args) {
-    const send = () => { const a = nativeFetch.apply(window, args); reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600); return a; };
+    const send = () => { const a = nativeFetch.apply(window, args); if (countsForLimit(String((args[0] && args[0].url) || args[0]))) reqs.push(Date.now()); if (reqs.length > 1000) reqs.splice(0, reqs.length - 600); return a; };
     let answer;
     const get = ((args[1] && args[1].method) || (args[0] && args[0].method) || 'GET').toUpperCase() === 'GET', tree = get && PARSE.treeUrl(String((args[0] && args[0].url) || args[0]));
     if (tree) { const r = treeReads.get(tree, send); if (!r.first) return r.answer; answer = r.answer; }

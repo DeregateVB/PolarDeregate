@@ -118,7 +118,7 @@ test('skill pages: 43 equal reads are one request, a refusal is shared too, a wr
 });
 test('skill pages: the page\'s own fetch - equal tree reads count and go out once, everything else is untouched, learning makes the next read fresh', async () => {
   const out = [], reqs = [], saves = [], w = { fetch: async (u, o) => { out.push((o && o.method || 'GET') + ' ' + u); return { status: 200, clone() { return this; }, json: async () => ({}) }; } };
-  const i = src.indexOf('  const nativeFetch = window.fetch;'), code = src.slice(i, src.indexOf('\n  };\n', i) + 5);
+  const i = src.indexOf('  const nativeFetch = window.fetch;'), code = src.slice(i, src.indexOf('\n  };\n', i) + 5).replace('countsForLimit(', '(() => true)(');
   vm.runInContext(code, vm.createContext({ window: w, Date, String, PARSE: { ...PARSE, treeUrl: PARSE.treeUrl, skillTree: () => ({ building: 'm3' }), worldKind: () => null }, sharedReads: PLAN.sharedReads, trees: {}, save: k => saves.push(k), load: (k, d) => d, replies: [], depotSnap: null }));
   const url = '/api/production-buildings/m3/skills', all = await Promise.all([...Array(43)].map(() => w.fetch(url))); assert.ok(all.every(r => r.status === 200)); assert.deepStrictEqual(out, ['GET ' + url]);
   await Promise.all([w.fetch('/api/company'), w.fetch('/api/company')]); assert.strictEqual(out.length, 3);

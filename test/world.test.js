@@ -532,7 +532,7 @@ test('v0.44.0 request budget: jobs never wait, planning waits above its ceiling 
   assert.strictEqual(PLAN.budgetWait(reqs, [now - 1000], now, 'job'), 0);
   assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'run'), 0);
   assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'plan'), reqs[25] + 60000 - now);
-  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'step'), reqs[25] + 60000 - now, 'own page changes wait too');
+  assert.strictEqual(PLAN.budgetWait(reqs, [], now, 'step'), reqs[10] + 60000 - now, 'own page changes wait too');
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'read'), 15000, 'no reading on right after a refusal');
   assert.strictEqual(PLAN.budgetWait(reqs.slice(0, 199), [], now, 'plan'), 0);
   assert.strictEqual(PLAN.budgetWait([], [now - 5000], now, 'plan'), 15000);
@@ -694,3 +694,9 @@ test('memoWhy names the reason a decision is looked at again; memoLine summarise
   assert.match(PLAN.memoLine({ reused: 0, saved: 0, why: {} }), /looked at again: none/);
 });
 test('the exempt addresses are on this PC', () => { for (const k of ['HISTORY', 'LEASE']) assert.match(src, new RegExp('const ' + k + " = \\{ url: 'http://127\\.0\\.0\\.1:8765/")); });
+
+test('only what the game limits is counted: no tiles, program files or the history server', () => {
+  const { PLAN } = require('../polarlogix-dispatch-advisor.user.js');
+  for (const u of ['/api/depots', 'https://polarlogix.de/api/lessons', '/en/play/fleet?_rsc=1']) assert.ok(PLAN.countsForLimit(u), u);
+  for (const u of ['/tiles/basemap.pmtiles', 'https://polarlogix.de/_next/static/a.js', 'http://127.0.0.1:8765/history', 'https://example.org/polarlogix.de/']) assert.ok(!PLAN.countsForLimit(u), u);
+});

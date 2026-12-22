@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.78.1
+Map tiles, program files and the history server no longer count against the game's request limit. With them a bus check took about 45 s a line instead of 4 s and held up everything after it.
+
 ## 0.78.0
 The engine can send an existing route to another buyer when its buyer is full or already served by another own route. Before, it could only add trucks or routes.
 Fixed: taking back a route change that had moved a sale would have stopped with "no price is known for this stop"; the way back now keeps the old price, and older steps find the old buyer by name and distance.
