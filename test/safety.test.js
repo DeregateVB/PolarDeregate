@@ -184,12 +184,6 @@ test('a damaged or partial backup never overwrites good state', () => {
   assert.strictEqual(PLAN.claimed('Mill 1', { done: true, at: 9 }, 10), false);
 });
 
-test('a lost loan time: the table gives the day only, so the hold uses the latest possible moment', () => {
-  const day = Date.parse('Dec 21, 2026'), row = 'Loan 3\tDec 21, 2026\t€1\t€1\t1.5%\t€0\t€0\tRepay';
-  assert.strictEqual(PLAN.latestBorrow(['Loan\tTaken', row], day + 20 * HOUR), day + 20 * HOUR);
-  assert.strictEqual(PLAN.latestBorrow([row], day + 48 * HOUR), day + 864e5 - 1);
-  assert.strictEqual(PLAN.latestBorrow(['nothing'], day), null);
-});
 
 // the whole script started in a stub browser: nothing runs, but storage and backup behave
 function boot({ server, down, full } = {}) {

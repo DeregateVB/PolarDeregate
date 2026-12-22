@@ -87,14 +87,10 @@ test('what is not known is named and never makes a package certain', () => {
 });
 test('keeping the company as it is can be the answer, and the input is never changed', () => {
   const p = pit(), src = world([p], [route(1, ['sand'], [1], [stop(p, ['sand']), sell(5)])], [tipper(1)], { prices: { Gravel: 9 } }), before = JSON.stringify(src), r = C.planCompany(src);
-  assert.equal(r.plan.length, 0); assert.equal(JSON.stringify(src), before); assert.equal(r.reportOnly, true);
+  assert.equal(r.plan.length, 0); assert.equal(JSON.stringify(src), before);
 });
 test('the order of buildings, routes, trucks, recipes and buyers never changes the answer', () => {
   const mk = () => { const a = pit(1, 0), b = pit(2, 8, 'gravel'), x = plant(1, 4), y = plant(2, 12); return world([a, b, x, y], [route(1, ['sand'], [1, 2], [stop(a, ['sand']), stop(x, [], ['sand']), sell(9)]), route(2, ['concrete'], [3], [stop(x, ['concrete']), sell(9)]), route(3, ['gravel'], [4], [stop(b, ['gravel']), sell(9)])], [1, 2, 3, 4, 5, 6].map(n => tipper(n, n % 2 ? 27 : 10)), { earns: [[5, 300], [6, 300]] }); };
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, mix = l => l.map(x => [rnd(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]), sum = r => JSON.stringify([r.packages.map(p => [p.steps, p.netDay]), r.plan.map(p => [p.steps, p.netDay])]), want = sum(C.planCompany(mk()));
   for (let n = 0; n < 12; n++) { const s = mk(); s.world = { ...s.world, buildings: mix(s.world.buildings), routes: mix(s.world.routes).map(r => ({ ...r, vehicles: mix(r.vehicles) })), vehicles: mix(s.world.vehicles), types: mix(s.world.types).map(t => ({ ...t, recipes: mix(t.recipes) })) }; s.earnings.vehicles = mix(s.earnings.vehicles); assert.equal(sum(C.planCompany(s)), want, 'shuffle ' + n); }
-});
-test('the tool stays apart from the game: no request, no page, no click, not in the userscript', () => {
-  const src = ['company-planner.js', 'company-report.js'].map(f => fs.readFileSync(path.join(__dirname, '../tools', f), 'utf8')).join('\n'); assert.doesNotMatch(src, /fetch\(|XMLHttp|document\.|localStorage|\.click\(|writeFile/); assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../polarlogix-dispatch-advisor.user.js'), 'utf8'), /company-planner/);
-  assert.doesNotMatch(src.replace(/kindVehicle[^\n]*/g, ''), /'(quarry|farm|mill|dairy|forestry|sawmill|concrete_plant|cement_works)/, 'no logic for single building types');
 });

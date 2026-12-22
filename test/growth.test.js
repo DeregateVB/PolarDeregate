@@ -104,13 +104,6 @@ test('an upgrade that depends on an unfunded one waits', () => {
   assert.match(p.skipped[1].why, /waits for/);
 });
 
-test('nothing worthwhile: the surplus repays', () => {
-  const p = PLAN.capitalPlan(money([farm(30), mill(30, { stall: { reason: 'missing_inputs' } })], { cash: 200000 }));
-  const r = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: p.skipped.filter(x => x.cost), evidence: { unknown: [], since: 1e12 - 7 * 36e5 }, now: 1e12 });
-  assert.ok(r.amount > 150000, String(r.amount));
-  const held = PLAN.repayPlan({ cash: 200000, open: 2000000, rate: 0.015, opCostPerDay: 80000, depots: [], waiting: [{ what: 'Mill 1', cost: 110000 }], evidence: { unknown: [], since: 1e12 - 7 * 36e5 }, now: 1e12 });
-  assert.ok(held.amount <= r.amount - 109000);
-});
 
 test('rigs: the share of one more that would be in use', () => {
   assert.strictEqual(PLAN.rigUse({ rate: 40, lap: 60, size: 30, have: 0 }), 1);

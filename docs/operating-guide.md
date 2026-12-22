@@ -26,7 +26,7 @@ It keeps a copy of the Director's memory on the PC, so a cleared browser does no
 - Panel title shows the expected version; the status line moves (a changing job or "choosing a job"); no red frame.
 - Log: lines like "Sent: ... (+EUR ...)" within the last hour while the tab was open.
 - `Routes: memo - ...` and `Routes: time - ...` lines appear about hourly (a full pass takes 3-12 minutes).
-- Cash (top bar) is not falling steadily; loans: the script repays surplus automatically.
+- Cash (top bar) is not falling steadily; loans are never repaid (docs/rules.md).
 
 ## Common situations
 | What you see | What it means | What to do |

@@ -1,0 +1,32 @@
+// the engine: operations, money for midnight, what starts now, and the limits written into the code
+const { test } = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
+const { ENGINE: E, FACTS } = require('../polarlogix-dispatch-advisor.user.js'), src = fs.readFileSync(path.join(__dirname, '../polarlogix-dispatch-advisor.user.js'), 'utf8').replace(/\r/g, '');
+const at = h => new Date(2026, 11, 22, h).getTime(), pnl = { yesterday: { Upkeep: -10000, Alliance: -12000, Service: -8000, 'Operating profit': 240000 }, today: { Upkeep: -11000 } };
+const plan = (list, extra) => ({ plan: list, packages: extra || [], ctx: { rate: 0.015, daily: () => null } }), pack = (what, ops, cost, netDay) => ({ steps: [what], ops, cost, netDay, worth: netDay / 0.015 - cost, waitH: 0, better: [], displaced: [], assumptions: [] });
+const S = (cash, loan, o) => ({ now: at(12), money: { cash, loan }, reserve: { keep: 5000 }, facts: FACTS, world: { depots: [], routes: [] }, ...o }), up = (key, cost) => ({ op: 'upgrade', key, level: 2, cost });
+test('midnight: the bills of a day, less half of what usually comes in until then, never under the small buffer', () => {
+  assert.deepEqual(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(23) }), { bills: 46000, income: 5000, keep: 41000 });
+  assert.equal(E.midnightNeed({ pnl, debt: 1e6, rate: 0.015, now: at(1) }).keep, 5000);
+  assert.equal(E.midnightNeed({ pnl: null, debt: 1e6, rate: 0.015, now: at(12) }).keep, 15000, 'without figures nothing is counted as income');
+});
+test('works of a package start first, its routes follow; what cannot be done, paid or touched waits and says why', () => {
+  const route = { op: 'route', id: 5, stops: [{ at: 'a 1' }], was: null, add: [7], remove: [], goods: [] }, a = E.agenda(S(100000, 0), plan([pack('A', [up('a 1', 50000), route], 50000, 900), pack('B', [route], 0, 500), pack('C', [up('c 1', 80000)], 80000, 600), pack('D', [up('d 1', 1000)], 1000, 10)]), { can: E.WORKS, holds: { 'd 1': at(20) } });
+  assert.deepEqual(a.start.map(x => [x.what, x.first.map(o => o.op), x.later.map(o => o.op)]), [['A', ['upgrade'], ['route']]]);
+  const why = Object.fromEntries(a.wait.map(x => [x.what, x.wait])); assert.match(why.B, /cannot do this yet: route/); assert.match(why.C, /EUR 45000 may be used/); assert.match(why.D, /on hold.*d 1/);
+});
+test('no build slot stands idle: an upgrade outside the plan starts when it is worth anything, not when it loses', () => {
+  const a = E.agenda(S(1e6, 0), plan([], [pack('good', [up('a 1', 100)], 100, 1), pack('bad', [up('b 1', 100)], 100, -1)]), { can: E.WORKS }); assert.deepEqual(a.start.map(x => x.what), ['good']);
+});
+test('a step that failed three times rests for a day, then it is tried again', () => {
+  const p = plan([pack('A', [up('a 1', 1)], 1, 9)]), run = age => E.agenda(S(1e6, 0), p, { can: E.WORKS, fails: { A: { n: 3, at: at(12) - age } } }).start.length; assert.equal(run(36e5), 0); assert.equal(run(25 * 36e5), 1);
+});
+test('empty depot places and the next depot level are judged with the trucks they are for', () => {
+  const v = n => ({ num: n, model: 'stoltra_cityliner', class: 'box_truck', boughtAt: at(12) - 9 * 864e5, trailer: null }), d = { number: 1, mode: 'freight', used: 4, slots: 4, free: 0, parks: ['van', 'box_truck'], trailerRoom: 0, vehicles: [1, 2, 3, 4].map(v), construction: null }, e = { number: 2, mode: 'freight', used: 0, slots: 6, free: 6, parks: ['van'], trailerRoom: 0, vehicles: [], next: { level: 2, slots: 8, costEur: 7500, minutes: 360, parks: ['van', 'box_truck'] }, construction: null };
+  const src = S(1e6, 0, { world: { depots: [d, e], routes: [] }, earnings: { at: at(12), vehicles: [1, 2, 3, 4].map(n => ({ num: n, profit: 7000 * n })) } }), l = E.fleetPackages(src, { rate: 0.015, daily: () => null });
+  assert.equal(l.length, 1); assert.match(l[0].what, /^Depot 2 to level 2, then 8 Cityliner/); assert.equal(l[0].cost, 7500 + 8 * 7500); assert.equal(l[0].netDay, Math.round(8 * (1000 - 7500 * 0.015) - 7500 * 0.015));
+});
+test('source guards: only "Build here" builds, coins and demolition stay out of reach, the engine asks the game for nothing itself', () => {
+  const i = src.indexOf('  const ENGINE = engineModel(PLAN), RUN'), live = src.slice(i, src.indexOf('  async function switchRecipes() {')).replace(/\/\/[^\n]*/g, ''); assert.ok(i > 0 && live.length > 5000);
+  assert.match(live, /allowedBuild = t => \/\^Build here\$\//); assert.doesNotMatch(live, /coins?['")]|Demolish|Finish now['"/]|fetch\(|\/api\//i);
+  assert.match(src, /switches: o => \{ if \(!o\) return/, 'reading the switches must never change them');
+});

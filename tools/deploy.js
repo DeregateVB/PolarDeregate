@@ -22,7 +22,7 @@ async function plaDeploy(env = {}) {
   if (!doc || !doc.body) return 'ABORT before stopping: no page to load the script into';
   const old = adv();
   if (old && !(old.state && old.stop && old.history)) return 'ABORT before stopping: the running copy lacks stop/state/history';
-  const names = ['director', 'jobs', 'recurring', 'bus', 'routes'];
+  const names = ['director', 'engine', 'jobs', 'recurring', 'bus', 'routes'];
   const read = x => { const s = x.state(); let dir = s.director; if (dir === undefined) try { dir = JSON.parse((env.storage || w.localStorage).getItem('plaAdvisor.runningDirector')); } catch (e) { dir = false; } return Object.fromEntries(names.map(k => [k, !!(k === 'director' ? dir : s[k])])); };
   const list = x => names.filter(k => x[k]).join(', ') || 'nothing';
   // a run that was stopped for this deployment and called again (WAITING) still knows what was on

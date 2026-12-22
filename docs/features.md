@@ -1,7 +1,7 @@
 # Features: what each one does and why
 
 Read this before changing a feature. Each entry: intention (what the user wants from it), behaviour, limits, open checks.
-Keep it up to date with every change. Current version: 0.58.2.
+Keep it up to date with every change. Current version: 0.59.0.
 
 **Measurement (0.43.0):** every 3 hours at most the Director reads profit and loss and the 7-day vehicle table; `__plaAdvisor.earnings()` shows per model what a vehicle earns and which are weakest. Nothing decides on it yet.
 
@@ -89,7 +89,6 @@ One switch: jobs, recurring, bus and routes on, plus a loop that starts the matc
 **Acts first (v0.25.0, user Dec 13: "check for skill points and then use them ... check production buildings ... put a market listing for the highest possible price"):**
 - **One ledger for materials (v0.58.2):** `PLAN.materials` answers "is there any left?" for upgrades, skills, pairs, trials and the expansion planner: every other factory is served first, on any route. docs/building-model.md.
 - **Permissions (v0.58.1):** skills, investments (upgrades, vehicles incl. the routes button's trucks, loans for them) and repayment are each off until switched on: `__plaAdvisor.permit('skills', ['Mill 3'])`, `permit('invest', true)`, `permit('repay', true)`; `permits()` and the panel show them. Not in the backup: a new browser starts with all off. Depots, bus depots and HQ learn only when named.
-- **Repayment evidence (v0.58.1):** surplus repays only after 6 h of passes that knew every candidate and bought none; anything unread keeps the cash.
 - **Skill order (v0.58.1):** a building learns once every tree and buyer in its chain (shared goods, trucks, buyers) is read; skill pages open only with room in the request budget.
 - **Production buildings and skills (v0.58.0, docs/building-model.md):** every production building, whatever its type, is judged from the game's own data; its skill tree is read when its page opens (at most 6 unread trees a pass) and its free points go to the best EUR a day per point that can be used. Unknown skills are reported and put off. The list below is only for depots, bus depots and HQ.
 - Skills: reads each building's free points (panel) and HQ's (Company page); learns in the order of `SKILL_ORDER` (from skills.md). A planned skill that needs more points is waited for. Drawback skills are not in the list; a branch is only picked on truck depots (Heavy haul).
@@ -99,7 +98,6 @@ Both show under "Done by this check". Only on "check now".
 **Window:** Next step; Free to do now; Spend money on? (YES / NO / WAIT with cost, EUR/day, payback days, how sure, reason); Facts used.
 **Reads:** Routes and Buildings tabs, each production building (status, stock, skill points, level-2 table, "Ship <good>" buyers), the route editor price (then Cancel), Finances (profit and loss table), Bank (loans, rate), balance and level in the header, its own idle-truck samples.
 **Logic (`recommend`, pure, tested):**
-- Repaying loans (1.5 %/day, sure) is the bar; a purchase must clearly beat it (x1.5) to be the next step. (This is the advice window only; what the Director buys follows docs/growth-policy.md.)
 - Box trucks: judged on how often one stood idle with no job (at least 45 samples): over 30 % NO, under 10 % YES, else WAIT; WAIT if hardly any offer is left over. Value = half of yesterday's contract profit per truck ("rough").
 - Tippers (v0.17.0, user Dec 12: more tippers to clear the bulk offers clogging the list): from every bulk offer seen (last 48 h, max 200): median profit per tipper load x loads in 12 h x 0.5, less upkeep; capped by how many tippers the arriving offers could feed (half counted). Tippers on goods routes are not counted as free; the count comes from the jobs button's service pass. NO if one already waits over half the time. Recommends one at a time.
 - Another quarry (+ tipper unless tippers stand idle): quarry output x the current buyer price minus running costs ("estimate": assumes it runs and sells all day).
@@ -147,7 +145,7 @@ Purpose: a closed browser or PC must never lead to a repeated purchase, a second
 - **Startup check (v0.56.0), observe only:** after the backup is read, each open record is judged against the page data as `completed`, `incomplete`, `ambiguous`, `missing` or `invalid` (`classify`), night contracts on screen are compared with PLA routes (`nightCheck`: matched = business name agrees, by town only = the stop is an unnamed site, else without a route), and one line is shown in the panel. It repeats every 10 s, with or without switches. Not readable without clicking: bank loans, a buyer's price, departure times. `completed` still blocks until `resolveOp`.
 - Because a record must be confirmed by the backup, **without the history server nothing is bought, borrowed or rewired**. Jobs and night contracts continue.
 - Look: `__plaAdvisor.ops()` or the red `Safety:` lines in the panel. After checking the game yourself: `__plaAdvisor.resolveOp(id, "what you saw")`.
-- Automatic relocation is off (`PLACE.auto`).
+- Relocation is allowed (docs/rules.md); the engine does it from stage 2 on.
 
 ## Expansion planner (tool, report only, Dec 22 2026)
 `node tools/expansion-report.js <capture.json> [history.json] [trees.json ...]`: which new buildings or depots would pay, ranked with the existing investments, and what is still unknown. Not part of the script; it cannot buy or build. docs/expansion-planner.md, first result docs/expansion-report-2026-12-22.md.

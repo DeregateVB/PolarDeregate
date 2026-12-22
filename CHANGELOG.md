@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.59.0
+The decision engine, stage 1 (docs/engine-design.md). New switch "engine", off until pressed.
+- Sees the live data, simulates the whole company, builds packages, ranks all actions on one scale (EUR a day after interest, upkeep and displaced work) and starts what can start: upgrades, new buildings (it places them itself), depot levels, recipes, free skill points. The calculation runs in workers of the page.
+- No usable build slot stands idle: after the plan every further work that is worth anything is started.
+- Midnight reserve instead of a fixed floor: a day's interest, upkeep, alliance and service, less half of what usually comes in until then.
+- Holds: what an experiment is measuring is not touched. A step that fails three times rests for a day.
+- Depot levels, empty places and weak trucks are judged with what one more truck of a kind earns (the weakest quarter of its kind). Trucks and routes are listed; the executor for them is stage 2.
+- Places of one kind stand 5 km apart; several new buildings of one kind are possible.
+- Rules of Dec 22 (docs/rules.md): repayment is removed from the code; a service may cost what the vehicle earns in 10 days (was EUR 1,500). The report-only expansion planner is deleted, the engine replaces it.
+- `switches()` without arguments only reads. Before, it switched everything off (happened Dec 22 17:59).
+
 ## 0.58.2
 A raw material is given out once, over all routes (docs/building-model.md, "One ledger for materials").
 - `upgradeLook` counted only the takers on the same route as users of a supplier: two factories on separate routes of one quarry were both promised the rest. New shared `materials()`: every other factory is served first, whichever route feeds it. Counted as demand: paused routes, factories under construction, upgrades under way, steps already planned.

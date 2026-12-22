@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.58.2
+// @version      0.59.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -11,9 +11,9 @@
 // @updateURL    https://raw.githubusercontent.com/DeregateVB/PolarDeregate/main/polarlogix-dispatch-advisor.user.js
 // @downloadURL  https://raw.githubusercontent.com/DeregateVB/PolarDeregate/main/polarlogix-dispatch-advisor.user.js
 
-(function () {
+(function plaMain() {
   'use strict';
-  const VERSION = '0.58.2'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.59.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -327,6 +327,12 @@
   }
   // ---------------- recurring contracts and night routes (pure, unit-tested). See docs/failure-cases.md.
   // button texts that must never be pressed (start of the text only: place names may contain these words)
+  // a service is worth what the vehicle earns until the next one is due (about 10 days); a vehicle without figures counts like the average of its model
+  function serviceLimit(stats, fleet, num, days = 10, floor = 1500) {
+    const E = (stats && stats.vehicles) || [], of = n => { const e = E.find(q => q.num === n); return e && Number.isFinite(e.profit) ? e.profit / 7 : null; }, me = (fleet || []).find(v => v.num === num), kin = me ? fleet.filter(v => v.model === me.model).map(v => of(v.num)).filter(x => x !== null) : [];
+    const day = of(num) > 0 ? of(num) : kin.length ? kin.reduce((n, x) => n + x, 0) / kin.length : 0;
+    return Math.max(floor, day * days);
+  }
   const forbidden = t => /^\s*(Terminate|Sell|Buy|Upgrade|Re-?roll|Demolish|Relocate)\b|^\s*Send [\d,]+ (t|pallets|TEU)\b|^\s*\d+\s*Coins?\s*$/i.test(String(t || ''));
   const NIGHT = {
     first: 30, gap: 5, end: 360, lastHome: 345,        // minutes after midnight, Europe/Berlin
@@ -1297,7 +1303,6 @@
     const rate = f.loans ? f.loans.rate : 0.015, perHour = Math.max(0, f.incomePerHour || 0), options = [];
     // verdict: yes = worth it, no = not worth it, wait = cannot tell or something is missing
     const add = (name, verdict, why, cost, perDay, sure) => options.push({ name, verdict, why, cost: cost || 0, perDay: perDay || 0, pct: cost && perDay > 0 ? perDay / cost : 0, sure: sure || '' });
-    if (f.loans && f.loans.open > 0) add('Repay loans', 'yes', 'saves ' + (rate * 100).toFixed(1) + ' % a day for sure: ' + eur(f.loans.open * rate) + '/day on ' + eur(f.loans.open) + '. Everything else has to beat this', f.loans.open, f.loans.open * rate, 'sure');
 
     const trucks = f.depots.truck.reduce((n, d) => n + d.used, 0), places = f.depots.truck.reduce((n, d) => n + d.places - d.used, 0);
     const truckDay = trucks && f.contractNet > 0 ? f.contractNet / trucks * ADVISE.marginalTruck : 0;
@@ -1351,7 +1356,7 @@
       if (free > 0) add('Bus depot level up', 'no', free + ' bus place(s) still free');
     }
 
-    const worthIt = o => o.verdict === 'yes' && o.pct > rate * ADVISE.clearly && o.name !== 'Repay loans';
+    const worthIt = o => o.verdict === 'yes' && o.pct > rate * ADVISE.clearly;
     const rank = { yes: 0, wait: 1, no: 2 };
     options.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.pct - a.pct);
     for (const o of options) {
@@ -1360,7 +1365,7 @@
     }
     const best = options.find(worthIt), free = f.findings;
     const next = best ? best.name + (best.hours === 0 ? ': you can afford it now' : best.hours === null ? ': save for it' : ': save about ' + Math.ceil(best.hours) + ' h') + ' (pays back in ~' + Math.max(1, Math.round(best.days)) + ' day(s))'
-      : f.loans && f.loans.open > 0 ? 'Repay loans: nothing else clearly beats ' + (rate * 100).toFixed(1) + ' % a day right now' : 'Keep the money: nothing clearly pays yet';
+      : 'Nothing clearly pays right now';
     const facts = ['cash ' + eur(f.cash), 'company level ' + f.level, 'earning about ' + eur(perHour) + '/h (yesterday)',
       f.loans ? 'loans ' + eur(f.loans.open) : 'loans not read', trucks + ' trucks, ' + places + ' free place(s)',
       o.depots.length ? 'offer slots: ' + o.depots.map(d => 'depot ' + d.n + ' has ' + d.max).join(', ') : 'offer slots not read',
@@ -1635,10 +1640,10 @@
       case 'depots': {
         if (!Array.isArray(j.depots)) return null;
         const depots = j.depots.map(d => {
-          const vehicles = (d.vehicles || []).map(v => ({ num: v.number, model: id(v.model), class: id(v.class), tractor: !!v.tractor, onJob: !!v.onJob, reserved: !!v.reserved, inService: !!v.inService, cond: v.conditionBp / 100,
+          const vehicles = (d.vehicles || []).map(v => ({ num: v.number, id: v.id || null, boughtAt: ms(v.purchasedAt), model: id(v.model), class: id(v.class), tractor: !!v.tractor, onJob: !!v.onJob, reserved: !!v.reserved, inService: !!v.inService, cond: v.conditionBp / 100,
             trailer: v.tractor && v.trailer ? { num: v.trailer.number, model: id(v.trailer.model), body: id(v.trailer.body), cap: v.trailer.capacity } : null }));
           const trailers = d.trailers || [];
-          return { number: d.number, pos: d.position || null, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
+          return { number: d.number, id: d.id || null, landEur: Number.isFinite(d.landPriceCents) ? eur(d.landPriceCents) : null, pos: d.position || null, mode: d.mode, level: d.level, slots: d.slots, used: vehicles.length, free: d.slots - vehicles.length, parks: (d.parkingClasses || []).map(id),
             trailerSpaces: d.trailerSpaces || 0, trailerRoom: (d.trailerSpaces || 0) - trailers.length, idleTrailers: trailers.filter(t => !t.coupledTo).map(t => ({ num: t.number, model: id(t.model), cap: t.capacity })),
             upkeepEur: eur(d.upkeepCentsPerDay), construction: due(d.construction), next: d.nextLevel ? { ...next(d.nextLevel), parks: d.nextLevel.parkingClasses ? d.nextLevel.parkingClasses.map(id) : null } : null, vehicles };
         });
@@ -1648,11 +1653,11 @@
         if (!Array.isArray(j.buildings)) return null;
         const land = Object.fromEntries((j.types || []).map(t => [id(t.type), t.landuse || null])), cargo = {};
         for (const t of j.types || []) for (const r of t.recipes || []) for (const x of (r.inputs || []).concat(r.outputs || [])) if (x.good && x.good.cargo) cargo[id(x.good)] = id(x.good.cargo);
-        return { cargo, buildings: j.buildings.map(b => ({ id: b.id || null, land: land[id(b.type)] || null, movableUntil: ms(b.relocatableUntil), number: b.number, pos: b.position || null, placedAt: ms(b.placedAt), type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
+        return { cargo, buildings: j.buildings.map(b => ({ id: b.id || null, landEur: Number.isFinite(b.landPriceCents) ? eur(b.landPriceCents) : null, land: land[id(b.type)] || null, movableUntil: ms(b.relocatableUntil), number: b.number, pos: b.position || null, placedAt: ms(b.placedAt), type: id(b.type), key: id(b.type) + ' ' + b.number, level: b.level, state: b.state, stall: b.stall ? { reason: b.stall.reason, good: b.stall.good } : null,
             construction: due(b.construction), next: nextOf(b.nextLevel), terms: terms(b.cycleTerms), stockCap: b.stockCapacity, skillPoints: b.skillPoints || 0, upkeepEur: eur(b.upkeepCentsPerDay),
             stock: (b.stock || []).map(s => ({ good: id(s.good), side: s.side, amount: s.amount, reserved: s.reserved, capacity: s.capacity })),
             recipe: b.recipe ? { id: b.recipe.id, inputs: goods(b.recipe.inputs), outputs: goods(b.recipe.outputs), cycleSec: b.recipe.cycleSeconds } : null })),
-          types: (j.types || []).map(t => ({ type: id(t.type), max: t.maxBuildings, nextLevel: t.nextBuildingLevel, recipes: (t.recipes || []).map(r => ({ id: r.id, inputs: goods(r.inputs), outputs: goods(r.outputs), cycleSec: r.cycleSeconds })) })) };
+          types: (j.types || []).map(t => ({ type: id(t.type), land: t.landuse || null, upkeepEur: Number.isFinite(t.upkeepCentsPerDay) ? eur(t.upkeepCentsPerDay) : null, max: t.maxBuildings, nextLevel: t.nextBuildingLevel, recipes: (t.recipes || []).map(r => ({ id: r.id, inputs: goods(r.inputs), outputs: goods(r.outputs), cycleSec: r.cycleSeconds, costEur: Number.isFinite(r.costCents) ? eur(r.costCents) : null, locked: r.locked === undefined ? null : !!r.locked, unlockedBy: (r.unlockedBy || {}).id || null })) })) };
       }
       case 'routes': {
         if (!Array.isArray(j.routes)) return null;
@@ -1962,9 +1967,6 @@
   const FINANCE = { rate: 0.015, minLoan: 1000 };
   // the button reads "Borrow" while empty (grey) and "Borrow €6,616.00" once an amount is typed (seen Dec 20)
   const allowedBorrow = text => /^Borrow( €[\d,.]+)?$/.test(String(text || '').trim());
-  // v0.54.0 (user, Dec 20): surplus cash repays loans - a certain 1.5 % a day. Surplus = cash above what is about to be needed
-  // Repaying frees the same credit at the same rate (no fee seen), so only what falls due soon is held
-  const REPAY = { operatingH: 6, horizonH: 6, min: 5000, step: 1000, afterBorrowH: 6, slot: { freight: 21000, passenger: 15000 }, maxLoans: 15, jumpEur: 60000, everyMin: 15, quietH: 6, gapMin: 60 };
   // v0.58.1: what is not known yet about the investments. Anything in this list means "not evaluated", never "nothing worth doing"
   function capitalUnknown({ look, idle, depots, profit, bank }) {
     const out = [], n = l => l.slice(0, 3).join(', ') + (l.length > 3 ? ' and ' + (l.length - 3) + ' more' : '');
@@ -1979,52 +1981,7 @@
     if (!bank) out.push('the bank');
     return out;
   }
-  // v0.58.1: one pass that selects nothing proves nothing (trucks idle for an hour, a stall being repaired). Repayment waits until every pass of REPAY.quietH hours
-  // knew all candidates and bought none; an unknown, a purchase, or a gap without passes starts the count again
-  function repayEvidence(prev, { unknown, bought }, now) {
-    const steady = prev && prev.since > 0 && now >= prev.last && now - prev.last <= REPAY.gapMin * 60000;
-    return { unknown, last: now, since: unknown.length || bought ? 0 : steady ? prev.since : now };
-  }
-  const allowedRepay = text => /^Repay( €[\d,.]+)?$/.test(String(text || '').trim());
-  // dearest first, then biggest (fewer payments)
-  function repayOrder(loans, amount) {
-    const out = [];
-    let left = amount;
-    for (const l of loans.slice().sort((a, b) => b.rate - a.rate || b.remaining - a.remaining)) {
-      if (left < 1 || out.length >= REPAY.maxLoans) break;
-      const pay = Math.min(left, l.remaining);
-      out.push({ n: l.n, pay, all: pay === l.remaining }); left -= pay;
-    }
-    return out;
-  }
-  // new production buildings finishing soon need a truck for what they make
-  function buildWaits(buildings, now) {
-    return (buildings || []).filter(b => b.construction && !b.level && b.construction.dueAt - now < REPAY.horizonH * 3600000 && b.recipe && b.recipe.outputs && b.recipe.outputs[0])
-      .map(b => ({ what: 'truck for ' + b.key, cost: (RIGS[rigOf(b.recipe.outputs[0].good)] || RIGS.box).cost }));
-  }
-  // pure: what may be repaid now, and the reserve it leaves, item by item. opCostPerDay unknown = nothing is repaid
-  function repayPlan({ cash, open, rate, opCostPerDay, depots, waiting, lastBorrow, evidence, now }) {
-    const parts = [], hold = why => ({ amount: 0, reserve: parts.reduce((n, p) => n + p.eur, 0), parts, why });
-    if (!(open > 0)) return hold('no loan is open');
-    if (!(opCostPerDay > 0)) return hold('running costs not measured yet');
-    parts.push({ what: REPAY.operatingH + ' h of running costs', eur: Math.round(opCostPerDay * REPAY.operatingH / 24) });
-    parts.push({ what: REPAY.operatingH + ' h of interest', eur: Math.round(open * (rate || FINANCE.rate) * REPAY.operatingH / 24) });
-    for (const d of depots || []) {
-      const c = d.construction, k = REPAY.slot[d.mode];
-      if (!c || !d.next || !k || !(c.dueAt - now < REPAY.horizonH * 3600000)) continue;
-      const slots = d.next.slots - (parksClass(d, CAPITAL[d.mode].cls) === false ? d.used || 0 : d.slots);
-      if (slots > 0) parts.push({ what: slots + ' vehicles for ' + (d.mode === 'freight' ? 'depot ' : 'bus depot ') + d.number + ' when its works end', eur: slots * (d.mode === 'freight' && parksClass(d.next, 'semi') === false ? CAPITAL.freight.price : k) });
-    }
-    for (const w of waiting || []) parts.push({ what: w.what + ' (waits for money)', eur: w.cost });
-    const reserve = parts.reduce((n, p) => n + p.eur, 0);
-    if (lastBorrow && now - lastBorrow < REPAY.afterBorrowH * 3600000) return hold('borrowed less than ' + REPAY.afterBorrowH + ' h ago');
-    if (!evidence) return hold('the investments were not evaluated');
-    if (evidence.unknown.length) return hold('not all investments are known: ' + evidence.unknown.join('; '));
-    if (!(evidence.since > 0) || now - evidence.since < REPAY.quietH * 3600000) return hold('investments come first: nothing worthwhile was found for ' + (evidence.since > 0 ? Math.floor((now - evidence.since) / 360000) / 10 : 0) + ' of ' + REPAY.quietH + ' h');
-    const amount = Math.min(open, Math.floor(((cash || 0) - reserve) / REPAY.step) * REPAY.step);
-    return amount >= REPAY.min ? { amount, reserve, parts, why: null } : hold('cash is not above the reserve by ' + REPAY.min);
-  }
-  const CAPITAL = { reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
+  const CAPITAL = { jumpEur: 60000, jumpMin: 15, reserve: 20000, perDay: 150000, everyMin: 10, waiting: 500, idleBox: 2,
     freight: { model: 'Stoltra Cityliner', cls: 'box_truck', price: 7500, perSlot: 2500 }, passenger: { model: 'Stoltra Stadtbus', cls: 'solo_bus', price: 15000, perSlot: 3400 } };
   // v0.58.1: does this depot (or its next level) park that class? null = the game did not say, which never approves a purchase
   const parksClass = (d, cls) => d && Array.isArray(d.parks) && d.parks.length ? d.parks.includes(cls) : null;
@@ -2085,7 +2042,7 @@
       else if (slots[d.mode] > 0) skipped.push({ what, why: slots[d.mode] + ' slots are still empty' });
       else { items.push({ list: [{ kind: 'upgrade', depot: name(d), level: d.next.level, cost: d.next.costEur, days: Math.round(whole / worth) }], what, rank: worth / whole }); break; }
     }
-    // best return per euro first. What cannot start is listed with its cost, so repayment keeps the money
+    // best return per euro first. What cannot start is listed with its cost, 
     let missed = false, first = null;
     for (const { list, what, up, needsEarlier } of items.sort((a, b) => b.rank - a.rank)) {
       const cost = list.reduce((n, a) => n + a.cost, 0), short = Math.max(0, Math.ceil(cost - own));
@@ -2106,13 +2063,13 @@
   const placeName = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
   // ---------------- v0.58.1, pure: what the script may spend. Off unless the user switched exactly this on; not in the backup, so a new browser starts with everything off.
   // skills: false, true (every production building) or a list of names. Depots, bus depots and HQ follow a fixed list and are not judged by earnings: only by name
-  const PERMITS = ['skills', 'invest', 'repay'];
+  const PERMITS = ['skills', 'invest'];
   function permitsOf(saved) {
     const p = saved && typeof saved === 'object' ? saved : {}, names = Array.isArray(p.skills) ? p.skills.filter(x => typeof x === 'string' && x.trim()).map(nameKey) : null;
-    return { skills: names ? (names.length ? names : false) : p.skills === true, invest: p.invest === true, repay: p.repay === true };
+    return { skills: names ? (names.length ? names : false) : p.skills === true, invest: p.invest === true };
   }
   const permitted = (p, what, name, judged = true) => !PERMITS.includes(what) ? false : Array.isArray(p[what]) ? p[what].includes(nameKey(name)) : p[what] === true && (what !== 'skills' || judged);
-  const permitLine = p => 'Allowed: skills ' + (Array.isArray(p.skills) ? p.skills.map(placeName).join(', ') : p.skills ? 'all production' : 'no') + ' · investments ' + (p.invest ? 'yes' : 'no') + ' · repayment ' + (p.repay ? 'yes' : 'no');
+  const permitLine = p => 'Allowed: skills ' + (Array.isArray(p.skills) ? p.skills.map(placeName).join(', ') : p.skills ? 'all production' : 'no') + ' · investments ' + (p.invest ? 'yes' : 'no');
   // ---------------- v0.58.0, pure: skills of any production building, from its tree data alone (no list per building type)
   // What an effect type changes in the building record: factor = 1 + sign * points / 10,000, a drawback counts against it. Checked on Dec 22 against all 30 buildings.
   // No "on": the game says what it does, but its worth in EUR cannot be told from the building's figures. A type missing here is unknown: reported, never bought.
@@ -2423,7 +2380,7 @@
   function skillWork(look, input, permits, points = {}) {
     const mine = Object.keys(look.skills).filter(k => permitted(permits, 'skills', k)), chains = new Map(mine.map(k => [k, chainOf(k, input)])), first = new Set([...chains.values()].flatMap(c => [...c.keys]));
     // money needs every tree known (a level waits for free points); skills alone need only the chains of the buildings that may learn
-    const all = permits.invest || permits.repay, skills = all ? look.skills : Object.fromEntries(Object.entries(look.skills).filter(([k]) => first.has(k)));
+    const all = permits.invest, skills = all ? look.skills : Object.fromEntries(Object.entries(look.skills).filter(([k]) => first.has(k)));
     const read = treesToRead({ ...look, skills }, first), learn = [], waits = {};
     for (const key of new Set(look.learn.map(x => x.key))) {
       if (!chains.has(key)) { waits[key] = 'learning is not allowed for it'; continue; }
@@ -2967,7 +2924,7 @@
 
   // ---------------- v0.48.0, pure: history that survives a sign-out. What is backed up, and how a backup and the browser's copy are put together
   const HISTORY = { url: 'http://127.0.0.1:8765/history', everyMs: 60000, holdMs: 10 * 60000, ledger: 200,
-    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk', 'routeSeen', 'borrowedAt', 'accepted', 'nightAccepts', 'moving', 'away', 'ops', 'buyers'] };   // v0.54.7: routeSeen = the planner memo; a browser restart lost it and the next full pass ran cold (live Dec 21 12:38: 0 of 12 reused, 7.5 min)
+    keys: ['trial', 'actions', 'journal', 'econSeen', 'usage', 'earnings', 'totals', 'ledger', 'moveGaveUp', 'keptPoints', 'keptPlan', 'answerMs', 'rates', 'goneRoutes', 'routeCount', 'models', 'cats', 'capital', 'probes', 'prices', 'laps', 'km', 'nightAssign', 'waits', 'switched', 'seenPrices', 'rigsBought', 'svcSkip', 'repaired', 'reservedOk', 'routeSeen', 'borrowedAt', 'accepted', 'nightAccepts', 'moving', 'away', 'ops', 'buyers', 'trees', 'engineSteps', 'engineHolds', 'engineFails', 'engineFactor', 'engineAgenda', 'buildFacts'] };   // v0.54.7: routeSeen = the planner memo; a browser restart lost it and the next full pass ran cold (live Dec 21 12:38: 0 of 12 reused, 7.5 min)
   //   // v0.54.2: the last six were lost with a cleared browser (Dec 21): the 6 h hold on changed routes, the prices own routes are paid, the daily rig cap, skipped services, and the 3 h pause between repairs of a night route (without it every night route was repaired again, each followed by a game reload that filled the request budget: live Dec 21 07:22)
   const unionBy = (a, b, id, max) => [...new Map((a || []).concat(b || []).map(x => [id(x), x])).values()].sort((x, y) => x.t - y.t).slice(-max);
   // newest entries of the last 3 days all stay; older ones are thinned to one a day
@@ -3130,10 +3087,461 @@
     const names = routed.map(id => (id.match(/^(?:stall|ready):(.+ \d+)$/) || [])[1]);
     return { wake: [...wake], stuck, solved, memory: next, focus: wake.has('routes') && names.every(Boolean) ? [...new Set(names)] : null };
   }
-  const PLAN = { PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, repayEvidence, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, latestBorrow, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, allowedRepay, repayOrder, buildWaits, REPAY, repayPlan, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+  const PLAN = { serviceLimit, PERMITS, permitsOf, permitted, permitLine, parksClass, capitalUnknown, chainOf, skillWork, SKILL_PAGE, skillPageWait, sharedReads, profitOf, sellKey, EFFECTS, skillPaths, withSkills, skillLook, skillNotes, skillOnPage, treesToRead, typeCaps, learnCargo, rigOfId, planPrints, rigUse, borrowCovered, materials, rivals, withBought, dataAt, routeRefresh, makesOf, takesOf, boostOf, upgradeLook, upgradeQueue, GROWTH, nightExpiry, idleCount, classify, nightCheck, reconSummary, opProblem, Hold, SAFE, safeWrite, safeRead, mergeOps, opsBook, guarded, guardedBuy, guardedMove, findTrialRoute, claimed, backupHold, plannerStarved, burstMore, busFirst, memoUsable, memoWhy, memoLine, plannerHold, memoInputs, memoBuildings, dueToKeep, sizeOf, memoDeps, memoValid, MEMO, idleHaulers, transportNeed, routeFlows, fillPrices, skilledBuildings, ANSWER, offerReply, answerTimeout, retryMs, queueAdd, queueAfter, planPrints, keptAfter, WAITS, dueWaits, chainWaits, focusKeys, feedPairs, rawToChain, calibration, pairFirstBy: pairFirst, FINANCE, allowedBorrow, nightLosses, fleetUse, NIGHT, upgradeGains, surplusNotes, priceBook, LEDGER, ledgerRates, rigVeto, makesNothing, trialReading, trialEvidence, HISTORY, mergeHistory, thinLedger, TRIAL, trialChecks, trialBaseline, trialVerdict, USAGE, usageSample, routeFlows, fullOutput, allocate, canHaul, ECON, econReport, firstSeen, judgeActions, BUDGET, budgetWait, missingRoutes, MEASURE, earningsReport, claimed, routeListComplete, restoreDue, addAction, PLACE, movableUntil, simpleWiring, placement, spareBuses, CAPITAL, capitalPlan, REPAIR, repairPlan, lapOk, SUPPLY, supplyCheck, stallSince, FLEET_MS, fleetKey, reuseFleet, extraRoutes, PACE, paceWait, rankBuys, REUSE, buildingKey, pageSig, buildingSig, reusePage, skillTargets, recipeSwitch, recipeButton, direct, DIRECT, observe, rankDepots, goodsDepots, planSwaps, rigSig, routeNeed, wrongRigs, rigLines, RIG_IDS, GATE, WORLD, worldNote, worldAges, worldView, bestPlan, nightTruck, KIND, CAPACITY, nextSkill, listAmount, SKILL_ORDER, followReady, followRoom, followOrder, BEAT, awayMinutes, JOURNAL, addEvent, journalSummary, journalLines, ROUTE, missesRoute, freeFit, awaySec, outTonight, FOLLOW, followPlan, followProfit, followWorth, finishOf, trackOffers, takeOffer, offerStats, offerLines, OFFERS, BULK, bulkValue, GOODS, ROUTING, chains, mixPrice, valueOf, vehiclesFor, allot, shortlist, worthSwitching, manageable, RIGS, rigOf, shapeOfStops, shapeFor, chainable, pairFirst, numberOf, unitValue, lapGuess, rigGain, mayBuy, pickDepot, goodsDepots, allowedBuy, trailerOption, arrivalRate, PRICE, ADVISE, recommend, idleShare, WATCH, advise, worth, warnings, planLines, busPicks, busTaken, busInterval, bestPath, idleByUnit, idleNums, BUS, tune, serviceMinutes, upkeepPerDay, NIGHT, forbidden, hhmm, berlinMinutes, serves, ours, routeName, loadsFor, lapEstimate, served, byHand, covers, plan, usage, simulate, freeSlots, planNight, judge, mayAccept, blockOneOff, groups, atRisk };
+
+  // ================================================================== THE ENGINE: the model of the whole company (docs/engine-design.md, docs/company-model.md)
+  // Pure: works on data only, runs in a worker of the page and in Node. Nothing in here clicks, sends or stores.
+  // figures the game's lists do not carry. A new building costs about this much and takes this long, whatever its kind (seen: 17,500 to 27,500 and 8 to 12 h); what a build page showed (buildFacts) replaces it
+  const FACTS = { anyBuild: { costEur: 27500, hours: 12 }, spacingKm: 5.05, vehicles: [{"model":"stoltra_kiesel","name":"Kiesel","kind":"tipper","class":"rigid","size":10,"price":12000,"perKm":0.65,"upkeepEur":40,"trailer":null},{"model":"norrig_zugpferd","name":"Zugpferd with tipper trailer","kind":"tipper","class":"semi","size":27,"price":15000,"perKm":0.85,"upkeepEur":57,"trailer":{"model":"norrig_kippauflieger","body":"tipper","cap":27}},{"model":"stoltra_cityliner","name":"Cityliner","kind":"box","class":"box_truck","size":15,"price":7500,"perKm":0.45,"upkeepEur":25,"trailer":null},{"model":"grubner_schwerzug","name":"Schwerzug with low-loader","kind":"heavy","class":"semi","size":35,"price":21000,"perKm":1,"upkeepEur":80,"trailer":{"model":"grubner_tieflader","body":"low_loader","cap":35}}] };
+  function engineModel(PLAN) {
+const freightKind = m => m.replace(/^\w+?_/, ''), kindName = v => v ? freightKind(v.model) + (v.trailer ? '+' + v.trailer.body : '') : '';
+const OPT = { rounds: 60, tol: 1e-4, depth: 4, beam: 3, detour: 1.3, maxPerType: 1, minGain: 50, anew: 2000, hoursStale: 24, busyShare: 0.95 };
+const ok = Number.isFinite, sum = (l, f) => l.reduce((n, x) => n + f(x), 0), by = f => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0), uniq = l => [...new Set(l)].sort();
+const km = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * Math.PI / 180), a[1] - b[1]) * 111, isLoop = r => r.kind !== 'passenger' && r.mode === 'loop' && !r.paused && r.goods.length > 0;
+const label = k => k[0].toUpperCase() + k.slice(1).replace(/_/g, ' ');
+
+// ---------------------------------------------------------------- A. the model of the company
+// the figures a building works with; another recipe or level is worked out from the type's base figures and the skills the building has
+function termsOf(b, recipe, batch) {
+  const m = (b.terms && b.terms.mods) || {}, f = (k, s) => 1 + s * (m[k] || 0) / 1e4;
+  return { batch, sec: recipe.cycleSec * f('cycle_time', -1), inputs: recipe.inputs.map(x => ({ good: x.good, units: x.units * batch * f('input_saving', -1) })), outputs: recipe.outputs.map(x => ({ good: x.good, units: x.units * batch * f('yield', 1) })),
+    cost: ok(recipe.costEur) ? recipe.costEur * batch * f('operating_cost', -1) : null, mods: m };
+}
+const atLevel = (b, n) => { const k = n.batch / b.terms.batch; return { ...b, level: n.level, upkeepEur: ok(n.upkeepEur) ? n.upkeepEur : b.upkeepEur, next: null, construction: null, terms: { ...b.terms, batch: n.batch, inputs: b.terms.inputs.map(x => ({ ...x, units: x.units * k })), outputs: b.terms.outputs.map(x => ({ ...x, units: x.units * k })), cost: b.terms.cost === null ? null : b.terms.cost * k } }; };
+const perHour = (b, side) => Object.fromEntries(((b.terms || {})[side] || []).map(x => [x.good, x.units * 3600 / b.terms.sec]));
+const stopKey = s => s.at || PLAN.sellKey(s);
+
+// the start: works under way are finished (they are paid for), buildings get plain links to their stops
+function baseline(src) {
+  const w = src.world, trucks = new Map(), at = s => { const b = w.buildings.find(x => x.key === s.label); return b ? b.key : null; };
+  for (const v of w.vehicles || w.depots.flatMap(d => d.vehicles.map(v => ({ ...v, depot: d.number })))) trucks.set(v.num, v);
+  const notes = [];
+  const fresh = b => { const t = w.types.find(x => x.type === b.type), r = (b.recipe && t && t.recipes.find(x => x.id === b.recipe.id)) || (t && t.recipes.find(x => !x.unlockedBy)); if (!r) return b; notes.push(label(b.key) + ' counted as finished at level 1'); return { ...b, level: 1, construction: null, next: null, recipe: b.recipe || r, terms: b.terms || termsOf({}, r, 1) }; };
+  const buildings = w.buildings.map(b => b.construction && !(b.level > 0) && b.pos ? fresh(b) : b).filter(b => b.terms && b.pos).map(b => { if (!b.construction) return b; if (b.next && ok(b.next.batch)) { notes.push(label(b.key) + ' counted as finished at level ' + b.next.level); return atLevel(b, b.next); } notes.push(label(b.key) + ': works under way with unknown result, counted as it is today'); return { ...b, next: null }; }).sort(by(b => b.key));
+  const routes = w.routes.filter(isLoop).map(r => ({ id: r.number, goods: r.goods.slice().sort(), vehicles: r.vehicles.slice().sort((a, b) => a - b), lapSec: r.lapSec, stops: r.stops.map(s => ({ at: at(s), pos: s.pos, label: s.label, site: s.site, siteType: s.siteType, load: s.actions.includes('collect') ? s.takes.slice().sort() : [], unload: s.actions.includes('supply') ? s.gives.slice().sort() : [], sell: s.actions.includes('sell') })) })).sort(by(r => r.id));
+  return { buildings, routes, trucks, notes, routes0: new Map(routes.map(r => [r.id, r])), idle0: uniq(routes.flatMap(r => r.vehicles)).map(Number), spent: 0, delayH: 0, steps: [], points: {}, extraDay: 0 };
+}
+
+// ---------------------------------------------------------------- steady flow of a whole set of routes and buildings
+// what each of several takers gets of a limited amount: equal shares, what one cannot use goes to the others. No order in it
+function share(total, asks) {
+  if (!ok(total)) return asks.slice();
+  const out = asks.map(() => 0); let left = total, open = asks.map((a, i) => i).filter(i => asks[i] > 1e-9);
+  while (open.length && left > 1e-9) { const each = left / open.length, small = open.filter(i => asks[i] - out[i] <= each); if (!small.length) { for (const i of open) out[i] += each; break; } for (const i of small) { left -= asks[i] - out[i]; out[i] = asks[i]; } open = open.filter(i => !small.includes(i)); }
+  return out;
+}
+// a full load is taken on and put off once per loading stop that is really used
+const shape = l => JSON.stringify(l.map(s => [stopKey(s), s.load, s.unload, s.sell])), same = (a, b) => shape(a) === shape(b);
+const modelLap = (stops, size, ctx, dead) => { const on = stops.filter((s, i) => !(dead && dead[i])); return ctx.laps.handling * (300 * on.length + 40 * size * Math.max(1, on.filter(s => s.load.length).length)) + ctx.laps.secPerKm * roundKm({ stops }); };
+const sizeOn = (r, ctx) => Math.max(...r.vehicles.map(n => ctx.sizeOf(n) || 0), 1);
+const lapOf = (r, ctx) => r.lapSec || (ctx.laps ? modelLap(r.stops, sizeOn(r, ctx), ctx) : null);
+// a changed route: its real lap, changed in the proportion the model says
+const lapAfter = (r, stops, dead, ctx) => !ctx.laps ? null : r.lapSec ? r.lapSec * modelLap(stops, sizeOn(r, ctx), ctx) / modelLap(r.stops, sizeOn(r, ctx), ctx, dead) : null;
+const roundKm = r => OPT.detour * r.stops.reduce((d, s, i) => d + km(s.pos, r.stops[(i + 1) % r.stops.length].pos), 0);
+
+// one lap after another until the load repeats itself. avail/need/room: what this route may take, bring and sell an hour, per stop and good
+function drive(r, cap, lim) {
+  let load = {}, res = null, last = null;
+  const plan = r.stops.map(s => { const k = stopKey(s) + '|'; return { unload: s.unload.map(g => [g, k + g]), load: s.load.map(g => [g, k + g]), sell: s.sell ? uniq(r.goods.concat(r.stops.flatMap(q => q.load))).map(g => [g, k + g]) : [] }; });
+  const total = () => sum(Object.values(load), x => x);
+  for (let n = 0; n < 40; n++) {
+    res = r.stops.map(() => ({ load: {}, unload: {}, sold: {} }));
+    const left = { load: { ...lim.load }, unload: { ...lim.unload }, sell: { ...lim.sell } }, L = plan;
+    r.stops.forEach((s, i) => {
+      for (const [g, k] of L[i].unload) { const q = Math.min(load[g] || 0, k in left.unload ? left.unload[k] : 0); if (q > 0) { load[g] -= q; left.unload[k] -= q; res[i].unload[g] = q; } }
+      for (const [g, k] of L[i].sell) { const q = Math.min(load[g] || 0, k in left.sell ? left.sell[k] : Infinity); if (q > 0) { load[g] -= q; if (k in left.sell) left.sell[k] -= q; res[i].sold[g] = q; } }
+      const room = Math.max(0, cap - total()), want = L[i].load.map(([, k]) => Math.max(0, left.load[k] || 0)), all = sum(want, x => x);
+      L[i].load.forEach(([g, k], j) => { const q = all > room ? want[j] * room / all : want[j]; if (q > 0) { load[g] = (load[g] || 0) + q; left.load[k] -= q; res[i].load[g] = q; } });
+    });
+    if (last && Object.keys(load).every(g => Math.abs(load[g] - (last[g] || 0)) < 1e-5)) break; last = { ...load };
+  }
+  return res;
+}
+
+// Chains that share no building, buyer or route cannot influence each other: each is worked out alone, and only once
+function simulate(cfg, ctx) {
+  const up = new Map(), root = k => { while (up.get(k) !== k) k = up.get(k); return k; }, join = (a, b) => { const x = root(a), y = root(b); if (x !== y) up.set(x > y ? x : y, x > y ? y : x); };
+  for (const b of cfg.buildings) up.set(b.key, b.key);
+  for (const r of cfg.routes) { const l = r.stops.map(stopKey); for (const k of l) if (!up.has(k)) up.set(k, k); for (const k of l) join(l[0], k); }
+  const parts = new Map(), part = k => { const x = root(k); if (!parts.has(x)) parts.set(x, { buildings: [], routes: [] }); return parts.get(x); };
+  for (const b of cfg.buildings) part(b.key).buildings.push(b); for (const r of cfg.routes) part(stopKey(r.stops[0])).routes.push(r);
+  const memo = ctx.memo || (ctx.memo = new Map()), out = { money: { sales: 0, production: 0, driving: 0, upkeep: cfg.extraDay }, runs: {}, routes: {}, sales: [], missing: [], rounds: 0, settled: true };
+  for (const p of [...parts.keys()].sort().map(k => parts.get(k))) {
+    const id = JSON.stringify([p.buildings.map(b => [b.key, b.terms, b.upkeepEur]), p.routes.map(r => [r.id, r.vehicles, r.lapSec, r.goods, r.stops])]); let x = memo.get(id);
+    if (!x) memo.set(id, x = simulatePart({ ...p, extraDay: 0 }, ctx));
+    for (const k of Object.keys(out.money)) out.money[k] += x.money[k]; Object.assign(out.runs, x.runs); Object.assign(out.routes, x.routes); out.sales.push(...x.sales); out.missing.push(...x.missing); out.rounds = Math.max(out.rounds, x.rounds); out.settled = out.settled && x.settled;
+  }
+  out.money.net = out.money.sales - out.money.production - out.money.driving - out.money.upkeep; out.missing = uniq(out.missing); return out;
+}
+function simulatePart(cfg, ctx) {
+  const B = new Map(cfg.buildings.map(b => [b.key, { b, made: perHour(b, 'outputs'), takes: perHour(b, 'inputs'), run: 1, out: 1, pot: {} }])), missing = new Set();
+  const R = cfg.routes.filter(r => r.vehicles.length).map(r => {
+    const fits = r.vehicles.filter(n => ctx.sizeOf(n) > 0 && r.goods.every(g => ctx.hauls(n, g))), lap = lapOf(r, ctx), size = sum(fits, n => ctx.sizeOf(n));
+    if (!lap) missing.add('lap time of route ' + r.id);
+    return { r, cap: lap ? size * 3600 / lap : 0, laps: lap ? fits.length * 3600 / lap : 0, lap, fits, bad: r.vehicles.filter(n => !fits.includes(n)) };
+  });
+  const keys = side => { const m = new Map(); R.forEach((x, i) => x.r.stops.forEach(s => (side === 'sell' ? (s.sell ? x.r.goods : []) : s[side]).forEach(g => { const k = stopKey(s) + '|' + g; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(i); }))); return new Map([...m].map(([k, v]) => [k, [...v]])); };
+  const K = { load: keys('load'), unload: keys('unload'), sell: keys('sell') };
+  const got = (x, res, side, k) => { const [at, g] = k.split('|'); return res.reduce((n, y, i) => n + (stopKey(x.r.stops[i]) === at ? y[side][g] || 0 : 0), 0); };
+  const buyerCap = k => { const [at, g] = k.split('|'), q = ctx.buyers[at] && ctx.buyers[at].goods[g]; return q && ok(q.perHour) ? q.perHour : ctx.usual[g] || Infinity; }, unread = k => { const [at, g] = k.split('|'), q = ctx.buyers[at] && ctx.buyers[at].goods[g]; return !(q && ok(q.perHour)); };
+  let lims = R.map(() => ({ load: {}, unload: {}, sell: {} })), res = null, runs = null;
+  const full = (side, k) => { const [at, g] = k.split('|'); if (side === 'sell') return buyerCap(k); const x = B.get(at); if (!x) return 0; return side === 'load' ? (x.made[g] || 0) * x.run : (x.takes[g] || 0) * Math.min(x.out, ...Object.keys(x.takes).filter(h => h !== g).map(h => x.pot[h] === undefined ? 1 : x.pot[h])); };
+  // the most a route could load or bring at one place if this one good were not limited there; a store that is full of the other input takes nothing more
+  const most = (i, side, at, g) => { const x = B.get(at), l = lims[i], k = at + '|' + g, open = side === 'load' ? { ...l, load: { ...l.load, [k]: 1e9 }, unload: { ...l.unload, ...Object.fromEntries(Object.entries(x.takes).filter(([h]) => (at + '|' + h) in l.unload).map(([h, q]) => [at + '|' + h, q])) } } : { ...l, unload: { ...l.unload, [k]: x.takes[g] } }; return got(R[i], drive(R[i].r, R[i].cap, open), side, k); };
+  for (const [side, m] of Object.entries(K)) for (const [k, list] of m) { const t = full(side, k), each = ok(t) ? t / list.length : t; for (const i of list) lims[i][side][k] = each; }
+  let round = 0, flat = 0;
+  for (; round < OPT.rounds; round++) {
+    // what each route could use of every limited thing if only that one were not limited, then equal shares of it
+    const next = R.map(() => ({ load: {}, unload: {}, sell: {} }));
+    for (const [side, m] of Object.entries(K)) for (const [k, list] of m) {
+      const t = full(side, k); if (list.length === 1) { next[list[0]][side][k] = t; continue; }
+      const asks = list.map(i => got(R[i], drive(R[i].r, R[i].cap, { ...lims[i], [side]: { ...lims[i][side], [k]: ok(t) ? t : 1e9 } }), side === 'sell' ? 'sold' : side, k));
+      const gets = share(t, asks), spare = ok(t) ? Math.max(0, t - sum(gets, x => x)) / list.length : Infinity;
+      list.forEach((i, j) => { next[i][side][k] = gets[j] + spare; });
+    }
+    const mix = round < 3 ? 1 : 0.6;
+    lims = lims.map((l, i) => Object.fromEntries(Object.entries(next[i]).map(([side, m]) => [side, Object.fromEntries(Object.entries(m).map(([k, v]) => [k, ok(v) && ok(l[side][k]) ? l[side][k] + mix * (v - l[side][k]) : v]))])));
+    res = R.map((x, i) => drive(x.r, x.cap, lims[i]));
+    let moved = 0;
+    for (const [key, x] of B) {
+      const flow = (side, g) => sum(R, y => got(y, res[R.indexOf(y)], side, key + '|' + g));
+      // output nobody fetches fills the store: the building then stands. What a route could fetch at most decides, not what it finds today
+      const room = Object.keys(x.made).map(g => { const l = K.load.get(key + '|' + g); if (!l) return 0; return sum(l, i => most(i, 'load', key, g)) / x.made[g]; });
+      for (const g of Object.keys(x.takes)) { const p = Math.min(1, sum(K.unload.get(key + '|' + g) || [], i => most(i, 'unload', key, g)) / x.takes[g]), was = x.pot[g] === undefined ? 1 : x.pot[g]; moved = Math.max(moved, Math.abs(p - was)); x.pot[g] = was + mix * (p - was); }
+      const out = Math.min(1, ...room), inp = Math.min(1, ...Object.keys(x.takes).map(g => flow('unload', g) / x.takes[g])), run = Math.max(0, Math.min(out, inp));
+      moved = Math.max(moved, Math.abs(run - x.run), Math.abs(out - x.out)); x.run += mix * (run - x.run); x.out += mix * (out - x.out); x.inp = inp;
+    }
+    flat = moved < OPT.tol ? flat + 1 : 0; if (flat > 1 && round > 5) break;
+  }
+  runs = Object.fromEntries([...B].map(([k, x]) => [k, { run: x.run, input: x.inp, output: x.out }]));
+  const sales = []; R.forEach((x, i) => x.r.stops.forEach((s, j) => { for (const [g, q] of Object.entries(res[i][j].sold)) if (q > 1e-6) sales.push({ route: x.r.id, at: stopKey(s), good: g, perHour: q, price: ctx.price(s, g), open: unread(stopKey(s) + '|' + g) }); }));
+  for (const s of sales) if (!ok(s.price)) missing.add('price of ' + s.good + ' at the buyer of route ' + s.route);
+  for (const x of B.values()) if (x.b.terms.cost === null) missing.add('cost of a cycle at ' + label(x.b.key));
+  const money = { sales: 24 * sum(sales, s => s.perHour * (s.price || 0)), production: 24 * sum([...B.values()], x => x.run * (x.b.terms.cost || 0) * 3600 / x.b.terms.sec), driving: 24 * sum(R, x => sum(x.fits, n => (3600 / (x.lap || Infinity)) * roundKm(x.r) * ctx.perKm(n))), upkeep: sum([...B.values()], x => x.b.upkeepEur || 0) + cfg.extraDay };
+  money.net = money.sales - money.production - money.driving - money.upkeep;
+  const routes = Object.fromEntries(R.map((x, i) => [x.r.id, { laps: x.laps, cap: x.cap, bad: x.bad, dead: x.r.stops.map((s, j) => !Object.values(res[i][j]).some(o => Object.values(o).some(q => q > 0.01 * Math.max(1, x.cap)))), carries: sum(res[i], y => sum(Object.values(y.load), q => q)), sold: sales.filter(s => s.route === x.r.id) }]));
+  return { money, runs, routes, sales, missing: [...missing].sort(), rounds: round, settled: round < OPT.rounds };
+}
+
+// ---------------------------------------------------------------- B. single changes. Each returns a new company, never edits the old one
+const edit = (cfg, what, o) => ({ ...cfg, ...o, spent: cfg.spent + (o.cost || 0), delayH: Math.max(cfg.delayH, o.hours || 0), extraDay: cfg.extraDay + (o.day || 0), steps: cfg.steps.concat({ what, kind: o.kind, cost: o.cost || 0, needs: o.needs || null, learn: o.learn || null }), learn: undefined, cost: undefined, hours: undefined, day: undefined, kind: undefined, needs: undefined, sim: undefined });
+const withRoute = (cfg, id, f) => ({ routes: cfg.routes.map(r => r.id === id ? f(r) : r) });
+const onRoute = cfg => new Set(cfg.routes.flatMap(r => r.vehicles));
+
+function changes(cfg, sim, ctx, focus) {
+  const out = [], B = new Map(cfg.buildings.map(b => [b.key, b])), hit = k => !focus || focus.has(k), used = onRoute(cfg), add = (what, o) => out.push(edit(cfg, what, o));
+  // recipes and levels
+  for (const b of cfg.buildings) if (hit(b.key)) {
+    const type = ctx.types.find(t => t.type === b.type);
+    for (const r of type ? type.recipes : []) {
+      if (b.recipe && r.id === b.recipe.id || cfg.steps.some(s => s.what.startsWith(label(b.key) + ': make '))) continue;
+      const have = (cfg.points[b.key] === undefined ? b.skillPoints || 0 : cfg.points[b.key]), path = r.unlockedBy && r.locked !== false ? ctx.unlock(b, r.unlockedBy) : { cost: 0, steps: [] };
+      if (!path || path.cost > have) continue;
+      const nb = { ...(path.steps.length ? PLAN.withSkills(b, path.steps) : b) }, terms = termsOf(b, r, b.terms.batch);
+      add(label(b.key) + ': make ' + r.id + ' instead of ' + b.recipe.id + (path.steps.length ? ' (learn ' + path.steps.map(s => s.id).join(', ') + ', ' + path.cost + ' free points)' : ''), { kind: path.steps.length ? 'skill+recipe' : 'recipe', buildings: cfg.buildings.map(x => x === b ? { ...nb, recipe: r, terms } : x), points: { ...cfg.points, [b.key]: have - path.cost }, learn: path.steps.length ? { key: b.key, steps: path.steps.map(s => s.id) } : null });
+    }
+    // free skill points: every path they pay for
+    const free = cfg.points[b.key] === undefined ? b.skillPoints || 0 : cfg.points[b.key];
+    if (free > 0 && b.tree && !b.tree.problem && !cfg.steps.some(s => s.learn && s.learn.key === b.key)) for (const p of PLAN.skillPaths(b.tree).paths) { const cost = sum(p.steps, s => s.cost); if (cost > 0 && cost <= free) add(label(b.key) + ': learn ' + p.steps.map(s => s.id).join(', ') + ' (' + cost + ' free points)', { kind: 'skill', buildings: cfg.buildings.map(x => x === b ? PLAN.withSkills(b, p.steps) : x), points: { ...cfg.points, [b.key]: free - cost }, learn: { key: b.key, steps: p.steps.map(s => s.id) } }); }
+    if (b.next && ok(b.next.batch) && ok(b.next.costEur)) add('upgrade ' + label(b.key) + ' to level ' + b.next.level, { kind: 'upgrade', buildings: cfg.buildings.map(x => x === b ? atLevel(b, b.next) : x), cost: b.next.costEur, hours: (b.next.minutes || 0) / 60 });
+  }
+  const made = k => B.get(k) ? Object.keys(perHour(B.get(k), 'outputs')) : [], takes = k => B.get(k) ? Object.keys(perHour(B.get(k), 'inputs')) : [];
+  for (const r of cfg.routes) {
+    const near = r.stops.filter(s => s.at).map(s => s.at), x = sim.routes[r.id]; if (focus && !near.some(hit)) continue;
+    // 1. what a stop loads and unloads follows what stands there and what the lap can bring
+    const fit = r.stops.map((s, i) => {
+      if (!s.at) return s;
+      const before = uniq(r.stops.filter(q => q.at !== s.at && q.load.length).flatMap(q => made(q.at))), after = uniq(r.stops.flatMap(q => q.at !== s.at ? takes(q.at) : [])), sells = r.stops.some(q => q.sell), kind = g => r.vehicles.every(n => ctx.hauls(n, g));
+      return { ...s, load: s.load.length ? made(s.at).filter(g => (sells || after.includes(g)) && kind(g)).sort() : [], unload: s.unload.length || takes(s.at).some(g => before.includes(g)) ? takes(s.at).filter(g => before.includes(g) && kind(g)).sort() : [] };
+    });
+    const goodsOf = st => uniq(st.flatMap(s => s.load));
+    const save = (st, what) => { if (st.length > 1 && goodsOf(st).length && !same(st, r.stops)) add('route ' + r.id + ': ' + what, { kind: 'route', ...withRoute(cfg, r.id, q => ({ ...q, stops: st, goods: goodsOf(st), lapSec: (cfg.routes0.get(r.id) || { stops: [] }).lapSec && same(cfg.routes0.get(r.id).stops, st) ? cfg.routes0.get(r.id).lapSec : lapAfter(r, st, x && x.dead, ctx) })) }); };
+    save(fit, 'load and unload what its buildings make and need');
+    // its product is made at a stop but nobody takes it along: the truck that brings the input can
+    for (const [i, s] of r.stops.entries()) if (s.at && !s.load.length && r.stops.slice(i + 1).some(q => q.sell)) { const g = made(s.at).filter(q => r.vehicles.every(n => ctx.hauls(n, q)) && !cfg.routes.some(z => z.stops.some(y => y.at === s.at && y.load.includes(q)))); if (g.length) { const last = r.stops.reduce((m, q, j) => q.at === s.at ? j : m, i); if (i === last) save(r.stops.map((q, j) => j === i ? { ...q, load: g } : q), 'also take ' + g.join('+') + ' along from ' + label(s.at)); } }
+    // 2. stops at which nothing changes hands
+    if (x && x.dead.some(Boolean)) { save(r.stops.filter((s, i) => !x.dead[i]), 'leave out ' + x.dead.filter(Boolean).length + ' stops where nothing is loaded or unloaded'); }
+    // 3. one more factory on the way: its input is on board, or its output has no truck
+    for (const b of cfg.buildings) if (hit(b.key) && !near.includes(b.key)) {
+      const brings = takes(b.key).filter(g => r.goods.includes(g)), fetches = made(b.key).filter(g => r.stops.some(q => q.sell) && r.vehicles.every(n => ctx.hauls(n, g)) && !cfg.routes.some(q => q.stops.some(s => s.at === b.key && s.load.includes(g))));
+      if (!brings.length && !fetches.length) continue;
+      const s = { at: b.key, pos: b.pos, label: b.key, load: fetches, unload: brings, sell: false }, first = r.stops.findIndex(q => q.load.length); if (Math.min(...r.stops.map(q => km(q.pos, b.pos))) > ctx.reachKm) continue;
+      const spots = r.stops.map((q, i) => i + 1).filter(i => i > first).map(i => ({ i, d: km(r.stops[i - 1].pos, b.pos) + km(b.pos, r.stops[i % r.stops.length].pos) - km(r.stops[i - 1].pos, r.stops[i % r.stops.length].pos) })).filter(q => !fetches.length || q.i <= r.stops.findIndex(z => z.sell)).sort((a, c) => a.d - c.d || a.i - c.i)[0];
+      if (spots) save(r.stops.slice(0, spots.i).concat(s, r.stops.slice(spots.i)), 'also serve ' + label(b.key) + (brings.length ? ', bring ' + brings.join('+') : '') + (fetches.length ? ', fetch ' + fetches.join('+') : ''));
+    }
+  }
+  // 4. a new direct route: from a maker to a factory that lacks the good, or to the best known buyer
+  const lacks = [...B.values()].filter(b => hit(b.key)).flatMap(b => takes(b.key).map(g => ({ b, g, lack: sim.runs[b.key].input < 0.98 })).filter(x => x.lack)), nr = 1 + Math.max(1000, ...cfg.routes.map(r => r.id));
+  const legs = lacks.flatMap(x => cfg.buildings.filter(s => made(s.key).includes(x.g)).map(s => ({ s, g: x.g, stop: { at: x.b.key, pos: x.b.pos, label: x.b.key, load: [], unload: [x.g], sell: false }, name: label(x.b.key), d: km(s.pos, x.b.pos) })).filter(q => q.d <= ctx.reachKm).sort((a, b) => a.d - b.d || (a.s.key < b.s.key ? -1 : 1)).slice(0, 2));
+  for (const b of cfg.buildings) if (hit(b.key)) for (const g of made(b.key)) if (sim.runs[b.key].output < 0.98) for (const t of ctx.sellAt(b, g, cfg).slice(0, 2)) legs.push({ s: b, g, stop: t, name: t.label, d: km(b.pos, t.pos) });
+  for (const l of legs) for (const t of ctx.pool(cfg, l.g, used)) add('new route ' + label(l.s.key) + ' -> ' + l.name + ' (' + l.g + ') with ' + t.how, { kind: 'route', cost: t.cost, day: t.day, needs: t.needs, trucks: t.trucks || cfg.trucks, routes: cfg.routes.concat({ id: nr, goods: [l.g], vehicles: [t.num], lapSec: null, stops: [{ at: l.s.key, pos: l.s.pos, label: l.s.key, load: [l.g], unload: [], sell: false }, l.stop] }) });
+  // 4b. a building that stands because it is not connected: everything it needs to run at once, since each road alone earns nothing
+  for (const b of cfg.buildings) if (focus && hit(b.key) && sim.runs[b.key].run < 0.02) for (const single of [true, false]) { const c = connect(cfg, b, ctx, single); if (c) out.push(c); }
+  // 5. trucks: one more, or one less. A truck taken off is worth nothing until another route in the package uses it: its own route profit says nothing about contracts
+  for (const r of cfg.routes) {
+    if (focus && !r.stops.some(s => s.at && hit(s.at))) continue;
+    for (const t of ctx.pool(cfg, r.goods, used)) add('route ' + r.id + ': add ' + t.how, { kind: 'truck', cost: t.cost, day: t.day, trucks: t.trucks || cfg.trucks, ...withRoute(cfg, r.id, q => ({ ...q, vehicles: q.vehicles.concat(t.num).sort((a, b) => a - b) })) });
+    if (r.vehicles.length > 1 && !cfg.steps.some(s => s.what.startsWith('route ' + r.id + ': add '))) { const n = r.vehicles[r.vehicles.length - 1]; if (n > 0) add('route ' + r.id + ': take #' + n + ' off', { kind: 'truck', ...withRoute(cfg, r.id, q => ({ ...q, vehicles: q.vehicles.filter(v => v !== n) })) }); }
+  }
+  // 6. a new building, where the game still allows one, next to a maker of its input
+  if (!focus) for (const t of ctx.types) {
+    const count = cfg.buildings.filter(b => b.type === t.type).length, all = ctx.countOf(t.type), f = ctx.build[t.type] || ctx.anyBuild; if (!f || !ok(t.max) || Math.max(all, count) >= t.max || cfg.steps.slice(cfg.mark || 0).some(s => s.kind === 'new ' + t.type)) continue;
+    for (const r of t.recipes.filter(q => !q.unlockedBy)) {
+      const could = b => { const type = ctx.types.find(q => q.type === b.type), alt = r.inputs.length === 1 && type && type.recipes.find(q => q.id !== b.recipe.id && !q.inputs.length && q.outputs.some(o => o.good === r.inputs[0].good)), have = cfg.points[b.key] === undefined ? b.skillPoints || 0 : cfg.points[b.key], path = alt && (alt.unlockedBy ? ctx.unlock(b, alt.unlockedBy) : { cost: 0, steps: [] }); return path && path.cost <= have ? { alt, path, have } : null; };
+      const near = r.inputs.length ? cfg.buildings.filter(b => made(b.key).includes(r.inputs[0].good) || could(b)).slice(0, 12) : cfg.buildings.filter(b => takes(b.key).some(g => r.outputs.some(o => o.good === g)) && sim.runs[b.key].input < 0.98).slice(0, 8);
+      for (const n of near) { const nr = 1 + Math.max(all, count), key = t.type + ' ' + nr, spot = siteFor(t, { buildings: cfg.buildings }, n.pos, { spacingKm: ctx.spacingKm }); if (!spot) continue; const b = { key, type: t.type, level: 1, pos: spot.pos, recipe: r, skillPoints: 0, upkeepEur: t.upkeepEur || 0, next: null, planned: true, stall: null, stock: [], terms: termsOf({}, r, 1) }; const c = r.inputs.length && !made(n.key).includes(r.inputs[0].good) ? could(n) : null; add('build ' + label(key) + ' (' + r.id + ') beside ' + label(n.key) + (c ? ', which makes ' + c.alt.id + ' instead of ' + n.recipe.id + (c.path.steps.length ? ' (learn ' + c.path.steps.map(s => s.id).join(', ') + ')' : '') : ''), { kind: 'new ' + t.type, points: c ? { ...cfg.points, [n.key]: c.have - c.path.cost } : cfg.points, learn: c && c.path.steps.length ? { key: n.key, steps: c.path.steps.map(s => s.id) } : null, buildings: cfg.buildings.map(x => c && x === n ? { ...(c.path.steps.length ? PLAN.withSkills(x, c.path.steps) : x), recipe: c.alt, terms: termsOf(x, c.alt, x.terms.batch) } : x).concat(b).sort(by(x => x.key)), cost: f.costEur, hours: f.hours, needs: 'the exact place and land price' }); }
+    }
+  }
+  return out;
+}
+
+// all roads a building lacks: from the nearest maker of each input, to the nearest factory or best buyer of each output, and on through that factory
+function connect(cfg, b, ctx, single) {
+  let c = cfg, id = 1000 + cfg.routes.filter(r => r.id > 1000).length; const did = [], brought = (k, g) => c.routes.some(r => r.vehicles.some(n => ctx.hauls(n, g)) && r.stops.some(s => s.at === k && s.unload.includes(g)) && r.stops.some(s => s.load.includes(g))), fetched = (k, g) => c.routes.some(r => r.vehicles.some(n => ctx.hauls(n, g)) && r.stops.some(s => s.at === k && s.load.includes(g))), stop = (x, load, unload) => ({ at: x.key, pos: x.pos, label: x.key, load, unload, sell: false });
+  const road = (stops, goods, perH) => {
+    const lap = t => { const size = ctx.sizeOf(t.num); return ctx.laps && size ? size * 3600 / modelLap(stops, size, ctx) : 0; }, all = ctx.pool(c, goods, onRoute(c)).map(t => ({ t, does: Math.min(1, lap(t) / perH), a: t.day + t.cost * ctx.rate })).filter(x => x.does > 0).sort((x, y) => (y.does >= 0.8) - (x.does >= 0.8) || x.a - y.a || (x.t.how < y.t.how ? -1 : 1))[0];
+    if (!all) return false; id++; c = { ...c, routes: c.routes.concat({ id, goods: uniq(goods), vehicles: [all.t.num], lapSec: null, stops }), steps: c.steps.concat({ what: 'x in ' + all.t.how, kind: 'x' }) };
+    did.push({ text: stops.map(s => label(s.label)).join(' -> ') + ' (' + uniq(goods).join(', ') + ') with ' + all.t.how, t: all.t }); return true;
+  };
+  const link = (x, deep) => {
+    const ins = Object.entries(perHour(x, 'inputs')).filter(([g]) => !brought(x.key, g)), outs = Object.entries(perHour(x, 'outputs')).filter(([g]) => !fetched(x.key, g)), src = g => c.buildings.filter(m => perHour(m, 'outputs')[g] > 0 && km(m.pos, x.pos) <= ctx.reachKm).sort((p, q) => km(p.pos, x.pos) - km(q.pos, x.pos) || (p.key < q.key ? -1 : 1))[0];
+    if (ins.some(([g]) => !src(g))) return false;
+    const to = g => { const f = c.buildings.filter(m => m.key !== x.key && perHour(m, 'inputs')[g] > 0 && !brought(m.key, g) && km(m.pos, x.pos) <= ctx.reachKm).sort((p, q) => km(p.pos, x.pos) - km(q.pos, x.pos) || (p.key < q.key ? -1 : 1))[0], sell = ctx.sellAt(x, g, c).filter(t => km(t.pos, x.pos) <= ctx.reachKm)[0]; return f ? { stop: stop(f, [], [g]), f } : sell ? { stop: sell } : null; };
+    const goals = outs.map(([g, q]) => ({ g, q, to: to(g) })); if (goals.some(o => !o.to)) return false;
+    if (single && ins.length === 1 && goals.length === 1 && road([stop(src(ins[0][0]), [ins[0][0]], []), stop(x, [goals[0].g], [ins[0][0]]), goals[0].to.stop], [ins[0][0], goals[0].g], ins[0][1])) { /* one truck for both ways */ }
+    else { for (const [g, q] of ins) if (!road([stop(src(g), [g], []), stop(x, [], [g])], [g], q)) return false; for (const o of goals) if (!road([stop(x, [o.g], []), o.to.stop], [o.g], o.q)) return false; }
+    return goals.every(o => !o.to.f || deep > 2 || link(c.buildings.find(m => m.key === o.to.f.key), deep + 1));
+  };
+  if (!link(b, 0) || !did.length) return null;
+  return edit(cfg, 'connect ' + label(b.key) + ': ' + did.map(d => d.text).join('; '), { kind: 'connect', routes: c.routes, cost: sum(did, d => d.t.cost), day: sum(did, d => d.t.day) });
+}
+
+// ---------------------------------------------------------------- C+D. value, and the search for complete packages
+// Everything is compared with the same baseline, so whatever a change takes from another use is in the figure already.
+// Money that is spent or comes later is weighed with the loan rate, the only price of time that is known: no payback limit
+function value(cfg, base, ctx) {
+  const sim = cfg.sim || (cfg.sim = simulate(cfg, ctx)), gain = sim.money.net - base.sim.money.net, interest = (cfg.spent - base.spent) * ctx.rate;
+  return { gain, interest, net: gain - interest, worth: gain / ctx.rate * Math.pow(1 + ctx.rate, -cfg.delayH / 24) - (cfg.spent - base.spent) };
+}
+const idOf = c => c.steps.map(s => s.what).sort().join(' + ');
+const touched = (a, b) => { const k = new Set(), old = new Map(a.buildings.map(x => [x.key, x])), or = new Map(a.routes.map(r => [r.id, JSON.stringify(r)])); for (const x of b.buildings) if (old.get(x.key) !== x) k.add(x.key); for (const r of b.routes) if (or.get(r.id) !== JSON.stringify(r)) for (const s of r.stops) if (s.at) k.add(s.at); return k; };
+// buildings joined by goods or by a route with the ones that were touched: only there can a next step help
+function around(cfg, keys) { const out = new Set(keys); for (const r of cfg.routes) { const l = r.stops.map(s => s.at).filter(Boolean); if (l.some(k => keys.has(k))) l.forEach(k => out.add(k)); } const goods = new Set([...keys].flatMap(k => { const b = cfg.buildings.find(x => x.key === k); return b ? Object.keys(perHour(b, 'inputs')).concat(Object.keys(perHour(b, 'outputs'))) : []; })); for (const b of cfg.buildings) if (Object.keys(perHour(b, 'inputs')).concat(Object.keys(perHour(b, 'outputs'))).some(g => goods.has(g))) out.add(b.key); return out; }
+
+// where the next step can help: at what was changed, and at buildings beside it that now run worse, lack input or cannot get rid of output
+function trouble(c, base) { const t = touched(base, c); return new Set([...around(c, t)].filter(k => { const x = c.sim.runs[k], y = base.sim.runs[k]; return t.has(k) || (x && (!y || x.run < y.run - 0.02)); })); }
+
+function complete(seed, base, ctx) {
+  let beam = [seed], best = seed; const seen = new Set([idOf(seed)]);
+  for (let d = 1; d < OPT.depth; d++) {
+    const next = [];
+    for (const c of beam) { value(c, base, ctx); for (const n of changes(c, c.sim, ctx, trouble(c, base))) { const id = idOf(n); if (seen.has(id) || n.spent - base.spent > ctx.capital) continue; seen.add(id); next.push({ n, v: value(n, base, ctx).worth, id }); } }
+    beam = next.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1)).slice(0, OPT.beam).map(x => x.n);
+    if (!beam.length) break;
+    if (value(beam[0], base, ctx).worth > value(best, base, ctx).worth + OPT.minGain) best = beam[0]; else if (d > 1) break;
+  }
+  return best;
+}
+
+function describe(cfg, base, ctx) {
+  const v = value(cfg, base, ctx), a = base.sim, b = cfg.sim, lost = [];
+  for (const [k, x] of Object.entries(a.runs)) { const y = b.runs[k]; if (y && y.run < x.run - 0.02) lost.push(label(k) + ' runs ' + Math.round(x.run * 100) + ' % -> ' + Math.round(y.run * 100) + ' %'); }
+  const gained = Object.entries(b.runs).filter(([k, y]) => y.run > ((a.runs[k] || {}).run || 0) + 0.02).map(([k, y]) => label(k) + ' runs ' + Math.round(((a.runs[k] || {}).run || 0) * 100) + ' % -> ' + Math.round(y.run * 100) + ' %');
+  const per = s => { const o = {}; for (const x of s.sales) { const k = x.good + ' of route ' + x.route; o[k] = (o[k] || 0) + x.perHour; } return o; }, pa = per(a), pb = per(b);
+  for (const k of uniq(Object.keys(pa))) if ((pb[k] || 0) < pa[k] - 0.5) lost.push('sells ' + (pa[k] - (pb[k] || 0)).toFixed(1) + ' less ' + k + ' an hour');
+  const assume = uniq(b.sales.filter(s => s.open && s.perHour > (sum(a.sales.filter(q => q.route === s.route && q.good === s.good && q.at === s.at), q => q.perHour) + 0.5)).map(s => 'buyer of route ' + s.route + ' takes ' + s.perHour.toFixed(1) + ' ' + s.good + ' an hour (not read' + (ctx.usual[s.good] ? ', others take ' + ctx.usual[s.good] : '') + ')').concat(b.missing.filter(m => !a.missing.includes(m)), cfg.steps.slice(base.steps.length).map(s => s.needs).filter(Boolean), b.settled ? [] : ['the flows did not settle'], ctx.stale));
+  const m = k => Math.round(b.money[k] - a.money[k]);
+  // a route that ends as it began was not changed
+  const undone = new Set(cfg.routes.filter(r => { const o = base.routes.find(q => q.id === r.id); return o && o.stops !== r.stops && same(o.stops, r.stops) && String(o.vehicles) === String(r.vehicles); }).map(r => r.id));
+  return { ops: opsOf(base, cfg, ctx), steps: cfg.steps.slice(base.steps.length).map(s => s.what).filter(t => { const m = t.match(/^route (\d+):/); return !(m && undone.has(+m[1])); }), cost: Math.round(cfg.spent - base.spent), waitH: cfg.delayH, gainDay: Math.round(v.gain), interestDay: Math.round(v.interest), netDay: Math.round(v.net), worth: Math.round(v.worth), money: { sales: m('sales'), production: -m('production'), driving: -m('driving'), upkeepAndDisplaced: -m('upkeep') }, better: gained, displaced: lost, assumptions: assume, state: v.worth <= 0 ? 'worse' : assume.length ? 'unresolved' : 'better' };
+}
+
+// the search from all starts can be split over several processes (part 1 of 3 ...): each answers with the steps it found, and the main one repeats just those steps
+function startsOf(base, ctx) {
+  const seeds = changes(base, base.sim, ctx, null).filter(c => c.spent <= ctx.capital), alone = seeds.map(c => ({ c, v: value(c, base, ctx).worth, id: idOf(c) }));
+  // every kind of start gets its chance: the best few of each building and kind, also when they lose money alone
+  const groups = new Map(); for (const s of alone) { const kind = s.c.steps[0].kind, k = kind + '|' + (/^new route/.test(s.id) ? s.id.replace(/^.* -> (.*\)) with .*$/, 'to $1') : s.id.split(':')[0].split(' beside')[0]); if (kind === 'truck' && s.v <= 0) continue;   // a truck that brings nothing alone is no start; it comes in as a follow-up
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+  const starts = [...groups.values()].flatMap(l => l.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1)).slice(0, l[0].c.steps[0].kind.includes('recipe') ? 3 : 1)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  return { starts, alone };
+}
+const open1 = (src, from) => { if (from) return { ctx: from.ctx, base: from.base }; const ctx = contextOf(src), base = baseline(src); base.sim = simulate(base, ctx); return { ctx, base }; };
+function searchPart(src, k, of) { const { ctx, base } = open1(src); return startsOf(base, ctx).starts.filter((s, i) => i % of === k).map(s => complete(s.c, base, ctx).steps.map(x => x.what)); }
+function walk(start, texts, base, ctx) { let c = start; for (const t of texts.slice(1)) { value(c, base, ctx); c = changes(c, c.sim, ctx, trouble(c, base)).find(n => n.steps[n.steps.length - 1].what === t); if (!c) return null; } return c; }
+function planCompany(src, found = null, from = null) {
+  const { ctx, base } = open1(src, from), { starts, alone } = startsOf(base, ctx), known = found && new Map(found.map(l => [l[0], l]));
+  const packs = starts.map(s => ({ start: s, best: (known && known.has(s.id) && walk(s.c, known.get(s.id), base, ctx)) || complete(s.c, base, ctx) })), seen = new Set(), all = [];
+  for (const p of packs.sort((a, b) => value(b.best, base, ctx).worth - value(a.best, base, ctx).worth || (idOf(a.best) < idOf(b.best) ? -1 : 1))) { const id = JSON.stringify([p.best.buildings.filter(b => !base.buildings.includes(b)).map(b => [b.key, b.level, b.recipe.id]), p.best.routes.filter(r => { const o = base.routes0.get(r.id); return !o || !same(o.stops, r.stops) || String(o.vehicles) !== String(r.vehicles); }).map(r => [r.id, r.stops.map(s => [stopKey(s), s.load, s.unload]), r.vehicles])]); if (seen.has(id)) continue; seen.add(id); all.push({ ...describe(p.best, base, ctx), seed: p.start.id, seedAloneDay: Math.round(value(p.start.c, base, ctx).net), cfg: p.best }); }
+  // one plan out of several packages: each is judged again in the company as the ones before leave it, so nothing is given out twice
+  let now = base; const plan = [], good = all.filter(p => p.worth > 0), rate = l => l.filter(c => c && c.spent <= ctx.capital).map(c => ({ c, v: value(c, now, ctx), id: idOf(c) })).filter(x => x.v.worth > ctx.rate * 1e4 && x.v.net > OPT.minGain).sort((a, b) => b.v.worth - a.v.worth || (a.id < b.id ? -1 : 1))[0];
+  for (let n = 0; n < 8; n++) {
+    let redo = rate(good.map(p => replay(p.cfg, base, now)));
+    // what no longer fits as it was (its truck or slot is taken) is worked out anew from where the company is now
+    if (!redo || redo.v.net < OPT.anew) { const left = good.filter(p => p.netDay > OPT.anew && !replay(p.cfg, base, now) && !p.cfg.buildings.some(b => !base.buildings.includes(b) && plan.length && now.buildings.find(q => q.key === b.key) !== base.buildings.find(q => q.key === b.key)) && !p.cfg.routes.some(r => base.routes0.has(r.id) && base.routes0.get(r.id) !== r && now.routes.find(q => q.id === r.id) !== base.routes0.get(r.id))).map(p => p.seed), fresh = left.length ? changes(now, now.sim, ctx, null) : [], again = rate(left.map(t => fresh.find(c => c.steps[c.steps.length - 1].what === t)).filter(Boolean).slice(0, 5).map(c => complete(c, now, ctx))); if (again && (!redo || again.v.worth > redo.v.worth)) redo = again; }
+    if (!redo) break; value(redo.c, base, ctx); plan.push(describe(redo.c, now, ctx)); now = redo.c;
+  }
+  return { at: src.now, baseline: base, end: now, notes: base.notes, packages: all, plan, planTotal: describe(now, base, ctx), alone: alone.sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1)).map(x => ({ what: x.id, netDay: Math.round(value(x.c, base, ctx).net) })), ctx };
+}
+// the difference of a package laid onto another company; null when both touch the same thing
+function replay(pkg, base, now) {
+  const oldB = new Map(base.buildings.map(b => [b.key, b])), nowB = new Map(now.buildings.map(b => [b.key, b])), oldR = new Map(base.routes.map(r => [r.id, r])), nowR = new Map(now.routes.map(r => [r.id, r]));
+  const cb = pkg.buildings.filter(b => oldB.get(b.key) !== b), cr = pkg.routes.filter(r => oldR.get(r.id) !== r), used = new Set(now.routes.filter(r => !oldR.has(r.id) || oldR.get(r.id) !== r).flatMap(r => r.vehicles.filter(v => !((oldR.get(r.id) || {}).vehicles || []).includes(v))));
+  if (cb.some(b => nowB.get(b.key) !== oldB.get(b.key)) || cr.some(r => oldR.has(r.id) && nowR.get(r.id) !== oldR.get(r.id))) return null;
+  const brought = cr.flatMap(r => r.vehicles.filter(v => !((oldR.get(r.id) || {}).vehicles || []).includes(v))); if (brought.some(v => used.has(v))) return null;
+  // one slot or one old truck gives way once
+  const slots = c => c.steps.slice(base.steps.length).flatMap(s => s.what.match(/in (the place of #|depot )\d+/g) || []), gone = new Set(slots(now)); if (slots(pkg).some(x => gone.has(x)) || pkg.steps.slice(base.steps.length).some(s => /^new /.test(s.kind) && now.steps.slice(now.mark || 0).some(q => q.kind === s.kind))) return null;
+  let top = Math.max(1000, ...now.routes.map(r => r.id)); const add = cr.filter(r => !oldR.has(r.id)).map(r => ({ ...r, id: ++top }));
+  const c = { ...now, buildings: now.buildings.map(b => cb.find(x => x.key === b.key) || b).concat(cb.filter(b => !nowB.has(b.key))).sort(by(b => b.key)), routes: now.routes.map(r => cr.find(x => x.id === r.id) || r).concat(add), trucks: new Map([...now.trucks, ...pkg.trucks]), spent: now.spent + pkg.spent - base.spent, extraDay: now.extraDay + pkg.extraDay - base.extraDay, delayH: pkg.delayH, steps: now.steps.concat(pkg.steps.slice(base.steps.length)), points: { ...now.points, ...pkg.points } };
+  delete c.sim; return c;
+}
+
+// ---------------------------------------------------------------- everything the evaluation asks about: trucks, prices, buyers, skills
+function contextOf(src) {
+  PLAN.learnCargo(src.world.cargo);
+  const w = src.world, vehicles = w.vehicles || w.depots.flatMap(d => d.vehicles.map(v => ({ ...v, depot: d.number }))), V = new Map(vehicles.map(v => [v.num, v])), facts = src.facts || {}, cargo = w.cargo || {}, models = facts.vehicles || [], fresh = [];
+  const e = src.earnings, pnl = ((e || {}).pnl || {}).yesterday || {}, run = -pnl['Running cost'], wear = run > 0 ? 1 + (-(pnl.Maintenance || 0) - (pnl.Service || 0) - (pnl['Breakdown repair'] || 0)) / run : 1.5;
+  const find = n => V.get(n) || fresh[-n - 1], sizeOf = n => { const v = find(n); return v ? (v.trailer && ok(v.trailer.cap) ? v.trailer.cap : v.size || PLAN.sizeOf(v)) || 0 : 0; };
+  const body = { bulk: 'tipper', liquid: 'tanker', refrigerated: 'reefer', heavy: 'low_loader', general: 'box' }, model = v => models.find(m => m.model === v.model && !!m.trailer === !!v.trailer) || models.find(m => m.model === v.model);
+  const hauls = (n, g) => { const v = find(n), c = cargo[g]; if (!v || !c) return false; if (v.trailer) return v.trailer.body === body[c]; const m = v.kind || (model(v) || {}).kind; return !v.tractor && (c === 'bulk' ? m === 'tipper' : c === 'general' ? m === 'box' : c === 'refrigerated' ? /frost/.test(v.model) : false); };
+  const daily = n => { const v = V.get(n), x = v && e && e.vehicles.find(q => q.num === n), days = v && v.boughtAt ? Math.min(7, (e.at - v.boughtAt) / 864e5) : null, took = (src.takeOver || {})[kindName(v)] || 0; return x && days >= 2 ? Math.max(0, x.profit / days) * (1 - took) : null; };
+  const busy = new Set(w.routes.flatMap(r => r.vehicles)), free = vehicles.filter(v => !busy.has(v.num) && !v.reserved && v.class !== 'bus' && !/bus/.test(v.model)), worst = free.map(v => ({ v, d: daily(v.num) })).filter(x => x.d !== null).sort((a, b) => a.d - b.d || a.v.num - b.v.num);
+  const kindVehicle = g => (cargo[g] === 'liquid' ? [{ name: 'Zugpferd with tank trailer', model: 'norrig_zugpferd', size: 25, price: 16000, perKm: 0.85, upkeepEur: 62, class: 'semi', trailer: { body: 'tanker', cap: 25 } }] : cargo[g] === 'refrigerated' ? [{ name: 'Cityliner Frost', model: 'stoltra_cityliner_frost', size: 12, price: 8700, perKm: 0.5, upkeepEur: 28, class: 'box_truck', trailer: null }] : models.filter(m => (m.trailer ? m.trailer.body === body[cargo[g]] : m.kind === (cargo[g] === 'bulk' ? 'tipper' : cargo[g] === 'general' ? 'box' : 'x')))), memo = new Map();
+  // one unit of each choice: the matching truck that earns least on contracts, and a new one in the place of the truck that earns least of all
+  const pool = (cfg, goods, used) => {
+    const list = [].concat(goods), out = [], own = free.filter(v => !used.has(v.num) && !(cfg.sold || []).includes(v.num) && list.every(g => hauls(v.num, g))).map(v => ({ v, d: daily(v.num) })).filter(x => x.d !== null).sort((a, b) => a.d - b.d || a.v.num - b.v.num), sizes = new Set();
+    for (const x of own) { const z = sizeOf(x.v.num); if (sizes.has(z)) continue; sizes.add(z); out.push({ num: x.v.num, how: '#' + x.v.num + ' (' + z + ', earns ' + Math.round(x.d) + '/day on contracts)', cost: 0, day: x.d }); }
+    for (const n of (cfg.idle0 || []).filter(n => !used.has(n) && list.every(g => hauls(n, g)))) out.push({ num: n, how: '#' + n + ' (taken off its route)', cost: 0, day: 0 });
+    const gone = cfg.steps.flatMap(s => (s.what.match(/in the place of #\d+/g) || []).map(x => +x.slice(17)));
+    for (const m of kindVehicle(list[0]).filter(m => list.every(g => kindVehicle(g).some(q => q.name === m.name)))) {
+      const slot = w.depots.find(d => d.mode === 'freight' && d.free > gone.filter(() => false).length && d.parks.includes(m.class) && (!m.trailer || d.trailerRoom > 0) && !cfg.steps.some(s => s.what.includes('in depot ' + d.number))), old = slot ? null : worst.find(x => !used.has(x.v.num) && !gone.includes(x.v.num) && !(own.length && x.v.num === own[0].v.num) && (!m.trailer || x.v.trailer) && w.depots.some(d => d.number === x.v.depot && d.parks.includes(m.class)));
+      if (!slot && !old) continue;
+      const k = m.name + (slot ? 's' + slot.number : 'o' + old.v.num); if (!memo.has(k)) { fresh.push({ num: -fresh.length - 1, name: m.name, price: m.price, depot: slot ? slot.number : old.v.depot, replaces: slot ? null : old.v.num, model: m.model, class: m.class, tractor: !!m.trailer, trailer: m.trailer ? { ...m.trailer } : null, kind: m.kind, size: m.size, perKm: m.perKm }); memo.set(k, -fresh.length); }
+      out.push({ num: memo.get(k), how: 'new ' + m.name + (slot ? ' in depot ' + slot.number : ' in the place of #' + old.v.num), cost: m.price, day: m.upkeepEur + (slot ? PLAN.CAPITAL.freight.perSlot : old.d) });
+    }
+    return out;
+  };
+  const PR = src.sitePrices || {}, name = g => g[0].toUpperCase() + g.slice(1).replace(/_/g, ' '), sellers = w.routes.flatMap(r => r.stops.filter(s => s.actions.includes('sell')).map(s => ({ s, r })));
+  const price = (s, g) => { const p = s.offer && s.offer[g] ? s.offer[g] : PR[stopKey(s)] && PR[stopKey(s)][g]; return ok(p) ? p : ok((src.prices || {})[name(g)]) ? src.prices[name(g)] : null; };
+  // buyers we already drive to: their place is known, what they pay for a good they did not buy so far is not
+  const sellAt = (b, g) => { const c = new Map(); for (const { s, r } of sellers) if (r.goods.includes(g) || (PR[stopKey(s)] || {})[g]) c.set(stopKey(s), { pos: s.pos, label: s.label, site: s.site, siteType: s.siteType, load: [], unload: [], sell: true });  const at = w.buildings.filter(q => q.pos && km(q.pos, b.pos) < 1).map(q => label(q.key)), seen = ((src.sites || {})[g] || []).filter(x => at.includes(x.from) && !x.inUse && (src.now - x.at) < 864e5 * 2).sort((x, y) => (y.price - y.km * 0.12) - (x.price - x.km * 0.12) || (x.name < y.name ? -1 : 1)).slice(0, 2);
+  // a buyer seen in the game's list but never driven to: how far it is is known, not in which direction
+  for (const x of seen) { const t = { pos: [b.pos[0] + x.km / OPT.detour / (111 * Math.cos(b.pos[1] * Math.PI / 180)), b.pos[1]], label: x.name, site: x.name, siteType: 'seen', load: [], unload: [], sell: true, offer: { [g]: x.price } }; c.set(stopKey(t), t); }
+  const all = ((src.sites || {})[g] || []).filter(x => x.price > 0), mid = f => { const l = all.map(f).sort((x, y) => x - y); return l[l.length >> 1]; };
+  if (all.length >= 5 && ![...c.values()].some(t => km(t.pos, b.pos) < 12)) { const t = { pos: [b.pos[0] + mid(x => x.km) / OPT.detour / (111 * Math.cos(b.pos[1] * Math.PI / 180)), b.pos[1]], label: 'a buyer to be found near ' + label(b.key), site: 'any near ' + b.key, siteType: 'seen', load: [], unload: [], sell: true, offer: { [g]: mid(x => x.price) } }; c.set(stopKey(t), t); }
+  return [...c.values()].map(t => ({ t, v: (price(t, g) || 0) - km(b.pos, t.pos) * 0.12 })).sort((x, y) => y.v - x.v || (stopKey(x.t) < stopKey(y.t) ? -1 : 1)).map(x => x.t); };
+  const unlock = (b, node) => { if (!b.tree || b.tree.problem) return null; const got = b.tree.nodes.find(n => n.id === node); if (!got) return null; if (got.rank > 0) return { cost: 0, steps: [] }; const p = PLAN.skillPaths(b.tree).paths.find(q => q.steps[q.steps.length - 1].id === node); return p ? { cost: sum(p.steps, s => s.cost), steps: p.steps } : null; };
+  // what the buyers read so far take of a good: used for a buyer that was not read, and named as an assumption
+  const usual = {}; for (const q of Object.values(src.buyers || {})) for (const [g, x] of Object.entries(q.goods)) if (x.perHour > 0) usual[g] = Math.min(usual[g] || Infinity, x.perHour);
+  const ages = Object.entries(src.ages || {}).filter(([, h]) => !(ok(h) && h <= OPT.hoursStale)).map(([k, h]) => k + (ok(h) ? ' are ' + Math.round(h) + ' h old' : ': age unknown'));
+  return { find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
+}
+function lapModel({ routes, buildings, vehicles }) {
+  const byNum = new Map(vehicles.map(v => [v.num, v])), rows = [];
+  for (const r of routes) {
+    if (r.kind === 'passenger' || r.mode !== 'loop' || r.stops.length !== 2 || !r.lapSec || r.stops.some(s => !s.pos) || !r.vehicles.length) continue;
+    const size = PLAN.sizeOf(byNum.get(r.vehicles[0]) || {}); if (!size) continue;
+    rows.push({ h: 2 * (300 + 20 * size), d: 2 * km(r.stops[0].pos, r.stops[1].pos) * OPT.detour, lap: r.lapSec });
+  }
+  if (rows.length < 4) return null;
+  const s = (f) => sum(rows, f), hh = s(x => x.h * x.h), dd = s(x => x.d * x.d), hd = s(x => x.h * x.d), hl = s(x => x.h * x.lap), dl = s(x => x.d * x.lap), det = hh * dd - hd * hd;
+  if (!(Math.abs(det) > 1e-9)) return null;
+  const a = (hl * dd - dl * hd) / det, b = (dl * hh - hl * hd) / det;
+  if (!(a > 0) || !(b > 0)) return null;
+  return { handling: a, secPerKm: b, routes: rows.length, error: sum(rows, x => Math.abs(a * x.h + b * x.d - x.lap) / x.lap) / rows.length, lap: (kmOneWay, size, empty = 0) => a * 2 * (300 + 20 * size) + b * 2 * (kmOneWay + empty) * OPT.detour };
+}
+function siteFor(type, w, target, facts) {
+  if (!target) return null;
+  const same = w.buildings.filter(b => b.type === type.type && b.pos).map(b => b.pos), gap = facts.spacingKm, fits = p => same.every(q => km(p, q) >= gap);
+  let best = null;
+  for (let r = 0.2; r <= 15; r += 0.2) { for (let a = 0; a < 24; a++) { const t = a * Math.PI / 12, p = [target[0] + r * Math.cos(t) / (111 * Math.cos(target[1] * Math.PI / 180)), target[1] + r * Math.sin(t) / 111]; if (fits(p)) { best = { pos: p, km: r }; break; } } if (best) break; }
+  return best;
+}
+// ---------------------------------------------------------------- E. from a package to operations, and what starts now
+// the difference between two companies as plain operations; one executor per kind carries them out
+function opsOf(a, b, ctx) {
+  const A = new Map(a.buildings.map(x => [x.key, x])), R = new Map(a.routes.map(x => [x.id, x])), out = [], steps = b.steps.slice(a.steps.length);
+  for (const s of steps) if (s.learn) out.push({ op: 'skill', key: s.learn.key, steps: s.learn.steps });
+  for (const x of b.buildings) {
+    const o = A.get(x.key); if (o === x) continue;
+    if (!o) { out.push({ op: 'build', key: x.key, type: x.type, pos: x.pos, recipe: x.recipe.id, cost: (ctx.build[x.type] || ctx.anyBuild || {}).costEur || 0 }); if (x.level > 1) out.push({ op: 'upgrade', key: x.key, level: x.level, cost: null }); continue; }
+    if (x.level !== o.level) out.push({ op: 'upgrade', key: x.key, level: x.level, cost: o.next ? o.next.costEur : null });
+    if (x.recipe.id !== o.recipe.id) out.push({ op: 'recipe', key: x.key, from: o.recipe.id, to: x.recipe.id });
+  }
+  const bought = n => { const v = ctx.find(n); return { op: 'truck', name: v.name, model: v.model, trailer: v.trailer ? v.trailer.body : null, depot: v.depot, replaces: v.replaces, cost: v.price, ref: n }; };
+  for (const x of b.routes) {
+    const o = R.get(x.id), was = o ? o.vehicles : []; if (o === x || (o && same(o.stops, x.stops) && String(was) === String(x.vehicles))) continue;
+    const add = x.vehicles.filter(n => !was.includes(n)); for (const n of add) if (n < 0) out.push(bought(n));
+    out.push({ op: 'route', id: o ? x.id : null, goods: x.goods, was: o ? o.stops : null, stops: x.stops, add, remove: was.filter(n => !x.vehicles.includes(n)), changed: !o || !same(o.stops, x.stops) });
+  }
+  return out;
+}
+// what an operation touches: while one of them is on hold (an experiment is being measured), it waits
+const keysOf = ops => uniq(ops.flatMap(o => o.op === 'route' ? [o.id ? 'route ' + o.id : ''].concat(o.stops.map(s => s.at), (o.was || []).map(s => s.at), o.add.concat(o.remove).filter(n => n > 0).map(n => 'truck ' + n)) : o.op === 'truck' ? [o.replaces ? 'truck ' + o.replaces : ''] : [o.key || '']).filter(Boolean));
+
+// the planner's input from what the page has loaded and what the script remembers. st = { probes, prices, buyers, earnings, usage, trees, bank }
+function engineInput(w, st, now, facts) {
+  const cat = w.buildings, raw = w.depots.depots, trees = st.trees || {}, sites = {}, sitePrices = {}, used = new Set();
+  const depots = raw.map(d => ({ ...d, vehicles: d.vehicles || [] })), buildings = cat.buildings.map(b => ({ ...b, tree: trees[b.id] || null })), routes = w.routes.routes;
+  for (const r of routes) for (const s of r.stops) if (s.actions.includes('sell')) used.add(s.site || s.label);
+  for (const [from, p] of Object.entries(st.probes || {})) for (const s of p.list || []) for (const [g, price] of Object.entries(s.prices || {})) { const id = g.toLowerCase().replace(/ /g, '_'); (sites[id] = sites[id] || []).push({ label: s.name + ' (' + s.km + ' km from ' + from + ')', km: s.km, price, at: p.at, name: s.name, from, inUse: used.has(s.name) || undefined }); }
+  for (const r of routes) for (const s of r.stops) if (s.actions.includes('sell') && s.site) for (const [g, l] of Object.entries(sites)) { const x = l.find(q => q.name.startsWith(s.site + ',')), k = PLAN.sellKey(s); if (x && !(sitePrices[k] || {})[g]) sitePrices[k] = { ...sitePrices[k], [g]: x.price }; }
+  // how much of a truck's contract work others of its kind would do: the share of time they stand idle
+  const takeOver = {}, share = {}; for (const v of depots.flatMap(d => d.vehicles)) { const u = ((st.usage || {}).v || {})[v.num]; if (!u) continue; const k = kindName(v), x = share[k] = share[k] || { idle: 0, job: 0 }; x.idle += u.idle || 0; x.job += u.job || 0; } for (const [k, x] of Object.entries(share)) if (x.idle + x.job > 600) takeOver[k] = x.idle / (x.idle + x.job);
+  const bank = st.bank || {}, day = ((st.earnings || {}).pnl || {}).yesterday || {};
+  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now }),
+    money: { cash: w.company.cash, loan: bank.available || 0, debt: bank.open || 0, rate: bank.rate > 0 ? bank.rate : PLAN.FINANCE.rate, profit: day['Operating profit'] || 0 } };
+}
+// what must be in the account at midnight: a day's interest, upkeep, alliance share and service, less half of what is usually earned until then. What the PC-off night brings is not counted
+function midnightNeed({ pnl, debt, rate, now }) {
+  const p = pnl || {}, most = k => Math.max(0, -((p.yesterday || {})[k] || 0), -((p.today || {})[k] || 0)), bills = debt * rate + most('Upkeep') + most('Alliance') + most('Service'), d = new Date(now), left = 24 - d.getHours() - d.getMinutes() / 60, hour = Math.max(0, ((p.yesterday || {})['Operating profit'] || 0) / 24);
+  return { bills: Math.round(bills), income: Math.round(hour * 0.5 * left), keep: Math.round(Math.max(5000, bills - hour * 0.5 * left)) };
+}
+// what one more truck of a kind earns: the weakest quarter of its kind today, since the best offers are taken already
+function marginal(src, ctx) {
+  const by = {}; for (const d of src.world.depots) if (d.mode === 'freight') for (const v of d.vehicles) { if (v.reserved || src.world.routes.some(r => r.vehicles.includes(v.num))) continue; const e = src.earnings && src.earnings.vehicles && src.earnings.vehicles.find(q => q.num === v.num), days = v.boughtAt && e ? Math.min(7, (src.earnings.at - v.boughtAt) / 864e5) : 0; if (e && days >= 2) (by[kindName(v)] = by[kindName(v)] || []).push(e.profit / days); }
+  return Object.fromEntries(Object.entries(by).filter(([, l]) => l.length >= 2).map(([k, l]) => { l.sort((a, b) => a - b); const n = Math.max(1, Math.ceil(l.length / 4)); return [k, sum(l.slice(0, n), x => x) / n]; }));
+}
+const MODEL_CLASS = m => m.class;
+// depot levels and trucks: places that stand empty, levels that park something better, weak trucks that give way to better ones
+function fleetPackages(src, ctx) {
+  const m = marginal(src, ctx), rate = ctx.rate, out = [], models = (src.facts.vehicles || []).map(x => ({ ...x, kind: freightKind(x.model) + (x.trailer ? '+' + x.trailer.body : '') })).filter(x => m[x.kind] > 0), best = (parks, trailerRoom) => models.filter(x => parks.includes(MODEL_CLASS(x)) && (!x.trailer || trailerRoom > 0)).map(x => ({ x, day: m[x.kind] - x.price * rate })).sort((a, b) => b.day - a.day)[0];
+  const add = (what, ops, cost, net, hours, why) => { if (net > OPT.minGain) out.push({ what, ops, cost, netDay: Math.round(net), worth: Math.round((net + cost * rate) / rate * Math.pow(1 + rate, -hours / 24) - cost), waitH: hours, why }); };
+  const truck = (x, depot, replaces) => ({ op: 'truck', name: x.name, model: x.model, trailer: x.trailer ? x.trailer.body : null, depot, replaces: replaces || null, cost: x.price });
+  for (const d of src.world.depots.filter(q => q.mode === 'freight')) {
+    const now = best(d.parks || [], d.trailerRoom), name = 'Depot ' + d.number;
+    if (d.free > 0 && now) add('buy ' + d.free + ' ' + now.x.name + ' for the free places of ' + name, [...Array(d.free)].map(() => truck(now.x, d.number)), d.free * now.x.price, d.free * now.day, 0, 'the weakest quarter of this kind earns ' + Math.round(m[now.x.kind]) + ' a day each');
+    if (d.next && !d.construction) { const then = best(d.next.parks || d.parks, d.trailerRoom), places = d.next.slots - d.used; if (then) { const gain = places * then.day - (now ? d.free * now.day : 0) - (d.next.costEur || 0) * rate; add(name + ' to level ' + d.next.level + ', then ' + places + ' ' + then.x.name, [{ op: 'depot', key: name, level: d.next.level, cost: d.next.costEur }].concat([...Array(places)].map(() => truck(then.x, d.number))), d.next.costEur + places * then.x.price, gain, (d.next.minutes || 0) / 60, 'level ' + d.next.level + ' has ' + d.next.slots + ' places and parks ' + (d.next.parks || []).join(', ')); } }
+  }
+  // a weak truck gives way to a kind that earns more, in the same place
+  const onRoute = new Set(src.world.routes.flatMap(r => r.vehicles)), weak = src.world.depots.filter(q => q.mode === 'freight').flatMap(d => d.vehicles.filter(v => !onRoute.has(v.num) && !v.reserved).map(v => ({ v, d, day: ctx.daily(v.num) }))).filter(x => x.day !== null).sort((a, b) => a.day - b.day);
+  for (const x of weak.slice(0, 12)) { const b = best((x.d.parks || []), x.d.trailerRoom + (x.v.trailer ? 1 : 0)); if (b && b.x.kind !== kindName(x.v)) add('replace #' + x.v.num + ' (' + kindName(x.v) + ') with ' + b.x.name, [truck(b.x, x.d.number, x.v.num)], b.x.price, b.day - x.day, 0, '#' + x.v.num + ' adds ' + Math.round(x.day) + ' a day, the weakest quarter of ' + b.x.name + ' ' + Math.round(m[b.x.kind])); }
+  return out;
+}
+// the list of what to do, best first, and what of it can start now. can = kinds of operations the script can carry out; holds = { key: until }; fails = { what: { n, at } }
+// Works run beside each other and take hours, so of a package that is worth it the works start first, its routes follow
+const WORKS = ['build', 'upgrade', 'depot'];
+function agenda(src, plan, { can, holds = {}, fails = {}, factor = {} }) {
+  const ctx = plan.ctx, seen = new Set(), all = [];
+  const put = (p, why) => { const id = p.what || p.steps.join(' + '); if (seen.has(id)) return; seen.add(id); all.push({ what: id, ops: p.ops, cost: p.cost, netDay: Math.round(p.netDay * (factor[(p.ops[0] || {}).op] || 1)), worth: p.worth, waitH: p.waitH || 0, why: why || p.why || [].concat(p.better.length ? 'better: ' + p.better.join('; ') : [], p.displaced.length ? 'worse: ' + p.displaced.join('; ') : [], p.assumptions.length ? 'assumed: ' + p.assumptions.slice(0, 3).join('; ') : []).join(' | ') }); };
+  const busy = new Set(); for (const p of plan.plan) { put(p); for (const o of p.ops) if (WORKS.includes(o.op)) busy.add(o.key); }
+  // no work that is worth anything stands idle: further upgrades and buildings the plan had no part for
+  for (const p of plan.packages) { const w = p.ops.filter(o => WORKS.includes(o.op)); if (p.netDay > 0 && w.length && !w.some(o => busy.has(o.key))) { w.forEach(o => busy.add(o.key)); put(p); } }
+  for (const p of fleetPackages(src, ctx)) put(p);
+  const rank = p => p.cost > 0 ? p.netDay / p.cost : Infinity; all.sort((a, b) => (b.netDay > 0) - (a.netDay > 0) || rank(b) - rank(a) || b.netDay - a.netDay);
+  let money = src.money.cash + src.money.loan - src.reserve.keep; const start = [], wait = [], taken = new Set(), held = k => holds[k] > src.now, bad = id => fails[id] && fails[id].n >= 3 && src.now - fails[id].at < 864e5;
+  for (const p of all) {
+    const now = p.ops.filter(o => WORKS.includes(o.op)), rest = p.ops.filter(o => !WORKS.includes(o.op)), first = now.length ? now.filter(o => o.cost !== null) : rest, cost = sum(first, o => o.cost || 0), keys = keysOf(first), no = keys.filter(held), cannot = uniq(first.map(o => o.op).filter(k => !can.includes(k)));
+    const why = !p.ops.length ? 'nothing to do' : no.length ? 'on hold while an experiment is measured: ' + no.join(', ') : bad(p.what) ? 'failed three times, again tomorrow' : keys.some(k => taken.has(k)) ? 'a better step uses the same thing' : cannot.length ? 'the engine cannot do this yet: ' + cannot.join(', ') : cost > money ? 'needs EUR ' + Math.round(cost) + ', EUR ' + Math.round(Math.max(0, money)) + ' may be used' : null;
+    if (why) { wait.push({ ...p, wait: why }); continue; }
+    money -= cost; keys.forEach(k => taken.add(k)); start.push({ ...p, first, later: now.length ? rest : [] });
+  }
+  return { at: src.now, start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
+}
+return { engineInput, midnightNeed, marginal, fleetPackages, agenda, opsOf, keysOf, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+  }
 
   if (typeof document === 'undefined') { // Node (tests)
-    module.exports = { PARSE, PLAN, dur, money, txt, allowedCapital };
+    module.exports = { PARSE, PLAN, ENGINE: engineModel(PLAN), FACTS, dur, money, txt, allowedCapital };
     return;
   }
 
@@ -3141,7 +3549,7 @@
   const runtime = () => {
 
   if (window.__plaAdvisor) return;
-  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, plannerReads: 3, maxPerHour: 200, maxPerDay: 1e9 };
+  const S = { minSpare: 8, minCondition: 30, serviceBelow: 40, serviceEveryMin: 10, serviceMaxEur: 1500, serviceDays: 10, waitingSec: 60, settle: 0.25, pollMs: 60, lookEverySec: 15, maxReads: 8, plannerReads: 3, maxPerHour: 200, maxPerDay: 1e9 };
   const LS = 'plaAdvisor.';
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(LS + k)) ?? d; } catch (e) { return d; } };
   const SAFETY_KEYS = ['accepted', 'nightAccepts', 'borrowedAt', 'moving', 'ops', 'away', 'capital', 'rigsBought', 'switched', 'trial', 'repaired'], faults = new Set();
@@ -3599,8 +4007,8 @@
       need(await click(serviceButton, false), 'cannot press Service on ' + tag);
       need(await waitFor(payButton), 'no price shown for ' + tag);
       const price = money(txt(payButton()));
-      if (!(price !== null && price <= S.serviceMaxEur)) { const sk = load('svcSkip', {}); sk[t.num] = Date.now(); save('svcSkip', sk); }
-      need(price !== null && price <= S.serviceMaxEur, 'service of ' + tag + ' costs ' + (price === null ? 'an unreadable amount' : 'EUR ' + Math.round(price)) + ', the limit is EUR ' + S.serviceMaxEur + ': left to you');
+      const limit = serviceLimit(load('earnings', null), fleetNow(), t.num); if (!(price !== null && price <= limit)) { const sk = load('svcSkip', {}); sk[t.num] = Date.now(); save('svcSkip', sk); }
+      need(price !== null && price <= limit, 'service of ' + tag + ' costs ' + (price === null ? 'an unreadable amount' : 'EUR ' + Math.round(price)) + ', it earns back at most EUR ' + Math.round(limit) + ' before the next one');
       need(await click(payButton), 'cannot pay the service of ' + tag);
       booked.set(t.num, Date.now());
       need(await waitFor(() => !payButton()), 'service of ' + tag + ' not confirmed');
@@ -4475,15 +4883,138 @@
     return found;
   }
   // v0.38.0: the Director's recipe switches (PLAN.recipeSwitch); one click each, gone = done
+  async function setRecipe(key, to, hook) {
+    const name = placeName(key), button = () => panel() && panelButton(recipeButton(to));
+    await buildingsList();
+    need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' · '))), 'cannot open ' + name);
+    need(await waitFor(button, 8000), 'the game does not offer ' + to);
+    if (hook) await hook('recipe-click');
+    need(await click(button), 'cannot switch');
+    need(await waitFor(() => !button(), 8000), 'switch not confirmed');
+  }
+  // ================================================================== the engine, live side (docs/engine-design.md): compute in a worker, act through one executor per kind of operation
+  const ENGINE = engineModel(PLAN), RUN = { everyMin: 15, workers: 4, freshMin: 12, maxMs: 6 * 60000, landMax: 15000, trees: 4, can: ['build', 'upgrade', 'depot', 'recipe', 'skill'] };
+  let runEngine = load('runningEngine', false), engineNote = '', engineBusy = 0, engineResult = null, engineAt = 0, engineError = 0, workerUrl = null;
+  function setEngine(v) { runEngine = v; save('runningEngine', v); nextLook = 0; engineAt = 0; engineError = 0; log('Engine: ' + (v ? 'on' : 'off')); if (v) pressed = true; render(); }
+  function engineInputNow() {
+    const miss = ['company', 'depots', 'routes', 'buildings'].filter(k => !world[k]); if (miss.length) return { miss };
+    const w = Object.fromEntries(['company', 'depots', 'routes', 'buildings', 'stops'].map(k => [k, world[k] ? world[k].data : null]));
+    return ENGINE.engineInput(w, { probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null) }, Date.now(), { ...FACTS, build: load('buildFacts', {}) });
+  }
+  // the search is split over a few workers of the page; the page itself stays free
+  function engineCompute() {
+    const src = engineInputNow(); if (src.miss) { engineNote = 'waiting for the game data: ' + src.miss.join(', '); return; }
+    if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['var module={exports:{}};(' + plaMain.toString() + ')();const E=module.exports.ENGINE;onmessage=e=>{const d=e.data;try{if(d.part!==undefined)postMessage({part:E.searchPart(d.src,d.part,d.of)});else{const p=E.planCompany(d.src,d.found);postMessage({agenda:E.agenda(d.src,p,d.opt)});}}catch(x){postMessage({error:String(x&&x.stack||x).slice(0,400)});}};'], { type: 'text/javascript' }));
+    const t0 = Date.now(), of = Math.max(1, Math.min(RUN.workers, (navigator.hardwareConcurrency || 4) - 1)), found = [], all = [...Array(of)].map(() => new Worker(workerUrl)); let left = of, over = false;
+    engineBusy = t0;
+    const end = (err, res) => { if (over) return; over = true; clearTimeout(limit); all.forEach(w => w.terminate()); engineBusy = 0; engineAt = Date.now(); if (err) { engineError++; log('Engine: the calculation failed: ' + err); return; } engineError = 0; engineResult = { ...res, took: Math.round((Date.now() - t0) / 1000), acted: false }; save('engineAgenda', { at: res.at, took: engineResult.took, ranking: res.ranking, money: res.money }); log('Engine: ' + res.start.length + ' steps can start now, ' + res.wait.length + ' wait (calculated in ' + engineResult.took + ' s); best: ' + (res.ranking[0] ? res.ranking[0].what.slice(0, 160) + ' +EUR ' + res.ranking[0].netDay + '/day, ' + res.ranking[0].state : 'nothing')); pressed = pressed || res.start.length > 0; nextLook = 0; };
+    const limit = setTimeout(() => end('no answer within ' + RUN.maxMs / 60000 + ' min'), RUN.maxMs), opt = { can: RUN.can, holds: load('engineHolds', {}), fails: load('engineFails', {}), factor: load('engineFactor', {}) };
+    all.forEach((w, part) => {
+      w.onerror = e => end(e.message || 'worker error');
+      w.onmessage = e => { const d = e.data; if (d.error) return end(d.error); if (d.agenda) return end(null, d.agenda); found.push(...d.part); if (!--left) all[0].postMessage({ src, found, opt }); };
+      w.postMessage({ src, part, of });
+    });
+  }
+  // when to calculate: on schedule, after an error with a growing pause, and at once when a place for works or a larger sum became free
+  function engineTick() {
+    if (!histReady || engineBusy || (engineResult && !engineResult.acted && engineResult.start.length)) return;
+    takeEarly();
+    const b = world.buildings && world.buildings.data.buildings, d = world.depots && world.depots.data.depots; if (!b || !d) return;
+    const works = b.concat(d).filter(x => x.construction).length, was = load('engineWorks', null), wait = engineError ? [1, 5, 15, 30][Math.min(engineError - 1, 3)] : works < (was || 0) ? 0 : RUN.everyMin;
+    if (was !== works) save('engineWorks', works);
+    if (Date.now() - engineAt < Math.max(wait, engineAt ? 1 : 0) * 60000 && works >= (was || 0)) return;
+    engineCompute();
+  }
+  async function enginePass() {
+    const res = engineResult; if (!res || res.acted) return; res.acted = true;
+    if (Date.now() - res.at > RUN.freshMin * 60000) { engineAt = 0; return; }
+    if (!load('bank', null) || Date.now() - load('bank', null).at > 36e5) { try { save('bank', { ...(await readMoney()).loans, at: Date.now() }); engineAt = 0; log('Engine: loan room read, calculating again'); return; } catch (e) { if (!(e instanceof Abort)) throw e; log('Engine: bank not read, ' + e.message); } }
+    if (openOps().some(o => o.kind === 'buy' || o.id === 'damaged')) { log('Engine: an unfinished purchase must be explained first: ' + openOps()[0].target); return; }
+    // points nobody has a tree for: read a few trees a pass, then judge again
+    const unread = world.buildings.data.buildings.filter(b => b.skillPoints > 0 && !treeOf(b.id)).slice(0, RUN.trees); let did = 0;
+    for (const b of unread) { if (!await skillPause()) break; try { await openTree(b); did++; } catch (e) { if (!(e instanceof Abort)) throw e; trees[b.id] = { building: b.id, problem: 'its skill tree could not be read', at: Date.now() }; save('trees', trees); log('Engine: ' + e.message); } finally { await toMap(); } }
+    if (unread.length) log('Engine: ' + did + ' skill trees read');
+    for (const p of res.start) {
+      if (!runEngine) return;
+      try { for (const o of p.first) await engineDo(o, p); did++; const f = load('engineFails', {}); delete f[p.what]; save('engineFails', f); recordStep(p); }
+      catch (e) { if (!(e instanceof Abort)) throw e; const f = load('engineFails', {}); f[p.what] = { n: (f[p.what] && Date.now() - f[p.what].at < 864e5 ? f[p.what].n : 0) + 1, at: Date.now(), why: e.message }; save('engineFails', f); log('Engine: not done: ' + p.what.slice(0, 120) + ': ' + e.message); }
+      finally { await toMap(); }
+    }
+    engineAt = did ? 0 : Date.now();   // something changed: look again from the new state
+  }
+  // forecast and what was started, for the check against the measured result
+  function recordStep(p) { save('engineSteps', load('engineSteps', []).concat({ at: Date.now(), what: p.what, ops: p.first, later: p.later.length, cost: p.first.reduce((n, o) => n + (o.cost || 0), 0), netDay: p.netDay, why: p.why.slice(0, 400) }).slice(-200)); recordAct('engine', p.what.slice(0, 200), p.first.reduce((n, o) => n + (o.cost || 0), 0), (p.first[0] || {}).key, p.netDay); }
+  // cash that is missing for a decided step is borrowed, exactly the shortfall
+  async function engineDo(o, p) {
+    const cash = () => { const h = PARSE.header((document.querySelector('header') || {}).innerText); return need(h, 'cash not readable').cash; };
+    const pay = async (cost, target, run) => { const keep = ((engineResult || {}).money || {}).reserve ? engineResult.money.reserve.keep : 5000, short = Math.max(0, Math.ceil(cost - (cash() - keep))); await asAbort(() => guardedBuy(opsLog, { target, depot: null, cost, borrow: short, openBefore: (load('bank', null) || {}).open, upgrade: { depot: target, level: o.level || 1 }, before: [] }, { borrow: (n, hook) => borrow(n, hook), upgrade: run })); };
+    if (o.op === 'upgrade' || o.op === 'depot') { const name = o.op === 'depot' ? o.key : placeName(o.key); let said = ''; await pay(o.cost, name, async hook => { said = await upgradeDepot({ depot: name, level: o.level, cost: o.cost, days: '?' }, hook); }); need(/upgrading to level/.test(said), said); log('Engine: ' + name + ' to level ' + o.level + ', EUR ' + o.cost); }
+    else if (o.op === 'build') await buildNew(o, pay, p);
+    else if (o.op === 'recipe') { await asAbort(() => guarded(opsLog, 'recipe', o.key, o, 0, hook => setRecipe(o.key, o.to, hook))); log('Engine: ' + placeName(o.key) + ' makes ' + o.to + ' instead of ' + o.from); }
+    else if (o.op === 'skill') { await asAbort(() => guarded(opsLog, 'skill', o.key, o, 0, hook => learnSteps(o, hook))); log('Engine: ' + placeName(o.key) + ' learned ' + o.steps.join(', ')); }
+    else throw new Abort('no ability for ' + o.op);
+  }
+  // the skill page of a building, freshly read
+  async function openTree(b) {
+    const name = placeName(b.key); await buildingsList(); await gate(name);
+    need(await click(() => [...panel().querySelectorAll('button')].find(x => txt(x).startsWith(name + ' · '))), 'cannot open ' + name);
+    const link = () => panel() && [...panel().querySelectorAll('a')].find(a => /\/skills$/.test(a.getAttribute('href') || ''));
+    need(await waitFor(link, 8000), name + ': no skill link'); const since = Date.now(); treeReads.clear();
+    need(await click(link), name + ': cannot open the skill tree');
+    need(await waitFor(() => trees[b.id] && trees[b.id].at > since && (trees[b.id].problem || skillNodes().length), 15000), name + ': skill tree did not load');
+    need(!trees[b.id].problem, name + ': skill tree not readable');
+  }
+  async function learnSteps(o, hook) {
+    const b = need(world.buildings.data.buildings.find(x => x.key === o.key), o.key + ' unknown'); need(await skillPause(), 'the request budget is used up');
+    await openTree(b);
+    const drawn = () => skillNodes().map(g => { const m = String(g.getAttribute('transform')).match(/translate\((-?[\d.]+)[ ,]+(-?[\d.]+)\)/); return { label: g.getAttribute('aria-label'), x: m ? +m[1] : NaN, y: m ? +m[2] : NaN }; });
+    for (const id of o.steps) {
+      const n = trees[b.id].nodes.find(x => x.id === id); if (n && n.rank > 0) continue;
+      const i = skillOnPage(trees[b.id], id, drawn()); need(i >= 0, placeName(id) + ' is not learnable on the page');
+      const name = drawn()[i].label.replace(/, can be learned$/, ''), learn = () => [...document.querySelectorAll('main button')].find(x => { const m = txt(x).match(/^Learn · (\d+) points?$/); return m && (!n || +m[1] === n.cost); });
+      skillNodes()[i].dispatchEvent(new MouseEvent('click', { bubbles: true })); await nap(600);
+      need(await waitFor(learn, 8000), 'cannot learn ' + name); await hook('learn-click'); need(await click(learn), 'cannot learn ' + name);
+      need(await waitFor(() => skillNodes()[i] && skillNodes()[i].getAttribute('aria-label') === name + ', learned'), name + ' not confirmed');
+    }
+  }
+  // the only button a building may be bought with; never "Finish now", never coins
+  const allowedBuild = t => /^Build here$/.test(String(t || '').trim());
+  async function buildNew(o, pay, p) {
+    const type = placeName(o.type), count = () => world.buildings.data.buildings.filter(b => b.type === o.type).length, had = count();
+    need(!world.buildings.data.buildings.some(b => b.key === o.key), o.key + ' stands already');
+    await buildingsList();
+    const entry = () => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(type) && /\d+\s*\/\s*\d+$/.test(txt(b)));
+    need(await click(entry), 'the game does not offer another ' + type);
+    need(await waitFor(() => new RegExp('Build an? ' + type, 'i').test(panel().innerText), 8000), 'the build page of ' + type + ' did not open');
+    const land = ((world.buildings.data.types.find(t => t.type === o.type) || {}).land) || null, map = need(gameMap(), 'no map'), Point = map.getCenter().constructor, go = () => { const b = panelButton(/^Build here$/); return b && !b.disabled ? b : null; };
+    try {
+      map.jumpTo({ center: o.pos, zoom: 12.5 }); await nap(2500);
+      const near = [[0, 0]].concat([0.008, 0.016].flatMap(s => [[s, 0], [-s, 0], [0, s * 0.7], [0, -s * 0.7]])).map(([x, y]) => [o.pos[0] + x, o.pos[1] + y]), spots = land ? moveSpots(map, { land }, o.pos) : near;
+      let why = land ? 'no ' + land + ' near the place' : 'no free spot near the place';
+      for (const s of spots) {
+        map.jumpTo({ center: s, zoom: 14 }); await nap(1200);
+        const at = new Point(s[0], s[1]), old = panel().innerText; map.fire('click', { lngLat: at, point: map.project(at), originalEvent: new MouseEvent('click') });
+        await waitFor(() => panel().innerText !== old, 5000);
+        if (!await waitFor(go, 4000)) { why = (panel().innerText.match(/[^\n.]*(only|must|cannot|keep)[^\n]*/i) || [why])[0].slice(0, 160); continue; }
+        const m = panel().innerText.match(/Building here costs €([\d,.]+)/), cost = m ? parseFloat(m[1].replace(/,/g, '')) : null;
+        need(cost, 'the price is not readable');
+        if (cost > o.cost + RUN.landMax) { why = 'the land is too dear: EUR ' + cost; continue; }
+        await pay(cost, o.key, async hook => {
+          await hook('buy-click'); const b = go(); if (!b || !allowedBuild(txt(b))) throw Object.assign(new Abort('Build here is gone'), { noClick: true });
+          audit('BUY', b); b.click();
+          need(await waitFor(() => !go() && (count() > had || /Ready on/.test(panel().innerText)), 15000), 'the building was not confirmed');
+        });
+        const c = ((world.buildings.data.buildings.find(b => b.key === o.key) || {}).construction || {}).dueAt; save('buildFacts', { ...load('buildFacts', {}), [o.type]: { costEur: Math.round(cost), hours: c ? Math.round((c - Date.now()) / 36e5) : FACTS.anyBuild.hours } });
+        o.cost = cost; o.pos = s; log('Engine: built ' + placeName(o.key) + ' at ' + s.map(x => x.toFixed(4)).join(', ') + ' for EUR ' + cost); return;
+      }
+      throw new Abort(why);
+    } finally { if (panelButton(/^Cancel$/)) await click(() => panelButton(/^Cancel$/), false); }
+  }
   async function switchRecipes() {
     for (const s of recipeSwitch((world.buildings || {}).data, rigOfId).switches) {
-      const name = s.key.charAt(0).toUpperCase() + s.key.slice(1).replace(/_/g, ' '), button = () => panel() && panelButton(recipeButton(s.to));
+      const name = placeName(s.key);
       try {
-        await buildingsList();
-        need(await click(() => [...panel().querySelectorAll('button')].find(b => txt(b).startsWith(name + ' · '))), 'cannot open ' + name);
-        need(await waitFor(button, 8000), 'the game does not offer ' + s.to);
-        need(await click(button), 'cannot switch');
-        need(await waitFor(() => !button(), 8000), 'switch not confirmed');
+        await setRecipe(s.key, s.to);
         log('Director: ' + name + ' now makes ' + s.to + ' (too little ' + s.good + ')');
         goodsAt = 0;
       } catch (e) { log('Director: recipe of ' + name + ' not switched: ' + e.message); }
@@ -5402,7 +5933,7 @@
     await buildingsList();
     return out;
   }
-  const permits = () => permitsOf(load('permits', null)), may = (what, name, judged) => permitted(permits(), what, name, judged);
+  const permits = () => permitsOf(load('permits', null)), may = (what, name, judged) => (runEngine && what === 'invest') || permitted(permits(), what, name, judged);
   function setPermit(what, v) {
     if (!PERMITS.includes(what)) return 'unknown permission ' + what + ': ' + PERMITS.join(', ');
     save('permits', { ...load('permits', {}), [what]: what === 'skills' && typeof v === 'string' ? [v] : v });
@@ -5544,10 +6075,6 @@
       } catch (e) { if (!(e instanceof Abort)) throw e; failed.push({ what: a.depot, cost: a.cost }); log('Director: ' + a.depot + ': ' + e.message); }
       finally { await toMap(); }
     }
-    const unknown = capitalUnknown({ look: chainLook(skip), idle: idleNow, depots: snap.data.depots, profit, bank: load('bank', null) });
-    const evidence = repayEvidence(load('repayQuiet', null), { unknown, bought: plan.actions.length > 0 }, Date.now());
-    save('repayQuiet', evidence);
-    await repayStep(failed.concat(allowed ? [] : plan.actions.map(a => ({ what: a.depot, cost: a.cost })), load('rigWaits', []).filter(x => Date.now() - x.at < 864e5), plan.skipped.filter(x => x.cost).map(x => ({ what: x.what, cost: x.cost }))), evidence);
   }
   // v0.40.1: move a building (user, Dec 19). Only these two buttons; forbidden() keeps blocking them everywhere else.
   async function moveClick(find) {
@@ -5706,7 +6233,7 @@
       const button = () => [...main().querySelectorAll('button')].find(b => allowedBorrow(txt(b)) && !b.disabled && /€/.test(txt(b)) && Math.abs(num(txt(b).replace(/^Borrow €/, '')) - amount) < 1);
       need(await waitFor(button), 'the Borrow button stays grey');
       const held = load('borrowedAt', null);
-      save('borrowedAt', Date.now());   // before the click: the repayment hold must survive an interruption
+      save('borrowedAt', Date.now());   // before the click: it must survive an interruption
       if (hook) await hook('borrow-click');
       if (!await click(button)) { save('borrowedAt', held); throw Object.assign(new Abort('Borrow not pressed'), { noClick: true }); }
       const after = need(await waitFor(() => { const l = PARSE.bank(main().innerText); return l && l.open >= before.open + amount - 1 ? l : null; }), 'the loan was not confirmed');
@@ -5715,61 +6242,9 @@
       return amount;
     } finally { await toMap(); }
   }
-  // v0.54.0: repay loan by loan through the loan's own form; each payment must show up in the open sum before the next one
-  async function repay(amount) {
-    need(may('repay'), 'repayment is not allowed');
-    const link = href => () => [...document.querySelectorAll('a')].find(a => a.getAttribute('href') === href);
-    const main = () => document.querySelector('main') || document.body;
-    const rows = () => [...main().querySelectorAll('tr')];
-    const rowOf = n => rows().find(r => { const l = PARSE.loan(r.innerText); return l && l.n === n; });
-    let paid = 0, perDay = 0;
-    try {
-      need(await click(link('/play/pnl')), 'no Finances link');
-      need(await waitFor(link('/play/bank')), 'no Bank link');
-      need(await click(link('/play/bank')), 'no Bank link');
-      let bank = need(await waitFor(() => PARSE.bank(main().innerText)), 'bank not readable');
-      const before = bank.open;
-      need(await waitFor(() => rows().some(r => PARSE.loan(r.innerText))), 'no loan table');
-      if (load('borrowedAt', null) === null) {   // the time of the last loan is lost: the table's day gives an upper bound
-        const latest = latestBorrow(rows().map(r => r.innerText), Date.now());
-        if (latest && Date.now() - latest < REPAY.afterBorrowH * 3600000) { save('borrowedAt', latest); throw new Abort('the last loan may be younger than ' + REPAY.afterBorrowH + ' h (only its day is known)'); }
-      }
-      const loans = rows().map(r => PARSE.loan(r.innerText)).filter(Boolean);
-      for (const p of repayOrder(loans, amount)) {
-        const row = need(rowOf(p.n), 'loan ' + p.n + ' not found'), open = () => [...row.querySelectorAll('button')].find(b => allowedRepay(txt(b)) && !b.disabled);
-        need(await click(open, false), 'Repay not pressed');
-        const form = () => { const f = rowOf(p.n) && rowOf(p.n).nextElementSibling; return f && f.innerText.includes('loan ' + p.n) && f.querySelector('input[inputmode=numeric]') ? f : null; };
-        const f = need(await waitFor(form), 'the repay form did not open');
-        if (!p.all) setValue(f.querySelector('input[inputmode=numeric]'), String(Math.floor(p.pay)));
-        const due = p.all ? p.pay : Math.floor(p.pay);
-        const go = () => [...(form() || f).querySelectorAll('button')].find(b => /€/.test(txt(b)) && allowedRepay(txt(b)) && !b.disabled && Math.abs(num(txt(b).replace(/^Repay €/, '')) - due) < 1);
-        need(await waitFor(go), 'the button does not say EUR ' + due);
-        need(await click(go), 'repayment not pressed');
-        bank = need(await waitFor(() => { const b = PARSE.bank(main().innerText); return b && b.open <= bank.open - due + 1 ? b : null; }), 'the repayment was not confirmed');
-        paid += due; perDay += due * (loans.find(l => l.n === p.n).rate || bank.rate);
-      }
-      save('bank', { ...bank, at: Date.now() });
-      if (paid) log('Director: repaid EUR ' + Math.round(paid) + ' (open EUR ' + Math.round(before) + ' -> ' + Math.round(bank.open) + '), saves EUR ' + Math.round(perDay) + ' interest a day');
-      return paid;
-    } finally { await toMap(); }
-  }
-  // after the investments: what is left over and not needed soon pays off loans
-  async function repayStep(waiting, evidence) {
-    if (!may('repay')) return;
-    if (!runDirector) return;   // stopped during the pass
-    if (openOps('buy').length || !storageOk()) { log('Director: no repayment while a purchase is unfinished or this browser cannot save'); return; }
-    const head = PARSE.header((document.querySelector('header') || {}).innerText), bank = load('bank', null), stats = load('earnings', null);
-    if (!head || !bank || !world.depots) return;
-    const day = (stats && stats.pnl && stats.pnl.yesterday) || {}, now = Date.now();
-    const p = repayPlan({ cash: head.cash, open: bank.open, rate: bank.rate, opCostPerDay: -(day['Operating costs'] || 0), depots: world.depots.data.depots, waiting: waiting.concat(buildWaits(world.buildings && world.buildings.data.buildings, now)), lastBorrow: load('borrowedAt', 0), evidence, now });
-    log('Director: reserve EUR ' + p.reserve + ' (' + p.parts.map(x => x.what + ' ' + x.eur).join(', ') + '), ' + (p.amount ? 'repaying EUR ' + p.amount : 'no repayment: ' + p.why));
-    save('repayMark', head.cash - p.amount);
-    if (!p.amount) return;
-    try { await repay(p.amount); } catch (e) { if (!(e instanceof Abort)) throw e; log('Director: repayment stopped, ' + e.message); }
-  }
   async function buyRigs(wants, notes) {
     if (!wants.length) { save('rigWaits', []); return 0; }
-    const unpaid = [];   // v0.58.1: wanted trucks that only lack money or permission keep their price out of a repayment
+    const unpaid = [];   // wanted trucks that only lack money or permission
     save('rigWaits', unpaid);
     if (!may('invest')) { for (const w of wants) { unpaid.push({ what: 'truck for ' + w.name, cost: RIGS[w.rig].cost, at: Date.now() }); notes.push(w.name + ': no truck bought, investments are not allowed'); } save('rigWaits', unpaid); return 0; }
     const head = need(PARSE.header((document.querySelector('header') || {}).innerText), 'balance not readable');
@@ -6026,7 +6501,7 @@
       if (advice.doNow.length) h += head('Free to do now') + advice.doNow.map(x => '<div>• ' + esc(x) + '</div>').join('');
       h += head('Spend money on?') + advice.options.map(o => {
         const mark = o.verdict === 'yes' ? 'YES' : o.verdict === 'no' ? 'NO' : 'WAIT';
-        const nums = o.name === 'Repay loans' ? '' : (o.cost ? ' · EUR ' + Math.round(o.cost).toLocaleString('en-US') : '') + (o.pct ? ' · +' + Math.round(o.perDay).toLocaleString('en-US') + '/day, back in ' + Math.max(1, Math.round(o.days)) + ' d (' + o.sure + ')' : '');
+        const nums = (o.cost ? ' · EUR ' + Math.round(o.cost).toLocaleString('en-US') : '') + (o.pct ? ' · +' + Math.round(o.perDay).toLocaleString('en-US') + '/day, back in ' + Math.max(1, Math.round(o.days)) + ' d (' + o.sure + ')' : '');
         return '<div style="margin-top:3px"><b>' + mark + ' ' + esc(o.name) + '</b>' + nums + '<br><span style="color:#444">' + esc(o.why) + '</span></div>';
       }).join('');
       h += head('Facts used') + '<div style="color:#444">' + advice.facts.map(esc).join('<br>') + '</div>';
@@ -6087,7 +6562,7 @@
     const now = contractsOnScreen(), contracts = now || recon.contracts || null;
     const night = { ...nightCheck(contracts, world.routes && world.routes.data.routes), stale: !now };
     health.unconfirmed = ops.filter(o => !serverOps[o.id] || serverOps[o.id].at !== o.at).length;
-    const blocked = [...new Set(ops.map(o => (o.kind === "buy" ? "buying and repaying" : o.kind === "route" ? "routes of " + o.target : o.kind || "everything")))]
+    const blocked = [...new Set(ops.map(o => (o.kind === "buy" ? "buying" : o.kind === "route" ? "routes of " + o.target : o.kind || "everything")))]
       .concat(faults.size ? ["everything (storage)"] : [], histOk && readable ? [] : ["buying and rewiring (no backup)"]);
     recon = { at: Date.now(), results, night, contracts, line: reconSummary(results, night, health, blocked) };
     // a finding is journalled once, and again only when it changes
@@ -6196,7 +6671,8 @@
     if (Date.now() - capitalAt >= CAPITAL.everyMin * 60000) capitalAsked = true;
     // money came in (or a sale): look at investments and loans now, not at the next round
     const cashNow = world.company && world.company.data.cash;
-    if (cashNow - load('repayMark', cashNow) > REPAY.jumpEur && Date.now() - capitalAt >= REPAY.everyMin * 60000) capitalAsked = true;
+    if (cashNow - load('cashMark', cashNow) > CAPITAL.jumpEur && Date.now() - capitalAt >= CAPITAL.jumpMin * 60000) capitalAsked = true;
+    if (capitalAsked && Number.isFinite(cashNow)) save('cashMark', cashNow);
     for (const id of r.solved) log('Director: solved ' + id);
     for (const t of r.stuck) log('Director: cannot fix yet: ' + t.what + ' (' + t.action + ')');
     const open = seen.todo.filter(t => t.fix !== false), mine = open.filter(t => !(r.memory[t.id] || {}).told);
@@ -6236,7 +6712,7 @@
     if (!histReady) await syncHistory();
     if (runDirector) directorTick();
     // nothing to do on screen (only a bus or route check that is not due yet): leave the screen alone
-    if (!pressed && !runDay && !runNight && !watchAsked && !(runGoods && queue.length) && !(runDirector && (repairAsked || capitalAsked)) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
+    if (!pressed && !runDay && !runNight && !watchAsked && !(runGoods && queue.length) && !(runDirector && (repairAsked || capitalAsked)) && !(runEngine && engineResult && !engineResult.acted) && !(runBus && Date.now() >= busAt) && !(runGoods && Date.now() >= goodsAt)) return;
     const now = pressed; pressed = false;
     paused = '';
     if (!atHome()) {
@@ -6256,6 +6732,7 @@
       if (!holdSaid) { holdSaid = true; log('Director: this browser has no history and the backup is not reachable: only jobs run for up to ' + HISTORY.holdMs / 60000 + ' min (start tools/history-server.js)'); }
       await jobsStep(); return;
     }
+    if (runEngine && engineResult && !engineResult.acted && onContracts()) { await enginePass(); if (!await goHome()) return; }
     if (runDirector && recipeAsked && onContracts()) { recipeAsked = false; await switchRecipes(); if (!await goHome()) return; }
     if (runDirector && skillsAsked && onContracts() && !skillRoom()) { skillsAsked = false; for (const d of await act()) log('Director: ' + d); if (!await goHome()) return; }
     if (runDirector && capitalAsked && onContracts()) { capitalAsked = false; capitalAt = Date.now(); keepDue(); await investCapital(); if (!await goHome()) return; }
@@ -6417,7 +6894,7 @@
       attach();
       beat();
       gateReport();
-      if ((runDay || runNight || runBus || runGoods || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
+      if ((runDay || runNight || runBus || runGoods || runEngine || watchAsked) && inGame() && !busy && Date.now() >= nextLook) {
         busy = true;
         let sent = false;
         let wait = 0;
@@ -6442,6 +6919,7 @@
     if (otherTab) h += '<div style="font-weight:700">Waiting: it already runs in another tab</div>';
     const button = (id, on, name) => '<a href="#" data-b="' + id + '" style="display:block;text-align:center;border:2px solid #111;padding:4px;margin:6px 0 3px;font-weight:700;text-decoration:none;color:' + (on ? '#111;background:#fff' : '#fff;background:#111') + '">' + (on ? 'Stop ' : 'Start ') + name + '</a>';
     if (paused && (runDay || runNight || runBus || runGoods)) h += '<div style="font-weight:700">' + esc(paused) + '</div>';
+    h += button('engine', runEngine, 'engine') + '<div>' + esc(runEngine ? engineBusy ? 'Calculating' : engineNote || 'Running' : 'Stopped') + '</div>';
     h += button('director', runDirector, 'director') + '<div>' + esc(runDirector ? directorNote || 'Looking' : 'Stopped') + '</div><div style="font-size:11px">' + esc(permitLine(permits())) + '</div>';
     if (recon.line) h += '<div style="font-size:11px;margin:2px 0">' + esc('Startup check (read only): ' + recon.line) + '</div>';
     for (const n of safetyNotes().slice(0, 4)) h += '<div style="color:#c00;font-weight:700">' + esc('Safety: ' + n) + '</div>';
@@ -6465,7 +6943,7 @@
   box.addEventListener('click', e => {
     const a = e.target.closest('a'); if (!a) return;
     e.preventDefault();
-    if (a.dataset.b === 'director') setDirector(!runDirector); else if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
+    if (a.dataset.b === 'engine') setEngine(!runEngine); else if (a.dataset.b === 'director') setDirector(!runDirector); else if (a.dataset.b === 'goods') setGoods(!runGoods); else if (a.dataset.b === 'bus') setBus(!runBus); else if (a.dataset.b === 'night') setNight(!runNight); else setDay(!runDay);
   });
   // both windows move by their title line; the place is remembered, a double-click on the title puts them back
   function movable(el, key) {
@@ -6503,10 +6981,10 @@
     world: full => worldView(world, Date.now(), !!full),
     observe: () => { takeEarly(); return observe(world, Date.now(), load('stallSince', {}), load('switched', {})); },   // v0.36.0: what the Director would do; reads only
     startDirector: () => setDirector(true), stopDirector: () => setDirector(false),
-    // v0.58.1: what may be spent, all off by default: permit('skills', ['Mill 3'] | true | false), permit('invest', true|false), permit('repay', true|false)
+    // v0.58.1: what may be spent, all off by default: permit('skills', ['Mill 3'] | true | false), permit('invest', true|false)
     permit: (what, v) => setPermit(what, v), permits: () => permits(),
     // exactly these switches on, the others off (deployment brings back what ran before)
-    switches: o => { const w = o || {}; if (!!w.director !== !!runDirector) setDirector(!!w.director); for (const [k, on, set] of [['jobs', runDay, setDay], ['recurring', runNight, setNight], ['bus', runBus, setBus], ['routes', runGoods, setGoods]]) if (!!w[k] !== on) set(!!w[k]); },
+    switches: o => { if (!o) return { director: runDirector, engine: runEngine, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods }; const w = o; if ('engine' in w && !!w.engine !== runEngine) setEngine(!!w.engine); if (!!w.director !== !!runDirector) setDirector(!!w.director); for (const [k, on, set] of [['jobs', runDay, setDay], ['recurring', runNight, setNight], ['bus', runBus, setBus], ['routes', runGoods, setGoods]]) if (!!w[k] !== on) set(!!w[k]); },
     history: () => syncHistory(),
     // v0.35.1: the Gate's numbers (429 answers and own page changes per hour, time held back) as one line; gateLog() writes it to the journal too
     // v0.35.2: goods-route vehicles whose rig (tractor + trailer) cannot haul the route's goods, from the snapshot (read only, makes no request); answers stay empty until the page has loaded depots and routes
@@ -6525,15 +7003,18 @@
     // v0.54.0: look at these buildings only, not at all of them
     focus: names => { focusOn([].concat(names)); pressed = true; return queue; },
     queue: () => queue,
-    invest: () => { capitalAsked = true; },   // the investment pass and repayment now
+    invest: () => { capitalAsked = true; },   // the investment pass now
     outcomes: () => judgeActions(load('actions', []), economy(), Date.now(), load('ledger', [])),
     earnings: () => { const e = load('earnings', null); return e && { at: e.at, error: e.error || null, pnl: e.pnl, report: earningsReport(e.vehicles) }; },
-    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { keepDue(); retired = true; runDirector = false; save('runningDirector', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
+    start: () => setDay(true), startRecurring: () => setNight(true), startBus: () => setBus(true), startRoutes: () => setGoods(true), stopRoutes: () => setGoods(false), stop: () => { keepDue(); retired = true; runDirector = false; save('runningDirector', false); runEngine = false; save('runningEngine', false); setDay(false); setNight(false); setBus(false); setGoods(false); },
     reconcile: () => { const r = reconcile(); render(); return { ...r, health: { ...health } }; },
     ops: () => opsLog.all(),
     // only you: close a record after looking at the game yourself
     resolveOp: async (id, why) => { await opsLog.close(id, 'resolved', 'by hand: ' + (why || '')); return opsLog.all().find(o => o.id === id); },
-    state: () => ({ safety: safetyNotes(), director: runDirector, permits: permits(), nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
+    engine: () => ({ on: runEngine, calculating: !!engineBusy, last: load('engineAgenda', null), result: engineResult, steps: load('engineSteps', []), fails: load('engineFails', {}), holds: load('engineHolds', {}) }),
+    startEngine: () => setEngine(true), stopEngine: () => setEngine(false), think: () => { engineAt = 0; engineCompute(); },
+    hold: (keys, until, why) => { save('engineHolds', { ...load('engineHolds', {}), ...Object.fromEntries([].concat(keys).map(k => [k, until])) }); log('Engine: on hold until ' + new Date(until).toLocaleString('de-DE') + ': ' + [].concat(keys).join(', ') + (why ? ' (' + why + ')' : '')); },
+    state: () => ({ safety: safetyNotes(), engine: runEngine, director: runDirector, permits: permits(), nightFree, jobs: runDay, recurring: runNight, bus: runBus, routes: runGoods, goodsNote, goodsWarn, busNote, busWarn, busy, status, idleTrucks: idle, waiting: waitingJobs().length, nightNote, nightWarn, advice, log: logLines.slice(0, 8).map(logText) }),
     // dry run of the night logic: reads everything, fills editors and cancels them, changes nothing
     night: async () => { if (busy) return null; busy = true; try { await night(true); return { actions: actions.slice(), warn: nightWarn }; } finally { busy = false; } },
     // dry run of the route manager: reads, fills editors and cancels them; {fresh: true} plans as if no route existed
@@ -6553,7 +7034,7 @@
   movable(win, 'advicePos');
   // two tabs running at once would accept and send everything twice
   // the loop is busy for minutes in a long step; looking costs nothing, so the Director looks on its own timer
-  setInterval(() => { if (runDirector && !otherTab) { directorTick(); render(); } }, 5000);
+  setInterval(() => { if (runDirector && !otherTab) { directorTick(); render(); } if (runEngine && !otherTab) { try { engineTick(); } catch (e) { engineError++; engineAt = Date.now(); log('Engine: ' + e.message); } render(); } }, 5000);
   // first the backup, then the check; repeated as the page loads more of its data. Independent of every switch
   syncHistory().then(() => { if (!otherTab) { reconcile(); render(); } });
   setInterval(() => { if (!otherTab) syncHistory(); }, HISTORY.everyMs);

@@ -61,7 +61,7 @@ test('world buildings: state, why it stalls, timers, upgrade, stock', () => {
   assert.deepStrictEqual(cement.stock, [{ good: 'cement', side: 'output', amount: 92, reserved: 0, capacity: 160 }]);
   assert.deepStrictEqual([plant.key, plant.state, plant.level], ['concrete_plant 4', 'building', 0]);
   assert.deepStrictEqual(plant.construction, { toLevel: 1, dueAt: Date.parse('2026-12-19T22:18:20.167Z'), costEur: 27757.5, finishing: false });
-  assert.deepStrictEqual(w.types.map(({ recipes, ...rest }) => rest), [{ type: 'quarry', max: 5, nextLevel: 24 }]);
+  assert.deepStrictEqual(w.types.map(({ recipes, land, upkeepEur, ...rest }) => rest), [{ type: 'quarry', max: 5, nextLevel: 24 }]);
 });
 
 test('world routes: goods routes and bus lines come from the same answer', () => {

@@ -8,7 +8,7 @@ const H = 36e5, NOW = 1e12;
 
 // ---------------------------------------------------------------- permissions
 test('permissions: everything is off unless exactly it was switched on; damaged settings are off', () => {
-  const off = { skills: false, invest: false, repay: false };
+  const off = { skills: false, invest: false };
   for (const x of [undefined, null, {}, 'yes', [], { skills: 'true', invest: 1, repay: 'on' }, { skills: [] }, { skills: [3, ''] }, { all: true }]) assert.deepStrictEqual(PLAN.permitsOf(x), off, JSON.stringify(x));
   for (const k of PLAN.PERMITS) { const p = PLAN.permitsOf({ [k]: true }); for (const o of PLAN.PERMITS) assert.strictEqual(PLAN.permitted(p, o, 'Mill 3'), o === k, k + ' says nothing about ' + o); }
   assert.strictEqual(PLAN.permitted(PLAN.permitsOf({ skills: true, invest: true, repay: true }), 'coins', 'x'), false);
@@ -24,8 +24,8 @@ test('permissions: every click that spends asks again, and nothing is clicked wh
   class Abort extends Error {}
   const env = { may: w => { asked.push(w); return false; }, need: (x, why) => { if (!x) throw new Abort(why); return x; }, Abort, document: { querySelector: boom, querySelectorAll: boom }, click: boom, waitFor: boom, toMap: boom, load: boom, save: boom, FINANCE: { minLoan: 1000 }, log() {} };
   assert.strictEqual(await run('buyClick', env)(boom, 1), false); assert.strictEqual(await run('capitalClick', env)(boom, 1), false);
-  await assert.rejects(run('borrow', env)(5000), /not allowed/); await assert.rejects(run('repay', env)(5000), /not allowed/); await run('repayStep', env)([], null);
-  assert.deepStrictEqual(asked, ['invest', 'invest', 'invest', 'repay', 'repay']);
+  await assert.rejects(run('borrow', env)(5000), /not allowed/);
+  assert.deepStrictEqual(asked, ['invest', 'invest', 'invest']);
   const did = []; await run('learnHere', { ...env, need: x => x, waitFor: async () => true })('depot', 'Depot 1', did); assert.deepStrictEqual(did, ['Depot 1: learning is not allowed for it']);
 });
 test('permissions: they are not part of the backup, so a new browser starts with all of them off', () => {
@@ -49,24 +49,6 @@ test('switches: exactly the named ones are on afterwards, the Director included'
 
 // ---------------------------------------------------------------- repayment
 const money = { cash: 317000, open: 2100000, rate: 0.015, opCostPerDay: 251000, depots: [], now: NOW }, fine = { look: { skills: {}, states: {}, ask: [] }, idle: 4, depots: [], profit: 8e5, bank: { open: 1 } };
-test('repayment: the live case of Dec 22 (nothing selected because nothing was read) repays nothing', () => {
-  const look = { skills: { 'mill 3': { state: 'unread' } }, states: { 'farm 1': { state: 'unknown' } }, ask: [72] }, unknown = PLAN.capitalUnknown({ ...fine, look, idle: null, profit: 0, bank: null });
-  assert.deepStrictEqual(unknown.length, 6, unknown.join(' | '));
-  const p = PLAN.repayPlan({ ...money, evidence: { unknown, since: NOW - 99 * H } }); assert.strictEqual(p.amount, 0); assert.match(p.why, /not all investments are known: the skill trees of Mill 3/);
-});
-test('repayment: each single gap is enough to keep the cash; a missing evaluation too', () => {
-  assert.deepStrictEqual(PLAN.capitalUnknown(fine), []);
-  for (const x of [{ look: null }, { look: { ...fine.look, ask: [3] } }, { look: { ...fine.look, skills: { a: { state: 'unread' } } } }, { look: { ...fine.look, states: { a: { state: 'unknown' } } } }, { idle: null }, { depots: null }, { depots: [{ mode: 'freight' }] }, { profit: 0 }, { bank: null }]) assert.strictEqual(PLAN.capitalUnknown({ ...fine, ...x }).length, 1, JSON.stringify(x));
-  assert.match(PLAN.repayPlan(money).why, /not evaluated/);
-});
-test('repayment: one quiet pass proves nothing; a purchase, an unknown or a gap starts the count again', () => {
-  const step = (prev, h, more) => PLAN.repayEvidence(prev, { unknown: [], bought: false, ...more }, NOW + h * H), pay = (e, h) => PLAN.repayPlan({ ...money, evidence: e, now: NOW + h * H }).amount;
-  let e = step(null, 0); assert.strictEqual(pay(e, 0), 0);
-  for (let h = 0.5; h <= 5.5; h += 0.5) { e = step(e, h); assert.strictEqual(pay(e, h), 0, h + ' h'); }
-  const full = step(e, 6); assert.ok(pay(full, 6) > 0, 'known, quiet for 6 h: surplus repays');
-  for (const more of [{ bought: true }, { unknown: ['x'] }]) { const x = step(e, 6, more); assert.strictEqual(pay(x, 6), 0); assert.strictEqual(pay(step(x, 6.5), 6.5), 0); }
-  assert.strictEqual(pay(step(e, 9), 9), 0, 'PC off in between: nothing was looked at');
-});
 
 // ---------------------------------------------------------------- skills
 const G = (good, units) => [{ good, units }], stop = (label, actions) => ({ label, actions });
@@ -162,7 +144,6 @@ test('depots: unknown parking, now or after the next level, buys nothing', () =>
 test('depots: the parking of the next level comes from the game; works that open places reserve for all of them', () => {
   const raw = [...fs.readFileSync(path.join(__dirname, '../fixtures/api-depots.json'), 'utf8').matchAll(/"nextLevel":\{/g)]; assert.ok(raw.length);
   const d = PARSE.world('depots', JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/api-depots.json'), 'utf8'))).depots.find(x => x.next); assert.ok(d.next.parks.includes('box_truck') || d.mode !== 'freight');
-  const p = PLAN.repayPlan({ ...money, depots: [{ ...depot8(1), construction: { dueAt: NOW + H } }] }); assert.strictEqual(p.parts.find(x => /vehicles for depot 8/.test(x.what)).eur, 8 * 7500, 'level 2 parks no semi');
 });
 test('depots: the depot page itself has the last word before the shop opens', async () => {
   class Abort extends Error {}

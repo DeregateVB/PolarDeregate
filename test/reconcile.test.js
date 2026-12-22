@@ -137,7 +137,7 @@ test('repeated checks change nothing and journal each finding once; the timers a
 
 test('the summary says what is open and never that the Director runs', async () => {
   const { r } = await judge(TYPES['vehicle and trailer'].rec('intent'), TYPES['vehicle and trailer'].none);
-  assert.match(r.line, /^Records: 1 open \(0 completed, 1 incomplete, 0 unclear\) · backup: read .* · night: not checked.* · buying\/rewiring blocked for: buying and repaying$/);
+  assert.match(r.line, /^Records: 1 open \(0 completed, 1 incomplete, 0 unclear\) · backup: read .* · night: not checked.* · buying\/rewiring blocked for: buying$/);
   assert.doesNotMatch(r.line, /running/i);
 });
 
