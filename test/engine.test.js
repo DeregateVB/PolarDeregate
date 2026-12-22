@@ -128,3 +128,16 @@ test('a buyer in a list is the one a route drives to by name and distance; its o
   assert.deepEqual(s.sites.flour.map(x => !!x.inUse), [true, false, true, false]); assert.equal(s.sitePrices[key(0)].flour, 24); assert.equal(s.sitePrices[key(1)].flour, 20);
   assert.equal(go({ soldAt: { [key(0)]: { at: NOW, prices: { flour: 23.5 } } } }).sitePrices[key(0)].flour, 23.5, 'the price seen when the route was set comes first');
 });
+test('collect at a farm lists all it could make; the route carries only what is taken, and a fresh change is not taken back before its verdict', () => {
+  const NOW = 1.8e12, at = x => [7 + x / 69.96, 51], recipe = (id, out, inp) => ({ id, locked: false, unlockedBy: null, outputs: [{ good: out, amount: 10 }], inputs: inp ? [{ good: inp, amount: 10 }] : [] });
+  const farm = { id: 'f', key: 'farm 1', type: 'farm', pos: at(0), level: 1, recipe: recipe('milk', 'milk') }, dairy = { id: 'd', key: 'dairy 1', type: 'dairy', pos: at(3), level: 1, recipe: recipe('dairy_products', 'dairy_products', 'milk') };
+  const src = { world: { buildings: [farm, dairy].map(b => ({ ...b, terms: { batch: 10, everyMin: 60 } })), types: [], depots: [], vehicles: [], routes: [{ number: 156, kind: 'freight', mode: 'loop', paused: false, depot: 7, lapSec: 1200, goods: ['grain', 'milk'], vehicles: [156], stops: [{ pos: at(0), label: 'farm 1', actions: ['collect'], takes: ['grain', 'milk'], gives: [] }, { pos: at(3), label: 'dairy 1', actions: ['supply'], takes: [], gives: ['milk'] }] }] } };
+  const b = E.baseline(src); assert.deepEqual(b.routes[0].goods, ['milk']); assert.deepEqual(b.routes[0].stops[0].load, ['milk']);
+  const back = { ...b, buildings: b.buildings.map(x => x.key === 'farm 1' ? { ...x, recipe: recipe('grain', 'grain') } : x) }, op = { op: 'recipe', key: 'farm 1', from: 'grain', to: 'milk' };
+  assert.equal(E.takesBack(back, b, [op]), true); assert.equal(E.takesBack(back, b, []), false); assert.equal(E.takesBack({ ...b }, b, [op]), false);
+  const longer = { ...b, routes: [{ ...b.routes[0], stops: b.routes[0].stops.concat({ at: 'dairy 2', label: 'dairy 2', load: [], unload: ['milk'] }) }] }, route = { op: 'route', id: 156, was: b.routes[0].stops };
+  assert.equal(E.takesBack(b, longer, [route]), true, 'the stop added today stays'); assert.equal(E.takesBack(longer, b, [route]), false);
+});
+test('every truck model that can be bought has a load size once it is owned', () => {
+  const P = require('../polarlogix-dispatch-advisor.user.js').PLAN; for (const [m, n] of Object.entries({ stoltra_cityliner: 15, stoltra_cityliner_frost: 12, velmar_pendler: 5, velmar_pendler_frost: 4, stoltra_kiesel: 10, grubner_schwerzug: 35, norrig_zugpferd: 27 })) assert.equal(P.sizeOf({ model: m }), n, m);
+});

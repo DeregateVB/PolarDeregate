@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Polarlogix Dispatch Advisor
 // @namespace    calradia.polarlogix
-// @version      0.81.0
+// @version      0.82.0
 // @description  Keeps idle trucks busy by day and runs recurring contracts on night routes. Separate Start/Stop buttons for one-off and recurring contracts.
 // @match        https://polarlogix.de/*
 // @grant        none
@@ -13,7 +13,7 @@
 
 (function plaMain() {
   'use strict';
-  const VERSION = '0.81.0'; // keep equal to @version above (test/parse.test.js checks this)
+  const VERSION = '0.82.0'; // keep equal to @version above (test/parse.test.js checks this)
 
   // ================================================================== pure parsing (unit-tested in /test)
   // Everything that depends on the game's WORDING lives in this block. If the game changes its text,
@@ -583,7 +583,7 @@
       const hours = loadsFor(o.units, p.cap) * lapEstimate(o.km) / 60;      // truck hours the night work takes
       if (profit < NIGHT.minProfit || profit / Math.max(hours, 0.5) < NIGHT.minPerHour) return no('pays too little (EUR ' + profit.toFixed(0) + ' for ' + hours.toFixed(1) + ' truck hours)');
       // v0.52.0: a contract locks its trucks every night, so it must be worth it per truck reserved
-      // v0.81.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
+      // v0.82.0: the night hours must bring more than the truck's best other use brings in them (its day stays the same with or without the contract)
       const floor = Math.max(NIGHT.minPerTruck, (fleet.best || 0) * (NIGHT.end - NIGHT.first) / 1440);
       return profit / p.trucks.length < floor ? no('only EUR ' + (profit / p.trucks.length).toFixed(0) + ' a night per truck reserved, its other use brings ' + floor.toFixed(0)) : { ok: true, profit, ...p };
     }
@@ -1722,7 +1722,7 @@
   // All of the page's requests of the last minute are counted (the game alone makes about 100 a minute). Job dispatch never waits;
   // night routes wait above `run`, background planning above `plan` and after a fresh refusal (429).
   // v0.54.4: plan 210 -> 300, run 280 -> 340. Measured Dec 21 after a jobs burst: 260-330 requests a minute (the game's own lessons/tutorial/tile calls are 40 % of them), median answer 59 ms, p95 1.4 s, 0 refusals (429); the old limit held the planner 38-39 s twice in 3 minutes and the starvation guard then idled the jobs 50 s. A 429 still holds the planner 20 s (quietMs) and the Gate holds page changes.
-  // v0.81.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
+  // v0.82.0: measured Dec 22: 232-267 a minute went through with 0-3 refusals (21:03, 21:07, 21:08); 73-107 refusals came with about 80 requests within 10 s (20:43). step = every own page change, read = going on reading offers without a pause
   // what the game's limit counts: its own answers, not the map tiles, program files or the history server on this computer
   const countsForLimit = url => !/\/tiles\/|\/_next\//.test(url) && (!/^https?:/.test(url) || /^https?:\/\/([\w-]+\.)*polarlogix\.de\//.test(url));
   // which lines a bus pass still checks: it may have made way for the engine after line `done`
@@ -2675,7 +2675,7 @@
   }
   const perHour = (b, side, good) => !b.recipe || !b.recipe.cycleSec ? 0 : (b.recipe[side] || []).filter(x => !good || x.good === good).reduce((n, x) => n + x.units * 3600 / b.recipe.cycleSec, 0);
   const stockShare = (b, good) => { const x = (b.stock || []).find(y => y.good === good); return x && x.capacity ? x.amount / x.capacity : null; };
-  const sizeOf = v => v.trailer && v.trailer.cap ? v.trailer.cap : v.model === 'stoltra_kiesel' ? 10 : v.model === 'stoltra_cityliner' ? 15 : v.model === 'grubner_schwerzug' ? 35 : v.model === 'norrig_zugpferd' ? 27 : null;
+  const sizeOf = v => v.trailer && v.trailer.cap ? v.trailer.cap : CAPACITY[v.model] || (v.model === 'grubner_schwerzug' ? 35 : v.model === 'norrig_zugpferd' ? 27 : null);
   // each goods route: which of its trucks can carry the goods, what it can move an hour and how many trucks the flow needs
   function routeFlows(routes, buildings, vehicles) {
     const byKey = new Map((buildings || []).map(b => [nameKey(b.key), b])), byNum = new Map((vehicles || []).map(v => [v.num, v]));
@@ -3140,13 +3140,15 @@ const perHour = (b, side) => Object.fromEntries(((b.terms || {})[side] || []).ma
 const stopKey = s => s.at || PLAN.sellKey(s);
 
 // the start: works under way are finished (they are paid for), buildings get plain links to their stops
+// "collect" is saved by the game as everything the building could ever make (a farm: grain and milk). A route carries only what a stop of it takes; a sale takes all
+function carried(stops) { const takes = new Set(stops.flatMap(s => s.unload)); if (stops.some(s => s.sell)) return stops; return stops.map(s => s.load.every(g => takes.has(g)) ? s : { ...s, load: s.load.filter(g => takes.has(g)) }); }
 function baseline(src) {
   const w = src.world, trucks = new Map(), at = s => { const b = w.buildings.find(x => x.key === s.label); return b ? b.key : null; };
   for (const v of w.vehicles || w.depots.flatMap(d => d.vehicles.map(v => ({ ...v, depot: d.number })))) trucks.set(v.num, v);
   const notes = [];
   const fresh = b => { const t = w.types.find(x => x.type === b.type), r = (b.recipe && t && t.recipes.find(x => x.id === b.recipe.id)) || (t && t.recipes.find(x => !x.unlockedBy)); if (!r) return b; notes.push(label(b.key) + ' counted as finished at level 1'); return { ...b, level: 1, construction: null, next: null, movableUntil: b.movableUntil || (b.construction.dueAt ? b.construction.dueAt + OPT.moveHours * 36e5 : null), young: true, recipe: b.recipe || r, terms: b.terms || termsOf({}, r, 1) }; };
   const buildings = w.buildings.map(b => b.construction && !(b.level > 0) && b.pos ? fresh(b) : b).filter(b => b.terms && b.pos).map(b => { if (!b.construction) return b; if (b.next && ok(b.next.batch)) { notes.push(label(b.key) + ' counted as finished at level ' + b.next.level); return atLevel(b, b.next); } notes.push(label(b.key) + ': works under way with unknown result, counted as it is today'); return { ...b, next: null }; }).sort(by(b => b.key));
-  const routes = w.routes.filter(isLoop).map(r => ({ id: r.number, depot: r.depot, goods: r.goods.slice().sort(), vehicles: r.vehicles.slice().sort((a, b) => a - b), lapSec: r.lapSec, stops: r.stops.map(s => ({ at: at(s), pos: s.pos, label: s.label, site: s.site, siteType: s.siteType, load: s.actions.includes('collect') ? s.takes.slice().sort() : [], unload: s.actions.includes('supply') ? s.gives.slice().sort() : [], sell: s.actions.includes('sell') })) })).sort(by(r => r.id));
+  const routes = w.routes.filter(isLoop).map(r => ({ id: r.number, depot: r.depot, goods: r.goods.slice().sort(), vehicles: r.vehicles.slice().sort((a, b) => a - b), lapSec: r.lapSec, stops: r.stops.map(s => ({ at: at(s), pos: s.pos, label: s.label, site: s.site, siteType: s.siteType, load: s.actions.includes('collect') ? s.takes.slice().sort() : [], unload: s.actions.includes('supply') ? s.gives.slice().sort() : [], sell: s.actions.includes('sell') })) })).map(r => { const stops = carried(r.stops), kept = new Set(stops.flatMap(s => s.load)), goods = r.goods.filter(g => kept.has(g) || !r.stops.some(s => s.load.includes(g))); return { ...r, stops, goods: goods.length ? goods : r.goods }; }).sort(by(r => r.id));
   return { buildings, routes, trucks, notes, routes0: new Map(routes.map(r => [r.id, r])), idle0: uniq(routes.flatMap(r => r.vehicles)).map(Number), spent: 0, delayH: 0, steps: [], points: {}, extraDay: 0 };
 }
 
@@ -3256,6 +3258,14 @@ const edit = (cfg, what, o) => ({ ...cfg, ...o, spent: cfg.spent + (o.cost || 0)
 const withRoute = (cfg, id, f) => ({ routes: cfg.routes.map(r => r.id === id ? f(r) : r) });
 const onRoute = cfg => new Set(cfg.routes.flatMap(r => r.vehicles));
 
+// a change that puts back what the engine itself changed less than a day ago: that step is first measured (judge takes it back if it lost money)
+const stopName = s => String(s.at || (s.site && s.site !== s.label ? s.site + ', ' : '') + s.label).toLowerCase(), wayOf = stops => JSON.stringify(stops.map(s => [stopName(s), s.load.slice().sort(), s.unload.slice().sort()]));
+function takesBack(n, cfg, recent) {
+  return recent.some(o => {
+    if (o.op === 'recipe') { const a = cfg.buildings.find(b => b.key === o.key), b = n.buildings.find(x => x.key === o.key); return !!a && !!b && a !== b && a.recipe && b.recipe && a.recipe.id === o.to && b.recipe.id === o.from; }
+    const a = cfg.routes.find(x => x.id === o.id), b = n.routes.find(x => x.id === o.id); return !!a && !!b && a.stops !== b.stops && wayOf(b.stops) === wayOf(carried(o.was)) && wayOf(a.stops) !== wayOf(b.stops);
+  });
+}
 function changes(cfg, sim, ctx, focus) {
   const out = [], B = new Map(cfg.buildings.map(b => [b.key, b])), hit = k => !focus || focus.has(k), used = onRoute(cfg), add = (what, o) => out.push(edit(cfg, what, o));
   // recipes and levels
@@ -3342,7 +3352,7 @@ function changes(cfg, sim, ctx, focus) {
       for (const n of near) { const nr = 1 + Math.max(all, count), key = t.type + ' ' + nr, spot = siteFor(t, { buildings: cfg.buildings }, n.pos, { spacingKm: ctx.spacingKm }); if (!spot) continue; const b = { key, type: t.type, level: 1, pos: spot.pos, recipe: r, skillPoints: 0, upkeepEur: t.upkeepEur || 0, next: null, planned: true, stall: null, stock: [], terms: termsOf({}, r, 1) }; const h = hosted(n, r); add('build ' + label(key) + ' (' + r.id + ') beside ' + label(n.key) + h.text, { kind: 'new ' + t.type, points: h.points, learn: h.learn, buildings: h.buildings.concat(b).sort(by(x => x.key)), cost: f.costEur, hours: f.hours, needs: 'the exact place and land price' }); }
     }
   }
-  return out;
+  return (ctx.recent || []).length ? out.filter(n => !takesBack(n, cfg, ctx.recent)) : out;
 }
 
 // all roads a building lacks: from the nearest maker of each input, to the nearest factory or best buyer of each output, and on through that factory
@@ -3495,7 +3505,7 @@ function contextOf(src) {
   // a good no buyer was read for: the least any buyer of that kind of cargo takes, never without a limit
   const least = {}; for (const [g, x] of Object.entries(usual)) { const c = cargo[g]; least[c] = Math.min(least[c] || Infinity, x); } const any = Math.min(...Object.values(least)); for (const g of Object.keys(cargo)) if (!usual[g] && ok(least[cargo[g]] || any)) usual[g] = least[cargo[g]] || any;
   const ages = Object.entries(src.ages || {}).filter(([, h]) => !(ok(h) && h <= OPT.hoursStale)).map(([k, h]) => k + (ok(h) ? ' are ' + Math.round(h) + ' h old' : ': age unknown'));
-  return { now: src.now, find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
+  return { recent: src.recent || [], now: src.now, find, daily, types: w.types, buyers: { ...(src.buyers || {}), ...Object.fromEntries(Object.entries(src.sites || {}).flatMap(([g, l]) => l.filter(x => ok(x.perHour)).map(x => [PLAN.sellKey({ site: x.name, label: x.name, siteType: 'seen', pos: null }), { at: x.at, goods: { [g]: { perHour: x.perHour } } }]))) }, usual, sizeOf: n => sizeOf(n), hauls, price, pool, sellAt, unlock, laps: src.laps !== undefined ? src.laps : lapModel({ routes: w.routes, buildings: w.buildings, vehicles }), perKm: n => { const v = find(n), m = v && (v.perKm ? v : model(v)); return (m ? m.perKm : 0.85) * wear; }, rate: src.money && src.money.rate > 0 ? src.money.rate : PLAN.FINANCE.rate, capital: src.capital === undefined ? Math.max(0, (src.money || {}).cash || 0) + Math.max(0, (src.money || {}).loan || 0) : src.capital, reachKm: 25, build: facts.build || {}, anyBuild: facts.anyBuild || null, countOf: t => w.buildings.filter(b => b.type === t).length, stale: ages, wear, spacingKm: facts.spacingKm || 5.67 };
 }
 function lapModel({ routes, buildings, vehicles }) {
   const byNum = new Map(vehicles.map(v => [v.num, v])), rows = [];
@@ -3562,7 +3572,7 @@ function engineInput(w, st, now, facts) {
   // how much of a truck's contract work others of its kind would do: the share of time they stand idle
   const takeOver = {}, share = {}; for (const v of depots.flatMap(d => d.vehicles)) { const u = ((st.usage || {}).v || {})[v.num]; if (!u) continue; const k = kindName(v), x = share[k] = share[k] || { idle: 0, job: 0 }; x.idle += u.idle || 0; x.job += u.job || 0; } for (const [k, x] of Object.entries(share)) if (x.idle + x.job > 600) takeOver[k] = x.idle / (x.idle + x.job);
   const bank = st.bank || {}, day = ((st.earnings || {}).pnl || {}).yesterday || {};
-  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, earnings: st.earnings || null, takeOver, ledger: st.ledger || [], lineChanged: st.lineChanged || {}, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, services: sum(serviceList(raw, routes, SERVICE.auto).filter(x => x.bus || x.cond < SERVICE.below), x => x.cost), ledger: st.ledger, at: (st.earnings || {}).at }),
+  return { world: { buildings, types: cat.types, cargo: cat.cargo, routes, depots, company: w.company, stops: w.stops || null }, facts, now, prices: st.prices || {}, buyers: st.buyers || {}, sites, sitePrices, recent: (st.steps || []).filter(s => now - s.at < 864e5).flatMap(s => s.ops || []).filter(o => o.op === 'recipe' || (o.op === 'route' && o.id && o.was)), earnings: st.earnings || null, takeOver, ledger: st.ledger || [], lineChanged: st.lineChanged || {}, reserve: midnightNeed({ pnl: (st.earnings || {}).pnl, debt: bank.open || 0, rate: bank.rate || PLAN.FINANCE.rate, now, services: sum(serviceList(raw, routes, SERVICE.auto).filter(x => x.bus || x.cond < SERVICE.below), x => x.cost), ledger: st.ledger, at: (st.earnings || {}).at }),
     money: { cash: w.company.cash, loan: bank.available || 0, debt: bank.open || 0, rate: bank.rate > 0 ? bank.rate : PLAN.FINANCE.rate, profit: day['Operating profit'] || 0 } };
 }
 // What comes in by itself, with the PC off: goods routes and buses run in the game. Learned from the books: between two readings the sales of the buildings less their and the goods routes' costs (all hours), and the profit of the lines (only the hours they drive).
@@ -3719,7 +3729,7 @@ function agenda(src, plan, { can, holds = {}, fails = {}, factor = {}, under = [
   const wanted = uniq(all.filter(p => p.netDay > 0).flatMap(p => p.ops).flatMap(o => o.op === 'route' ? (o.add || []).filter(n => n > 0) : o.op === 'truck' && o.replaces ? [o.replaces] : []));
   return { at: src.now, wanted, marginal: marginal(src, ctx), start, wait, ranking: all.slice(0, 15).map(p => ({ what: p.what, netDay: p.netDay, cost: p.cost, why: p.why, state: start.some(s => s.what === p.what) ? 'starts now' : (wait.find(x => x.what === p.what) || {}).wait })), money: { usable: Math.round(src.money.cash + src.money.loan - src.reserve.keep), reserve: src.reserve } };
 }
-return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, offlineIncome, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
+return { takesBack, busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, judge, netBetween, chainOf, engineInput, midnightNeed, offlineRates, offlineIncome, marginal, fleetPackages, agenda, opsOf, keysOf, failKey, WORKS, OPT, baseline, simulate, changes, planCompany, searchPart, contextOf, share, termsOf, value, describe, replay, complete, lapModel, siteFor, kindName };
   }
 
   if (typeof document === 'undefined') { // Node (tests)
@@ -5112,7 +5122,7 @@ return { busPackages, lineRates, lineResting, firstRun, serviceList, SERVICE, ju
   function engineInputNow() {
     const miss = ['company', 'depots', 'routes', 'buildings'].filter(k => !world[k]); if (miss.length) return { miss };
     const w = Object.fromEntries(['company', 'depots', 'routes', 'buildings', 'stops'].map(k => [k, world[k] ? world[k].data : null]));
-    return ENGINE.engineInput(w, { soldAt: load('soldAt', {}), probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null), swapped: load('swapped', {}), ledger: load('ledger', []), lineChanged: load('lineChanged', {}) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
+    return ENGINE.engineInput(w, { steps: load('engineSteps', []), soldAt: load('soldAt', {}), probes: load('probes', {}), prices: load('prices', {}), buyers: load('buyers', {}), earnings: load('earnings', null), usage: load('usage', null), trees, bank: load('bank', null), swapped: load('swapped', {}), ledger: load('ledger', []), lineChanged: load('lineChanged', {}) }, Date.now(), { ...FACTS, spacingKm: Math.max(FACTS.spacingKm, load('spacingKm', 0)), build: load('buildFacts', {}) });
   }
   // the search is split over a few workers of the page; the page itself stays free
   function engineCompute() {

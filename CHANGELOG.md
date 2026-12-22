@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.82.0
+- A route carries what its stops take, not everything a building could make. The game saves "collect" at a farm as grain and milk; the model then found no truck for both, counted the new milk route as empty and wanted to undo the milk package minutes after setting it up.
+- The engine does not take back its own recipe or route change within 24 hours; the measured verdict decides.
+- Refrigerated trucks have a load size in the engine (Cityliner Frost 12, Pendler Frost 4): once bought they counted as empty.
+
 ## 0.81.0
 Every time a buyer is picked, the prices in the list are kept for that building. The engine planned with prices up to a day old and proposed a buyer for Route 141 again that no longer paid them.
 
